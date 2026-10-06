@@ -2,6 +2,16 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.28.0] - 2026-10-06: Shared Hosting 500 Error Resolution for Leads, Jobs, and Photo Gallery
+
+### Fixed & Enhanced
+- **Shared Hosting Database Tables & Columns Migration**:
+  - Identified root cause of HTTP 500 errors on `/leads`, `/jobs`, and `/gallery`: the initial phpMyAdmin SQL import halted midway at table `job_quote_emails` due to an incompatible default timestamp clause (`#1067 - Invalid default value for 'sent_at'`), preventing subsequent tables (`teams`, `team_user`, `clients`, `job_quote_emails`, `job_stage_emails`, `app_notifications`, `chat_channels`, `chat_channel_members`, `chat_messages`) and photo metadata columns (`photo_index`, `photo_number`) from being created.
+  - Corrected MySQL timestamp definitions across `hscreations_schema_and_data.sql` and generated a standalone patch script `deploy_shared_hosting/fix_missing_tables.sql` for instant one-click execution via phpMyAdmin.
+- **Shared Hosting Setup Route (`routes/web.php`)**:
+  - Re-engineered `/shared-hosting-setup` to execute migrations directly via Laravel's `Migrator` service and seeders via direct invocation rather than going through Symfony Termwind console output, eliminating the cPanel `Class "DOMDocument" not found` fatal error.
+  - Re-packaged clean `hscreations_core.zip` and updated `public_html.zip`.
+
 ## [1.27.0] - 2026-10-05: Dashboard Header Action Simplification and Alert Button Clearance
 
 ### Added & Refined

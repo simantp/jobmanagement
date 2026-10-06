@@ -175,3 +175,20 @@ numprocs=2
 redirect_stderr=true
 stdout_logfile=/var/www/hscreations/storage/logs/worker.log
 ```
+
+---
+
+## 8. Shared Hosting (cPanel) Deployment & phpMyAdmin Notes
+
+When deploying on shared hosting (e.g. cPanel) where SSH or Terminal access is limited:
+
+1. **Upload Structure**:
+   - Core Laravel application files go into `../hscreations_core/` (one level above `public_html`).
+   - Public assets go into `/public_html/jobs/` (or designated document root).
+2. **Database Migration / Import**:
+   - If importing via **phpMyAdmin**, use [fix_missing_tables.sql](file:///d:/jobmanagement/deploy_shared_hosting/fix_missing_tables.sql) or [hscreations_schema_and_data.sql](file:///d:/jobmanagement/deploy_shared_hosting/hscreations_schema_and_data.sql).
+   - Ensure foreign keys checks are disabled during import with `SET FOREIGN_KEY_CHECKS=0;`.
+   - Never use `timestamp NULL DEFAULT NULL not null` in MySQL 8 / MariaDB as it triggers error `#1067 - Invalid default value for 'sent_at'`.
+3. **One-Time Web Setup Helper**:
+   - Access `http://jobs.hscreations.com.au/shared-hosting-setup?key=YOUR_APP_KEY`.
+   - The setup endpoint runs migrations directly through Laravel's core `Migrator` service without invoking Termwind or requiring the PHP `dom` extension.
