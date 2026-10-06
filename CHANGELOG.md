@@ -2,6 +2,26 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.29.0] - 2026-10-06: Progressive Web App (PWA) Implementation for Android and iOS
+
+### Added & Enhanced
+- **Web App Manifest (`public/manifest.json`)**:
+  - Configured installable Web App Manifest with `display: "standalone"`, `theme_color: "#B91C1C"`, `background_color: "#09090b"`.
+  - Added app shortcuts directly to Jobs, Leads Pipeline, and Gallery.
+  - Provided icons matching standards: 192×192, 512×512, and maskable 512×512.
+- **Service Worker (`public/sw.js`)**:
+  - Registered client-side service worker handling resource caching and offline resilience.
+  - Implemented network-first strategy for dynamic Inertia/API interactions and cache-first fallback for static assets.
+- **Apple & Mobile Meta Tags (`resources/views/app.blade.php`)**:
+  - Added `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style`, `apple-mobile-web-app-title`, and `apple-touch-icon`.
+  - Registered service worker in the Blade master layout.
+- **High-Resolution App Icons (`public/images/`)**:
+  - Generated brand icons: `icon-192.png`, `icon-512.png`, `icon-maskable.png`, and `apple-touch-icon.png`.
+- **Deployment Packaging**:
+  - Re-compiled Vite production assets.
+  - Re-packaged `deploy_shared_hosting/public_html.zip` and `deploy_shared_hosting/hscreations_core.zip`.
+
+
 ## [1.28.0] - 2026-10-06: Shared Hosting 500 Error Resolution for Leads, Jobs, and Photo Gallery
 
 ### Fixed & Enhanced

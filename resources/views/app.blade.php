@@ -4,6 +4,16 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <link rel="icon" type="image/png" href="/images/logo.png">
+        <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
+        <link rel="manifest" href="/manifest.json">
+
+        <!-- PWA & Mobile Web App Capabilities -->
+        <meta name="theme-color" content="#B91C1C">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="application-name" content="HS Creations">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <meta name="apple-mobile-web-app-title" content="HS Creations">
 
         <title inertia>HS Creations | Operations</title>
 
@@ -29,6 +39,17 @@
         @viteReactRefresh
         @vite(['resources/js/app.tsx', "resources/js/Pages/{$page['component']}.tsx"])
         @inertiaHead
+
+        <!-- Service Worker Registration for PWA Installability -->
+        <script>
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                    navigator.serviceWorker.register('/sw.js').catch(function(err) {
+                        console.warn('PWA service worker registration skipped:', err);
+                    });
+                });
+            }
+        </script>
     </head>
     <body class="font-sans antialiased bg-background text-foreground">
         @inertia
