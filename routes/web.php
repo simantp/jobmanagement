@@ -143,6 +143,40 @@ Route::get('/shared-hosting-setup', function (\Illuminate\Http\Request $request)
         abort(403, 'Unauthorized setup access. Please provide valid ?key=APP_KEY matching your .env file.');
     }
 
+    if ($request->query('action') === 'test_routes') {
+        $diagUser = \App\Models\User::where('role', 'admin')->first();
+        $results = [];
+
+        foreach (['leads' => \App\Http\Controllers\LeadController::class,
+                  'jobs' => \App\Http\Controllers\JobTicketController::class,
+                  'gallery' => \App\Http\Controllers\PhotoGalleryController::class] as $name => $ctrl) {
+            try {
+                $req = \Illuminate\Http\Request::create('/'.$name, 'GET');
+                $req->setUserResolver(fn() => $diagUser);
+                $res = app($ctrl)->index($req);
+                $httpRes = $res->toResponse($req);
+                $results[$name] = ['status' => $httpRes->getStatusCode(), 'ok' => true];
+            } catch (\Throwable $err) {
+                $results[$name] = [
+                    'ok' => false,
+                    'error' => $err->getMessage(),
+                    'file' => $err->getFile(),
+                    'line' => $err->getLine(),
+                    'trace' => array_slice(explode("\n", $err->getTraceAsString()), 0, 10),
+                ];
+            }
+        }
+
+        // Also fetch last 50 lines of laravel.log
+        $logPath = storage_path('logs/laravel.log');
+        $logTail = file_exists($logPath) ? array_slice(file($logPath), -50) : ['No log file found at '.$logPath];
+
+        return response()->json([
+            'results' => $results,
+            'log_tail' => $logTail,
+        ]);
+    }
+
     $output = [];
 
     try {
@@ -171,40 +205,6 @@ Route::get('/shared-hosting-setup', function (\Illuminate\Http\Request $request)
         $output['optimize'] = trim(\Illuminate\Support\Facades\Artisan::output());
     } catch (\Throwable $e) {
         $output['optimize_error'] = $e->getMessage();
-    }
-
-    if ($request->query('action') === 'test_routes') {
-        $diagUser = \App\Models\User::where('role', 'admin')->first();
-        $results = [];
-
-        foreach (['leads' => \App\Http\Controllers\LeadController::class,
-                  'jobs' => \App\Http\Controllers\JobTicketController::class,
-                  'gallery' => \App\Http\Controllers\PhotoGalleryController::class] as $name => $ctrl) {
-            try {
-                $req = \Illuminate\Http\Request::create('/'.$name, 'GET');
-                $req->setUserResolver(fn() => $diagUser);
-                $res = app($ctrl)->index($req);
-                $httpRes = $res->toResponse($req);
-                $results[$name] = ['status' => $httpRes->getStatusCode(), 'ok' => true];
-            } catch (\Throwable $err) {
-                $results[$name] = [
-                    'ok' => false,
-                    'error' => $err->getMessage(),
-                    'file' => $err->getFile(),
-                    'line' => $err->getLine(),
-                    'trace' => array_slice(explode("\n", $err->getTraceAsString()), 0, 10),
-                ];
-            }
-        }
-
-        // Also fetch last 40 lines of laravel.log
-        $logPath = storage_path('logs/laravel.log');
-        $logTail = file_exists($logPath) ? array_slice(file($logPath), -50) : ['No log file found at '.$logPath];
-
-        return response()->json([
-            'results' => $results,
-            'log_tail' => $logTail,
-        ]);
     }
 
     return response()->json([
