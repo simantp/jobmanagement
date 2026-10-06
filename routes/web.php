@@ -1,0 +1,183 @@
+<?php
+
+use App\Http\Controllers\ChatController;
+use App\Http\Controllers\ClientController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\JobMaterialController;
+use App\Http\Controllers\JobQuoteController;
+use App\Http\Controllers\JobTicketController;
+use App\Http\Controllers\LeadController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PhotoGalleryController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicQuoteController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\StaffController;
+use App\Http\Controllers\TeamController;
+use App\Http\Controllers\WorkflowStageController;
+use Illuminate\Support\Facades\Route;
+
+// Public customer quote view & approval routes (no login required)
+Route::get('/quotes/view/{token}', [PublicQuoteController::class, 'show'])->name('quotes.public.show');
+Route::post('/quotes/view/{token}/approve', [PublicQuoteController::class, 'approve'])->name('quotes.public.approve');
+Route::post('/quotes/view/{token}/changes', [PublicQuoteController::class, 'requestChanges'])->name('quotes.public.changes');
+
+// Redirect root to dashboard (if authenticated) or login
+Route::get('/', function () {
+    if (auth()->check()) {
+        return redirect()->route('dashboard');
+    }
+
+    return redirect()->route('login');
+});
+
+Route::middleware(['auth'])->group(function (): void {
+    // Role-tailored Dashboard
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Dedicated Leads tab & conversion
+    Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
+    Route::get('/leads/{job}', [LeadController::class, 'show'])->name('leads.show')->withTrashed();
+    Route::patch('/leads/{job}/convert', [LeadController::class, 'convert'])->name('leads.convert');
+
+    // Jobs routes (Accessible by both Admin and Staff)
+    Route::get('/jobs', [JobTicketController::class, 'index'])->name('jobs.index');
+    Route::post('/jobs', [JobTicketController::class, 'store'])->name('jobs.store');
+    Route::get('/jobs/{job}', [JobTicketController::class, 'show'])->name('jobs.show')->withTrashed();
+    Route::patch('/jobs/{job}', [JobTicketController::class, 'update'])->name('jobs.update');
+    Route::patch('/jobs/{job}/status', [JobTicketController::class, 'updateStatus'])->name('jobs.update-status');
+    Route::patch('/jobs/{job}/stage', [JobTicketController::class, 'updateStage'])->name('jobs.update-stage');
+    Route::post('/jobs/{job}/notes', [JobTicketController::class, 'addNote'])->name('jobs.add-note');
+    Route::post('/jobs/{job}/photos', [JobTicketController::class, 'uploadPhoto'])->name('jobs.upload-photo');
+
+    // Central Job Photo Gallery (Accessible by all users)
+    Route::get('/gallery', [PhotoGalleryController::class, 'index'])->name('gallery.index');
+
+    // In-App Notification Center & Real-Time Sync
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/api/notifications/unread', [NotificationController::class, 'unread'])->name('notifications.unread');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.mark-read');
+    Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
+
+    // Real-Time Group & Job Chat System
+    Route::get('/api/chat/channels', [ChatController::class, 'channels'])->name('chat.channels');
+    Route::get('/api/chat/channels/{channel}/messages', [ChatController::class, 'messages'])->name('chat.messages');
+    Route::post('/api/chat/channels/{channel}/messages', [ChatController::class, 'sendMessage'])->name('chat.send-message');
+    Route::post('/api/chat/channels/{channel}/read', [ChatController::class, 'markAsRead'])->name('chat.mark-read');
+    Route::post('/api/chat/jobs/{job}/room', [ChatController::class, 'createJobRoom'])->name('chat.job-room');
+    Route::get('/api/chat/channels/{channel}/members', [ChatController::class, 'members'])->name('chat.members');
+    Route::post('/api/chat/channels/{channel}/members', [ChatController::class, 'addMember'])->name('chat.add-member');
+    Route::delete('/api/chat/channels/{channel}/members/{targetUser}', [ChatController::class, 'removeMember'])->name('chat.remove-member');
+
+    // Job Materials management
+    Route::post('/jobs/{job}/materials', [JobMaterialController::class, 'store'])->name('jobs.materials.store');
+    Route::patch('/jobs/{job}/materials/{material}', [JobMaterialController::class, 'update'])->name('jobs.materials.update');
+    Route::delete('/jobs/{job}/materials/{material}', [JobMaterialController::class, 'destroy'])->name('jobs.materials.destroy');
+
+    // Job Quotes management
+    Route::post('/jobs/{job}/quotes', [JobQuoteController::class, 'store'])->name('jobs.quotes.store');
+    Route::patch('/jobs/{job}/quotes/{quote}', [JobQuoteController::class, 'update'])->name('jobs.quotes.update');
+    Route::delete('/jobs/{job}/quotes/{quote}', [JobQuoteController::class, 'destroy'])->name('jobs.quotes.destroy');
+    Route::post('/jobs/{job}/quotes/{quote}/send-email', [JobQuoteController::class, 'sendEmail'])->name('jobs.quotes.send-email');
+    Route::patch('/jobs/{job}/quotes/{quote}/admin-approve', [JobQuoteController::class, 'adminApprove'])->name('jobs.quotes.admin-approve');
+
+    // Admin-only operations
+    Route::middleware('role:admin')->group(function (): void {
+        Route::delete('/jobs/{job}', [JobTicketController::class, 'destroy'])->name('jobs.destroy');
+        Route::patch('/jobs/{job}/restore', [JobTicketController::class, 'restore'])->name('jobs.restore')->withTrashed();
+        Route::delete('/jobs/{job}/notes/{note}', [JobTicketController::class, 'deleteNote'])->name('jobs.notes.destroy');
+        Route::delete('/jobs/{job}/attachments/{attachment}', [JobTicketController::class, 'deleteAttachment'])->name('jobs.attachments.destroy');
+
+        Route::delete('/leads/{job}', [LeadController::class, 'archive'])->name('leads.destroy');
+        Route::patch('/leads/{job}/restore', [LeadController::class, 'restore'])->name('leads.restore')->withTrashed();
+
+        // Settings & Workflow Stages management
+        Route::get('/admin/settings', [SettingsController::class, 'index'])->name('settings.index');
+        Route::patch('/admin/settings/company', [SettingsController::class, 'updateCompany'])->name('settings.company.update');
+        Route::patch('/admin/settings/departments', [SettingsController::class, 'updateDepartments'])->name('settings.departments.update');
+        Route::get('/admin/workflow-stages', [WorkflowStageController::class, 'index'])->name('workflow-stages.index');
+        Route::post('/admin/workflow-stages', [WorkflowStageController::class, 'store'])->name('workflow-stages.store');
+        Route::patch('/admin/workflow-stages/reorder', [WorkflowStageController::class, 'reorder'])->name('workflow-stages.reorder');
+        Route::patch('/admin/workflow-stages/{stage}', [WorkflowStageController::class, 'update'])->name('workflow-stages.update');
+        Route::delete('/admin/workflow-stages/{stage}', [WorkflowStageController::class, 'destroy'])->name('workflow-stages.destroy');
+
+        // Full Staff & User Team management
+        Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+        Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+        Route::get('/staff/{user}', [StaffController::class, 'show'])->name('staff.show')->withTrashed();
+        Route::patch('/staff/{user}', [StaffController::class, 'update'])->name('staff.update')->withTrashed();
+        Route::patch('/staff/{user}/toggle', [StaffController::class, 'toggleStatus'])->name('staff.toggle');
+        Route::delete('/staff/{user}', [StaffController::class, 'destroy'])->name('staff.destroy');
+        Route::patch('/staff/{user}/restore', [StaffController::class, 'restore'])->name('staff.restore')->withTrashed();
+
+        // Teams & Crews management
+        Route::get('/teams', [TeamController::class, 'index'])->name('teams.index');
+        Route::post('/teams', [TeamController::class, 'store'])->name('teams.store');
+        Route::get('/teams/{team}', [TeamController::class, 'show'])->name('teams.show')->withTrashed();
+        Route::patch('/teams/{team}', [TeamController::class, 'update'])->name('teams.update')->withTrashed();
+        Route::delete('/teams/{team}', [TeamController::class, 'destroy'])->name('teams.destroy');
+        Route::patch('/teams/{team}/restore', [TeamController::class, 'restore'])->name('teams.restore')->withTrashed();
+        Route::patch('/jobs/{job}/assign-team', [TeamController::class, 'assignToJob'])->name('jobs.assign-team');
+
+        // Client Management
+        Route::get('/clients', [ClientController::class, 'index'])->name('clients.index');
+        Route::post('/clients', [ClientController::class, 'store'])->name('clients.store');
+        Route::get('/clients/{client}', [ClientController::class, 'show'])->name('clients.show')->withTrashed();
+        Route::patch('/clients/{client}', [ClientController::class, 'update'])->name('clients.update')->withTrashed();
+        Route::delete('/clients/{client}', [ClientController::class, 'destroy'])->name('clients.destroy');
+        Route::patch('/clients/{client}/restore', [ClientController::class, 'restore'])->name('clients.restore')->withTrashed();
+    });
+
+    // Profile
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+// One-time Setup Helper for Shared Hosting without SSH access
+// Usage: Visit /shared-hosting-setup?key=YOUR_APP_KEY to run migrations, link storage, and cache routes
+Route::get('/shared-hosting-setup', function (\Illuminate\Http\Request $request) {
+    $expectedKey = config('app.key');
+    if (empty($expectedKey) || $request->query('key') !== $expectedKey) {
+        abort(403, 'Unauthorized setup access. Please provide valid ?key=APP_KEY matching your .env file.');
+    }
+
+    $output = [];
+
+    try {
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        $output['migrate'] = trim(\Illuminate\Support\Facades\Artisan::output());
+    } catch (\Throwable $e) {
+        $output['migrate_error'] = $e->getMessage();
+    }
+
+    try {
+        \Illuminate\Support\Facades\Artisan::call('db:seed', ['--force' => true]);
+        $output['db_seed'] = trim(\Illuminate\Support\Facades\Artisan::output());
+    } catch (\Throwable $e) {
+        $output['db_seed_error'] = $e->getMessage();
+    }
+
+    try {
+        \Illuminate\Support\Facades\Artisan::call('storage:link');
+        $output['storage_link'] = trim(\Illuminate\Support\Facades\Artisan::output());
+    } catch (\Throwable $e) {
+        $output['storage_link_note'] = $e->getMessage();
+    }
+
+    try {
+        \Illuminate\Support\Facades\Artisan::call('optimize');
+        $output['optimize'] = trim(\Illuminate\Support\Facades\Artisan::output());
+    } catch (\Throwable $e) {
+        $output['optimize_error'] = $e->getMessage();
+    }
+
+    return response()->json([
+        'status' => 'success',
+        'message' => 'HS Creations Shared Hosting Setup Completed!',
+        'results' => $output,
+    ]);
+});
+
+require __DIR__.'/auth.php';

@@ -1,0 +1,534 @@
+# API & Routing Contracts (API.md)
+
+## 1. Protocol Architecture & Conventions
+
+The application leverages the **Inertia.js Protocol** on top of Laravel's HTTP routing engine. Requests made from the React frontend include the `X-Inertia: true` header.
+
+- **Standard HTTP Methods**: `GET`, `POST`, `PATCH`, `DELETE`.
+- **Multipart Form Data**: Used for lead creation and photo uploads (`multipart/form-data`).
+- **CSRF Protection**: All state-modifying requests (`POST`, `PATCH`, `DELETE`) require the `X-XSRF-TOKEN` cookie/header handled automatically by Ziggy and Inertia.
+- **Success Responses**: Form submissions return HTTP `302 Redirect` back to the referring page with flash session data (`flash.success`, `flash.error`).
+- **Validation Errors**: Return HTTP `422 Unprocessable Content` with field-level error messages attached to `errors`.
+- **Authorization Failures**: Return HTTP `403 Forbidden` if a user attempts unauthorized administrative actions.
+
+---
+
+## 2. Authentication Endpoints
+
+### `POST /login`
+Authenticates a user into an active session.
+- **Access**: Guest
+- **Payload**:
+  ```json
+  {
+    "email": "admin@jobpulse.com",
+    "password": "password",
+    "remember": true
+  }
+  ```
+- **Responses**:
+  - `302 Redirect` to `/dashboard` on success.
+  - `422 Unprocessable Content` with `errors.email` on invalid credentials.
+
+### `POST /logout`
+Terminates the authenticated user session.
+- **Access**: Authenticated (`auth`)
+- **Responses**:
+  - `302 Redirect` to `/login`.
+
+---
+
+## 3. Lead & Job Ticket Endpoints
+
+### `GET /jobs`
+Lists leads and job work orders with search, status, priority, and assignment filters.
+- **Access**: Authenticated (`auth`)
+- **Query Parameters**:
+  - `search` (string, optional): Search keyword against job number, title, client name, contact person, or location.
+  - `status` (string, optional): `'lead' | 'pending' | 'in_progress' | 'completed' | 'on_hold' | 'cancelled'`.
+  - `priority` (string, optional): `'low' | 'medium' | 'high' | 'urgent'`.
+  - `assigned_to` (integer, optional): Filter by user ID.
+  - `scope` (string, optional): `'mine' | 'all'`.
+
+### `GET /leads`
+Lists inbound unconfirmed leads awaiting qualification and dispatch in a compact list format.
+- **Access**: Authenticated (`auth`)
+- **Query Parameters**:
+  - `search` (string, optional): Keyword search across client, contact, phone, service, or location.
+  - `priority` (string, optional): `'urgent' | 'high' | 'medium' | 'low'`.
+  - `assigned_to` (integer, optional): Filter by user ID.
+  - `scope` (string, optional): `'mine' | 'all'`.
+- **Responses**:
+  - `200 OK` (Inertia component `Leads/Index`).
+
+### `GET /leads/{job}`
+Displays the full lead details section with back navigation and timeline updates in the side section.
+- **Access**: Authenticated (`auth`)
+- **Responses**:
+  - `200 OK` (Inertia component `Leads/Show`).
+
+### `PATCH /leads/{job}/convert`
+Converts an unconfirmed lead into an active work order with confirmed title, hours, and due date.
+- **Access**: Authenticated (`auth`)
+- **Payload Parameters**:
+  - `confirmed_title` (string, optional): Finalized work order title.
+  - `status` (string, required): `'pending' | 'in_progress'`.
+  - `assigned_to` (integer, optional): Assigned technician ID.
+  - `estimated_hours` (numeric, optional): Estimated completion hours.
+  - `due_date` (date, optional): Target completion date (`YYYY-MM-DD`).
+  - `notes` (string, optional): Dispatch or confirmation notes.
+- **Responses**:
+  - `302 Redirect` with success flash message.
+
+### `POST /jobs`
+Creates a new lead or work order. Accessible by **both Admin and Staff members**.
+- **Access**: Authenticated (`auth`)
+- **Content-Type**: `multipart/form-data`
+- **Payload Parameters**:
+  - `client_name` (string, required): Customer/company name.
+  - `contact_person` (string, optional): Contact person on site.
+  - `client_phone` (string, required): Contact phone number.
+  - `client_email` (string, optional): Email address.
+  - `location` (string, optional): Site address.
+  - `service_type` (string, optional): Preset or custom written service name.
+  - `title` (string, optional): Short descriptive title (auto-generated as `"{service_type} - {client_name}"` if omitted).
+  - `description` (string, optional): Technical measurements and notes.
+  - `priority` (string, required): `'low' | 'medium' | 'high' | 'urgent'`.
+  - `status` (string, required): `'lead' | 'pending' | 'in_progress' | 'on_hold'`.
+  - `assigned_to` (integer, optional): User ID or unassigned.
+  - `assign_to_self` (boolean, optional): Staff self-assignment flag.
+  - `photos[]` (array of image files, optional): Photos taken from mobile camera or uploaded from gallery.
+- **Responses**:
+  - `302 Redirect` with flash message: `"Lead JOB-XXXX created successfully!"`.
+
+### `POST /jobs/{job}/photos`
+Direct upload endpoint for taking photos directly from a smartphone on-site and attaching to the lead/job timeline.
+- **Access**: Authenticated (`auth`)
+- **Content-Type**: `multipart/form-data`
+- **Payload**:
+  - `photos[]` (array of image files, required): Captured photos.
+  - `caption` (string, optional): Short description of photo.
+- **Responses**:
+  - `302 Redirect` with success flash message.
+
+### `POST /jobs/{job}/notes`
+Appends a field progress note, uploads on-site evidence photos, and/or increments logged work hours.
+- **Access**: Authenticated (`auth`)
+- **Content-Type**: `multipart/form-data`
+- **Payload**:
+  - `content` (string, optional): Note text. Auto-generated fallback provided if photos or hours are submitted without text (*"Uploaded on-site photos."*, *"Logged X work hours."*).
+  - `type` (string, optional): `'note' | 'time_log'`. Defaults to `'note'` or `'time_log'` if hours are present.
+  - `additional_hours` (numeric, optional): Billable/actual hours to add (`min:0, max:24`).
+  - `photos[]` (array of image files, optional): Attached photos up to 25MB each (`jpeg, jpg, png, webp, heic, heif, pdf`).
+
+### `PATCH /jobs/{job}/status`
+Lightweight endpoint for instant 1-click status transitions (`lead` → `pending` → `in_progress` → `completed`).
+- **Access**: Authenticated (`auth`)
+- **Payload**:
+  ```json
+  {
+    "status": "completed"
+  }
+  ```
+
+### `PATCH /jobs/{job}/stage`
+Updates the job or lead's current flexible workflow stage, verified with user identity confirmation tick, optional client notification email with sent mail logging, and creating an immutable audit trail entry in `job_notes`.
+- **Access**: Authenticated (`auth`)
+- **Payload**:
+  - `stage_id` (integer, required): ID of target workflow stage.
+  - `confirmed` (boolean, required): User confirmation tick (`true`/`1`).
+  - `confirmed_by_name` (string, required): Full name of the authenticated user performing the change.
+  - `notes` (string, optional): Transition reason or context.
+  - `send_email` (boolean, optional): Whether to dispatch a status notification to the client.
+  - `recipient_email` (string, required if `send_email` is true): Client email address.
+  - `recipient_name` (string, optional): Client recipient name.
+  - `email_subject` (string, required if `send_email` is true): Customized email subject line.
+  - `email_body` (string, required if `send_email` is true): Customized email message content.
+- **Responses**:
+  - `302 Redirect` with success flash message.
+
+### `POST /jobs/{job}/materials`
+Logs a raw material, substrate, hardware, or electrical component allocated or used for the work order.
+- **Access**: Authenticated (`auth`)
+- **Payload**:
+  - `name` (string, required): Material name/description (e.g. "3mm Opal Acrylic Sheet").
+  - `category` (string, optional): Material classification (e.g. "Acrylic & Substrates", "LED & Electrical").
+  - `quantity` (numeric, required): Quantity consumed/needed (`min:0.01`).
+  - `unit` (string, required): Unit of measure (e.g. "pcs", "sheet", "meters", "sqm").
+  - `unit_cost` (numeric, optional): Unit purchase cost in AUD ($).
+  - `supplier` (string, optional): Brand or supplier name.
+  - `status` (string, required): `'allocated' | 'in_stock' | 'ordered' | 'used'`.
+  - `notes` (string, optional): Cutting dimensions, specifications, or location notes.
+- **Responses**:
+  - `302 Redirect` with success flash message.
+
+### `PATCH /jobs/{job}/materials/{material}`
+Updates an existing material's specifications, quantity, cost, or usage status.
+- **Access**: Authenticated (`auth`)
+- **Payload**: Same fields as `POST /jobs/{job}/materials`.
+- **Responses**:
+  - `302 Redirect` with success flash message.
+
+### `DELETE /jobs/{job}/materials/{material}`
+Removes a logged material item from the work order.
+- **Access**: Authenticated (`auth`)
+- **Responses**:
+  - `302 Redirect` with success flash message.
+
+---
+
+## 4. Central Photo Gallery Endpoints
+
+### `GET /gallery`
+Browses, searches, and filters on-site photos and work order snapshots across all jobs.
+- **Access**: Authenticated (`auth` - Admin and Staff)
+- **Query Parameters**:
+  - `search` (string, optional): Full-text search across photo identifier (`1050.1`), job number (`JOB-1050`), client name, job title, site location, caption, filename, or uploader name.
+  - `job_id` (integer, optional): Filters gallery to a specific job work order.
+  - `user_id` (integer, optional): Filters photos by uploading staff member.
+  - `date_range` (string, optional): `'all' | 'today' | 'week' | 'month' | 'year'`.
+  - `sort` (string, optional): `'newest' | 'oldest' | 'photo_number_asc' | 'photo_number_desc' | 'job_number_asc' | 'job_number_desc'`.
+- **Responses**:
+  - `200 OK` (Inertia view `Gallery/Index` with paginated photo records, stats, connected jobs list, and uploaders list).
+
+---
+
+## 5. Quote Management Endpoints
+
+### `POST /jobs/{job}/quotes`
+Generates an itemized quotation for the job order.
+- **Access**: Authenticated (`auth`)
+- **Payload**:
+  - `title` (string, optional)
+  - `valid_until` (date, optional)
+  - `tax_rate` (numeric, default 10%)
+  - `discount_amount` (numeric, default 0)
+  - `notes` (string, optional)
+  - `items` (array, required): Line items with `description`, `quantity`, `unit`, `unit_price`.
+- **Responses**:
+  - `302 Redirect` with success flash and action logged in `job_notes`.
+
+### `PATCH /jobs/{job}/quotes/{quote}`
+Updates quote details, re-computes subtotal, tax and grand total, and updates line items.
+- **Access**: Authenticated (`auth`)
+- **Payload**: Same as `POST /jobs/{job}/quotes` + `status` (`'draft' | 'sent' | 'approved' | 'changes_requested' | 'rejected'`).
+
+### `POST /jobs/{job}/quotes/{quote}/send-email`
+Sends quotation email to customer with custom subject and editable body, records transmission log in `job_quote_emails`, updates status to `sent`, and logs action in `job_notes`.
+- **Access**: Authenticated (`auth`)
+- **Payload**:
+  - `recipient_email` (string, required): Customer email address.
+  - `recipient_name` (string, optional): Customer contact name.
+  - `subject` (string, required): Email subject line.
+  - `message_body` (string, required): Customized email content.
+
+### `PATCH /jobs/{job}/quotes/{quote}/admin-approve`
+Manually marks quote as approved by administrator (verbal/in-person confirmation).
+- **Access**: Authenticated (`auth`)
+- **Payload**:
+  - `approved_by_name` (string, optional)
+  - `notes` (string, optional)
+
+### `DELETE /jobs/{job}/quotes/{quote}`
+Soft-deletes quotation and logs action in `job_notes`.
+- **Access**: Admin only (`role:admin`)
+
+---
+
+## 5. Public Customer Quote Portal Endpoints
+
+### `GET /quotes/view/{token}`
+Public customer page to review quotation itemized deliverables, totals, and terms.
+- **Access**: Public (unauthenticated)
+
+### `POST /quotes/view/{token}/approve`
+Customer online approval of quotation.
+- **Access**: Public
+- **Payload**:
+  - `name` (string, required): Authorized representative name.
+  - `email` (string, optional): Contact email.
+  - `notes` (string, optional): PO number or order notes.
+  - `accept_terms` (boolean, required): Acceptance checkbox.
+- **Actions**:
+  - Updates quote status to `approved`.
+  - Advances job workflow stage to `Quote Approved`.
+  - Dispatches email notification to system admin.
+  - Logs approval in `job_notes` activity history.
+
+### `POST /quotes/view/{token}/changes`
+Customer submits questions or requests revisions.
+- **Access**: Public
+- **Payload**:
+  - `name` (string, required)
+  - `email` (string, optional)
+  - `feedback` (string, required)
+- **Actions**:
+  - Updates quote status to `changes_requested`.
+  - Dispatches email notification to system admin.
+  - Logs feedback in `job_notes` activity history.
+
+---
+
+### `DELETE /jobs/{job}`
+Archives a job order (soft delete). Zero data loss: all attachments, materials, timeline notes, and history remain intact.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` to `/jobs` with success flash message.
+
+### `PATCH /jobs/{job}/restore`
+Restores / unarchives a previously archived job ticket, immediately making it active with all history and attachments visible.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+### `DELETE /leads/{job}`
+Archives a lead (soft delete). All contact details, initial photos, and notes are preserved.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` to `/leads` with success flash message.
+
+### `PATCH /leads/{job}/restore`
+Restores / unarchives a previously archived lead ticket back to the active leads pipeline.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+---
+
+## 4. Workflow Stages Administration Endpoints (Admin Only)
+
+### `GET /admin/workflow-stages`
+Returns the listing of all configured workflow stages with active job counts, ordering indices, and colors.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `200 OK` (Inertia component `Admin/WorkflowStages/Index`).
+
+### `POST /admin/workflow-stages`
+Creates a new custom workflow stage.
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  - `name` (string, required): Stage title.
+  - `color` (string, optional): Hex color token (e.g. `'#EA580C'`).
+  - `description` (string, optional): Operational notes.
+  - `is_active` (boolean, optional): Active flag (default `true`).
+
+### `PATCH /admin/workflow-stages/reorder`
+Reorders stages by updating sequential `sort_order` indices.
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  ```json
+  {
+    "stage_ids": [1, 2, 3, 5, 4, 6]
+  }
+  ```
+
+### `PATCH /admin/workflow-stages/{stage}`
+Updates stage title, color, description, or active status.
+- **Access**: Admin only (`role:admin`)
+
+### `DELETE /admin/workflow-stages/{stage}`
+Removes a workflow stage. Safeguarded against deleting default initial stages or stages with active jobs.
+- **Access**: Admin only (`role:admin`)
+
+---
+
+## 5. Notification Center & Real-Time Sync Endpoints
+
+### `GET /notifications`
+Displays paginated notifications for the authenticated user with activity type, search, and read status filters.
+- **Access**: Authenticated (`auth`)
+- **Query Parameters**:
+  - `filter` (string, optional): `'all' | 'unread' | 'read'`
+  - `type` (string, optional): Specific event type (e.g. `'note_added'`, `'photo_uploaded'`, `'stage_changed'`, `'quote_approved'`)
+  - `search` (string, optional): Keyword search matching notification title or message
+- **Responses**:
+  - `200 OK` (Inertia component `Notifications/Index`)
+
+### `GET /api/notifications/unread`
+Real-time polling API invoked by the background poller every 4–5 seconds. Returns unread count and latest unread notifications.
+- **Access**: Authenticated (`auth`)
+- **Responses**:
+  - `200 OK` (JSON):
+    ```json
+    {
+      "unread_count": 3,
+      "notifications": [ ... ],
+      "latest_id": 42,
+      "server_time": "2026-10-05T05:35:00+00:00"
+    }
+    ```
+
+### `PATCH /notifications/{notification}/read`
+Marks a specific notification as read (`read_at` timestamp).
+- **Access**: Authenticated (`auth`, must own notification)
+- **Responses**:
+  - `302 Redirect` back
+
+### `POST /notifications/mark-all-read`
+Marks all unread notifications belonging to the authenticated user as read.
+- **Access**: Authenticated (`auth`)
+- **Responses**:
+  - `302 Redirect` back
+
+### `DELETE /notifications/{notification}`
+Deletes a notification item permanently.
+- **Access**: Authenticated (`auth`, must own notification)
+- **Responses**:
+  - `302 Redirect` back
+
+---
+
+## 6. Staff & Permission Management Endpoints (Admin Only)
+
+### `GET /staff`
+Lists team members in an interactive list directory with pagination, role filter, active vs archived vault filter, search, job statistics, and department/duty counts.
+- **Access**: Admin only (`role:admin`)
+- **Query Parameters**:
+  - `role` (string, optional): `'all' | 'admin' | 'staff'`
+  - `search` (string, optional): Keyword matching name, email, or department
+  - `archived` (boolean, optional): Set to `true` to view the archived vault directory
+- **Props Delivered to Inertia**:
+  - `staffMembers`: Paginated list of users with active and completed job counts
+  - `filters`: Active filters object (`role`, `search`, `archived`)
+  - `counts`: Counter object (`total`, `admins`, `staff`, `active`, `archived`)
+  - `availablePermissions`: 11 system duty objects grouped by domain
+  - `defaultPermissions`: Default duty keys array for staff specialists
+  - `departmentPresets`: Preconfigured department suggestions loaded from system settings
+
+### `POST /staff`
+Registers a new user account with role, department, duties checklist, and hashed password.
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  - `name` (string, required)
+  - `email` (string, required, unique:users)
+  - `password` (string, required, min:8, mixed case, numbers, symbols)
+  - `role` (string, required): `'admin' | 'staff'`
+  - `department` (string, optional)
+  - `permissions` (array of strings, optional): Allocated duty permission keys
+- **Responses**:
+  - `302 Redirect` to `/staff` with success flash message.
+
+### `GET /staff/{user}`
+Displays a specific staff member's detail and live management page (supports archived users via `withTrashed`).
+- **Access**: Admin only (`role:admin`)
+- **Props Delivered to Inertia**:
+  - `staffMember`: Staff member record with job counts (`total_jobs`, `active_jobs`, `completed_jobs`, `is_archived`)
+  - `assignedJobs`: Up to 20 recently assigned work orders with workflow stages
+  - `availablePermissions`: System permission definitions grouped by functional domain
+  - `defaultPermissions`: Standard default staff duties
+  - `departmentPresets`: Configured company departments
+
+### `PATCH /staff/{user}`
+Updates team member profile, role, department, and duty permissions (supports archived users via `withTrashed`).
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  - `name` (string, required)
+  - `email` (string, required, unique:users)
+  - `role` (string, required): `'admin' | 'staff'`
+  - `department` (string, optional)
+  - `permissions` (array of strings, optional)
+- **Responses**:
+  - `302 Redirect` to `/staff` with success flash message.
+
+### `PATCH /staff/{user}/toggle`
+Toggles active / inactive status of a staff member (prevented on self).
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` back.
+
+### `DELETE /staff/{user}`
+Safely archives a team member account using soft delete (`SoftDeletes`) ensuring **Zero Data Loss** (prevented on current authenticated admin).
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` to `/staff` with flash success: `"Team member '{name}' has been archived. All history and job records are safely preserved."`
+
+### `PATCH /staff/{user}/restore`
+Unarchives and restores a previously archived staff member, restoring full active status, duties, credentials, and job history.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` back with flash success: `"Team member '{name}' was unarchived and fully restored with all details and history."`
+
+---
+
+## 7. Admin Settings & Department Configuration Endpoints (Admin Only)
+
+### `GET /admin/settings`
+Delivers system configuration parameters: workflow stages, company profile, role statistics, and managed departments.
+- **Access**: Admin only (`role:admin`)
+- **Props Delivered to Inertia**:
+  - `stages`: Configured workflow stages with associated job counts
+  - `company`: Company operations branding and contact info
+  - `departments`: Managed company departments list
+  - `departmentCounts`: Breakdown of staff count assigned to each department
+  - `roleStats`: Counter object containing `admin_count`, `staff_count`, and `active_count`
+
+### `PATCH /admin/settings/departments`
+Updates the company departments list.
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  - `departments` (array of strings, required, min:1)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+---
+
+## 8. Teams & Crews Endpoints (Admin Only)
+
+### `GET /teams`
+Lists all teams with filters for classification (`job_specific` vs `task_specific`), search query, and archived status.
+- **Access**: Admin only (`role:admin`)
+- **Query Parameters**:
+  - `type` (string, optional): `'task_specific' | 'job_specific' | 'all'`
+  - `search` (string, optional): Search keyword against team name, specialty, description, lead, or member
+  - `archived` (boolean, optional): Set to `true` to view soft-deleted teams
+- **Responses**:
+  - Renders `Teams/Index` with `teams`, `counts`, `teamTypes`, `defaultSpecialties`, `availableStaff`, and `recentJobs`.
+
+### `POST /teams`
+Creates a new specialized team or job squad.
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  - `name` (string, required, max:255)
+  - `type` (string, required): `'task_specific' | 'job_specific'`
+  - `specialty` (string, optional, max:255)
+  - `description` (string, optional, max:1000)
+  - `leader_id` (integer, optional, exists:users,id)
+  - `job_ticket_id` (integer, optional, exists:job_tickets,id)
+  - `color` (string, optional, max:30)
+  - `member_ids` (array of integers, optional)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+### `GET /teams/{team}`
+Displays detailed team information, designated foreperson, full roster, and assigned work orders.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - Renders `Teams/Show` with `team`, `assignedJobs`, `availableStaff`, and recent jobs.
+
+### `PATCH /teams/{team}`
+Updates team attributes, leader, and personnel roster.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+### `DELETE /teams/{team}`
+Safely archives a team using soft deletes without deleting any past job history.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` to `/teams` with success flash message.
+
+### `PATCH /teams/{team}/restore`
+Restores a previously archived team.
+- **Access**: Admin only (`role:admin`)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+### `PATCH /jobs/{job}/assign-team`
+Directly tags or removes an assigned team/crew on a work order ticket.
+- **Access**: Admin only (`role:admin`)
+- **Payload**:
+  - `team_id` (integer, nullable, exists:teams,id)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
+
+

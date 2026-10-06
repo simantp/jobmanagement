@@ -1,0 +1,836 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import AppLayout from '@/Layouts/AppLayout';
+import { JobTicket, PageProps, User, JobAttachment, JobNote, WorkflowStage } from '@/types';
+import { PriorityBadge } from '@/Components/ui/badge';
+import { PhotoLightbox } from '@/Components/PhotoLightbox';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
+import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/Components/ui/dialog';
+import {
+    ArrowLeft,
+    Sparkles,
+    Phone,
+    Mail,
+    MapPin,
+    Wrench,
+    Clock,
+    User as UserIcon,
+    Camera,
+    Image as ImageIcon,
+    ArrowRight,
+    ArrowUpRight,
+    CheckCircle2,
+    Calendar,
+    MessageSquare,
+    Send,
+    X,
+    FileText,
+    History,
+    Loader2,
+    Archive,
+    RotateCcw,
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { formatDate, formatTimeAgo } from '@/lib/utils';
+import confetti from 'canvas-confetti';
+
+interface LeadsShowProps {
+    lead: JobTicket;
+    staffMembers: User[];
+    workflowStages?: WorkflowStage[];
+}
+
+export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: LeadsShowProps) {
+    const { auth } = usePage<PageProps>().props;
+    const currentUser = auth.user;
+
+    const [lightboxAttachment, setLightboxAttachment] = useState<JobAttachment | null>(null);
+    const [highlightedPhotoId, setHighlightedPhotoId] = useState<number | null>(null);
+    const [convertOpen, setConvertOpen] = useState(false);
+    const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+    const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
+
+    // Scroll to & highlight photo when referred from Central Gallery ("Show in Job")
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const focusPhoto = params.get('focus_photo');
+        if (focusPhoto) {
+            const pId = parseInt(focusPhoto, 10);
+            if (!isNaN(pId)) {
+                setHighlightedPhotoId(pId);
+                setTimeout(() => {
+                    const el = document.getElementById(`photo-${pId}`);
+                    if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                }, 400);
+
+                const timer = setTimeout(() => {
+                    setHighlightedPhotoId(null);
+                }, 4000);
+                return () => clearTimeout(timer);
+            }
+        }
+    }, []);
+
+    const cameraInputRef = useRef<HTMLInputElement>(null);
+    const galleryInputRef = useRef<HTMLInputElement>(null);
+
+    // Timeline note form
+    const noteForm = useForm({
+        content: '',
+        type: 'note' as 'note' | 'status_change',
+        photos: [] as File[],
+    });
+
+    const handleNotePhotosSelected = (files: FileList | null) => {
+        if (!files) return;
+        const newFiles = Array.from(files);
+        const updated = [...noteForm.data.photos, ...newFiles];
+        noteForm.setData('photos', updated);
+
+        const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
+        setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+    };
+
+    const removeNotePhoto = (index: number) => {
+        const updated = noteForm.data.photos.filter((_, i) => i !== index);
+        noteForm.setData('photos', updated);
+
+        URL.revokeObjectURL(notePhotoPreviews[index]);
+        setNotePhotoPreviews((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const handlePostNote = (e: React.FormEvent) => {
+        e.preventDefault();
+        const hasContent = !!noteForm.data.content.trim();
+        const hasPhotos = noteForm.data.photos.length > 0;
+
+        if (!hasContent && !hasPhotos) return;
+
+        noteForm.post(route('jobs.add-note', lead.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                noteForm.reset();
+                notePhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+                setNotePhotoPreviews([]);
+            },
+        });
+    };
+
+    // Convert Lead form
+    const convertForm = useForm({
+        confirmed_title: lead.title || `${lead.service_type || 'Job'} - ${lead.client_name}`,
+        status: 'pending' as 'pending' | 'in_progress',
+        assigned_to: lead.assigned_to || (currentUser.role === 'staff' ? currentUser.id : ''),
+        estimated_hours: lead.estimated_hours ? String(lead.estimated_hours) : '4',
+        due_date: lead.due_date || '',
+        notes: '',
+    });
+
+    const handleConvertSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        convertForm.patch(route('leads.convert', lead.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setConvertOpen(false);
+                confetti({
+                    particleCount: 90,
+                    spread: 80,
+                    origin: { y: 0.6 },
+                });
+            },
+        });
+    };
+
+    // Archive lead (Soft delete - preserves notes and photos)
+    const handleArchiveLead = () => {
+        router.delete(route('leads.destroy', lead.id), {
+            onSuccess: () => {
+                setArchiveModalOpen(false);
+            },
+        });
+    };
+
+    // Unarchive lead
+    const handleUnarchiveLead = () => {
+        router.patch(route('leads.restore', lead.id));
+    };
+
+    const allAttachments = lead.attachments || [];
+    const notes = lead.notes || [];
+
+    const getInitials = (name?: string) => {
+        if (!name) return 'HS';
+        return name
+            .split(' ')
+            .map((n) => n[0])
+            .join('')
+            .toUpperCase()
+            .substring(0, 2);
+    };
+
+    return (
+        <AppLayout
+            header={
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="space-y-1">
+                        <Link
+                            href={route('leads.index')}
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground transition-colors group mb-1"
+                        >
+                            <ArrowLeft className="h-4 w-4 group-hover:-translate-x-0.5 transition-transform" />
+                            <span>Back to Leads</span>
+                        </Link>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md bg-accent text-accent-foreground border border-border/60">
+                                {lead.job_number}
+                            </span>
+                            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground truncate max-w-xl">
+                                {lead.client_name}
+                            </h1>
+                            <PriorityBadge priority={lead.priority} />
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+                                ✨ New Lead
+                            </span>
+                            {lead.current_stage && (
+                                <span
+                                    className="text-xs font-semibold px-2.5 py-0.5 rounded-full text-white shadow-sm flex items-center gap-1.5"
+                                    style={{ backgroundColor: lead.current_stage.color || '#EA580C' }}
+                                >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                                    {lead.current_stage.name}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                        {lead.is_archived ? (
+                            currentUser.role === 'admin' && (
+                                <Button
+                                    onClick={handleUnarchiveLead}
+                                    className="h-10 gap-2 text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+                                >
+                                    <RotateCcw className="h-4 w-4" />
+                                    <span>Unarchive Lead</span>
+                                </Button>
+                            )
+                        ) : (
+                            <>
+                                {lead.status === 'lead' ? (
+                                    <Button
+                                        variant="glow"
+                                        onClick={() => setConvertOpen(true)}
+                                        className="h-10 text-xs sm:text-sm font-bold gap-2 shadow-md shadow-orange-500/20"
+                                    >
+                                        <CheckCircle2 className="h-4 w-4" />
+                                        <span>Convert to Confirmed Job</span>
+                                        <ArrowRight className="h-3.5 w-3.5" />
+                                    </Button>
+                                ) : (
+                                    <Link href={route('jobs.show', lead.id)}>
+                                        <Button variant="secondary" className="gap-2">
+                                            <span>View Confirmed Job Ticket</span>
+                                            <ArrowRight className="h-4 w-4" />
+                                        </Button>
+                                    </Link>
+                                )}
+
+                                {currentUser.role === 'admin' && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => setArchiveModalOpen(true)}
+                                        title="Archive Lead"
+                                        className="h-10 gap-1.5 text-xs sm:text-sm text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
+                                    >
+                                        <Archive className="h-4 w-4" />
+                                        <span>Archive</span>
+                                    </Button>
+                                )}
+                            </>
+                        )}
+                    </div>
+                </div>
+            }
+        >
+            <Head title={`Lead: ${lead.client_name} (${lead.job_number}) | HS Creations`} />
+
+            {/* Archived Alert Banner */}
+            {lead.is_archived && (
+                <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 dark:border-amber-500/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                            <Archive className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h3 className="font-bold text-amber-900 dark:text-amber-200 text-sm sm:text-base">
+                                This Lead is Currently Archived
+                            </h3>
+                            <p className="text-xs sm:text-sm text-amber-800/80 dark:text-amber-300/80 mt-0.5">
+                                All customer inquiries, contact details, uploaded snapshots, and notes are preserved. Restoring will return this lead to the pipeline.
+                            </p>
+                        </div>
+                    </div>
+                    {currentUser.role === 'admin' && (
+                        <Button
+                            onClick={handleUnarchiveLead}
+                            className="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2 text-xs sm:text-sm shadow-sm"
+                        >
+                            <RotateCcw className="h-4 w-4" />
+                            <span>Unarchive Lead</span>
+                        </Button>
+                    )}
+                </div>
+            )}
+
+            {/* Photo Lightbox */}
+            <PhotoLightbox
+                attachment={lightboxAttachment}
+                open={!!lightboxAttachment}
+                onClose={() => setLightboxAttachment(null)}
+            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                {/* Left 2 Columns: Full Details of the Lead */}
+                <div className="lg:col-span-2 space-y-5">
+                    {/* Customer & Location Overview */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
+                        <div className="flex flex-wrap items-center justify-between pb-3 border-b border-border/60 gap-2">
+                            <div>
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                                    Customer & Contact Details
+                                </span>
+                                <h2 className="text-lg font-bold text-foreground mt-0.5">
+                                    {lead.client_name}
+                                </h2>
+                            </div>
+                            <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Clock className="h-3.5 w-3.5" />
+                                Captured {formatTimeAgo(lead.created_at)} ({formatDate(lead.created_at)})
+                            </span>
+                        </div>
+
+                        {/* Customer Info Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                            {lead.contact_person && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Contact Person:</span>
+                                    <p className="font-bold text-foreground text-sm mt-0.5 flex items-center gap-1.5">
+                                        <UserIcon className="h-3.5 w-3.5 text-primary" />
+                                        <span>{lead.contact_person}</span>
+                                    </p>
+                                </div>
+                            )}
+
+                            {lead.client_phone && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Phone Number:</span>
+                                    <a
+                                        href={`tel:${lead.client_phone}`}
+                                        className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-sm mt-0.5"
+                                    >
+                                        <Phone className="h-3.5 w-3.5" />
+                                        <span>{lead.client_phone}</span>
+                                    </a>
+                                </div>
+                            )}
+
+                            {lead.client_email && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Email Address:</span>
+                                    <a
+                                        href={`mailto:${lead.client_email}`}
+                                        className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline text-sm mt-0.5 truncate max-w-full"
+                                    >
+                                        <Mail className="h-3.5 w-3.5 shrink-0" />
+                                        <span className="truncate">{lead.client_email}</span>
+                                    </a>
+                                </div>
+                            )}
+
+                            {lead.location && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Site Address:</span>
+                                    <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground text-sm">
+                                            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                                            <span>{lead.location}</span>
+                                        </span>
+                                        <a
+                                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lead.location)}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors shrink-0"
+                                            title="Open in Google Maps"
+                                        >
+                                            <span>Open in Maps</span>
+                                            <ArrowUpRight className="h-3 w-3 shrink-0" />
+                                        </a>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Service Requested & Scope Specifications */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b border-border/60">
+                            <Wrench className="h-4 w-4 text-primary" />
+                            <h3 className="text-base font-bold text-foreground">
+                                Requested Service & Scope
+                            </h3>
+                        </div>
+
+                        {lead.service_type && (
+                            <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-between">
+                                <div>
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 block">
+                                        Service Category
+                                    </span>
+                                    <p className="text-base font-extrabold text-foreground mt-0.5">
+                                        {lead.service_type}
+                                    </p>
+                                </div>
+                                <span className="text-xs px-2.5 py-1 rounded-lg bg-orange-500/20 text-orange-700 dark:text-orange-300 font-bold">
+                                    Requested
+                                </span>
+                            </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                Measurements, Specifications & Notes
+                            </span>
+                            <div className="p-4 rounded-xl bg-accent/25 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-line">
+                                {lead.description || 'No detailed scope notes provided for this lead.'}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Staff Dispatch Information */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        <div className="flex items-center gap-3">
+                            <Avatar className="h-10 w-10 ring-1 ring-border">
+                                <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold">
+                                    {getInitials(lead.creator?.name)}
+                                </AvatarFallback>
+                            </Avatar>
+                            <div>
+                                <span className="text-muted-foreground block text-[11px] font-medium">Captured on Site By</span>
+                                <p className="font-bold text-foreground text-sm">
+                                    {lead.creator?.name || 'Staff Member'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                            <Avatar className="h-10 w-10 ring-1 ring-border">
+                                <AvatarFallback className="bg-secondary text-foreground font-bold">
+                                    {getInitials(lead.assigned_user?.name)}
+                                </AvatarFallback>
+                            </Avatar>
+                            <div>
+                                <span className="text-muted-foreground block text-[11px] font-medium">Assigned Technician</span>
+                                <p className="font-bold text-foreground text-sm">
+                                    {lead.assigned_user?.name || 'Unassigned (Queue)'}
+                                </p>
+                                {lead.assigned_user?.department && (
+                                    <span className="text-[11px] text-muted-foreground">
+                                        {lead.assigned_user.department}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Right Column: Timeline Updates Side Section */}
+                <div className="space-y-5">
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                            <div className="flex items-center gap-2">
+                                <History className="h-4 w-4 text-primary" />
+                                <h3 className="text-base font-bold text-foreground">
+                                    Timeline & Updates
+                                </h3>
+                            </div>
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
+                                {notes.length} {notes.length === 1 ? 'event' : 'events'}
+                            </span>
+                        </div>
+
+                        {/* Post New Update / Note */}
+                        <form onSubmit={handlePostNote} className="space-y-3 pt-1">
+                            <div className="space-y-1.5">
+                                <Textarea
+                                    rows={2}
+                                    value={noteForm.data.content}
+                                    onChange={(e) => noteForm.setData('content', e.target.value)}
+                                    placeholder="Add an update note, customer communication, or measurements..."
+                                    className="text-xs sm:text-sm rounded-xl resize-none"
+                                />
+                                {noteForm.errors.content && (
+                                    <p className="text-xs text-destructive font-medium">{noteForm.errors.content}</p>
+                                )}
+                                {noteForm.errors.photos && (
+                                    <p className="text-xs text-destructive font-medium">{noteForm.errors.photos}</p>
+                                )}
+                            </div>
+
+                            {/* Photo Previews */}
+                            {notePhotoPreviews.length > 0 && (
+                                <div className="flex items-center gap-2 overflow-x-auto py-1">
+                                    {notePhotoPreviews.map((src, idx) => (
+                                        <div
+                                            key={idx}
+                                            className="relative h-14 w-14 rounded-lg overflow-hidden border border-border shrink-0 shadow-sm"
+                                        >
+                                            <img
+                                                src={src}
+                                                alt={`Preview ${idx + 1}`}
+                                                className="h-full w-full object-cover"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => removeNotePhoto(idx)}
+                                                className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/70 text-white flex items-center justify-center text-[10px]"
+                                            >
+                                                <X className="h-2.5 w-2.5" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* Hidden Inputs for Camera and Gallery */}
+                            <input
+                                type="file"
+                                ref={cameraInputRef}
+                                accept="image/*"
+                                capture="environment"
+                                className="hidden"
+                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                            />
+                            <input
+                                type="file"
+                                ref={galleryInputRef}
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                            />
+
+                            <div className="flex items-center justify-between gap-2 pt-1">
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => cameraInputRef.current?.click()}
+                                        className="h-8 px-2.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1"
+                                        title="Take Photo with Camera"
+                                    >
+                                        <Camera className="h-3.5 w-3.5 text-primary" />
+                                        <span className="hidden sm:inline">Camera</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => galleryInputRef.current?.click()}
+                                        className="h-8 px-2.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1"
+                                        title="Upload Photos"
+                                    >
+                                        <ImageIcon className="h-3.5 w-3.5" />
+                                        <span className="hidden sm:inline">Upload</span>
+                                    </button>
+                                </div>
+
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="glow"
+                                    disabled={noteForm.processing || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
+                                    className="h-8 px-3 text-xs font-bold gap-1.5"
+                                >
+                                    {noteForm.processing ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            <span>Posting...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span>Post Update</span>
+                                            <Send className="h-3 w-3" />
+                                        </>
+                                    )}
+                                </Button>
+                            </div>
+                        </form>
+
+                        {/* Chronological Timeline Feed */}
+                        <div className="pt-3 border-t border-border/60">
+                            {notes.length === 0 ? (
+                                <p className="text-xs text-muted-foreground text-center py-4">
+                                    No updates logged yet.
+                                </p>
+                            ) : (
+                                <div className="relative pl-5 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border/80">
+                                    {notes.map((note) => (
+                                        <div key={note.id} className="relative group">
+                                            {/* Node icon */}
+                                            <div className="absolute -left-5 top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-card" />
+
+                                            <div className="p-3 rounded-xl bg-accent/20 border border-border/60 space-y-1.5">
+                                                <div className="flex items-center justify-between text-[11px]">
+                                                    <span className="font-bold text-foreground">
+                                                        {note.user?.name || 'Staff Member'}
+                                                    </span>
+                                                    <span className="text-muted-foreground">
+                                                        {formatTimeAgo(note.created_at)}
+                                                    </span>
+                                                </div>
+
+                                                <p className="text-xs text-foreground/90 leading-relaxed whitespace-pre-line">
+                                                    {note.content}
+                                                </p>
+
+                                                {/* Photos attached to this specific note */}
+                                                {note.attachments && note.attachments.length > 0 && (
+                                                    <div className="flex items-center gap-2.5 pt-1 overflow-x-auto pb-1">
+                                                        {note.attachments.map((att) => {
+                                                            const photoNum = att.photo_number || `${lead.job_number.replace(/^JOB-/i, '')}.${att.photo_index || 1}`;
+                                                            const isHighlighted = highlightedPhotoId === att.id;
+
+                                                            return (
+                                                                <button
+                                                                    key={att.id}
+                                                                    id={`photo-${att.id}`}
+                                                                    type="button"
+                                                                    onClick={() => setLightboxAttachment({ ...att, job_ticket: lead })}
+                                                                    className={`relative h-14 w-14 rounded-xl overflow-hidden border border-border shrink-0 hover:opacity-90 transition-all ${
+                                                                        isHighlighted
+                                                                            ? 'ring-4 ring-primary ring-offset-2 ring-offset-background scale-105 shadow-lg'
+                                                                            : ''
+                                                                    }`}
+                                                                    title={`Photo #${photoNum}`}
+                                                                >
+                                                                    <img
+                                                                        src={att.url}
+                                                                        alt={att.caption || 'Attachment'}
+                                                                        className="h-full w-full object-cover"
+                                                                    />
+                                                                    <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/85 backdrop-blur-xs text-[8px] font-mono font-black text-white leading-none shadow-xs">
+                                                                        #{photoNum}
+                                                                    </span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Convert Lead to Confirmed Job Modal */}
+            <Dialog open={convertOpen} onOpenChange={setConvertOpen}>
+                <DialogContent className="max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
+                    <DialogHeader className="text-left">
+                        <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-black">
+                            <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white flex items-center justify-center shadow-sm shrink-0">
+                                <CheckCircle2 className="h-4 w-4" />
+                            </div>
+                            <span>Confirm & Convert Lead to Job</span>
+                        </DialogTitle>
+                        <DialogDescription className="text-xs sm:text-sm">
+                            Convert lead <span className="font-semibold text-foreground">{lead.job_number}</span> ({lead.client_name}) into an active work order.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleConvertSubmit} className="space-y-4 pt-2">
+                        {/* Confirmed Job Title */}
+                        <div className="space-y-1.5">
+                            <Label htmlFor="confirmed_title" className="text-xs sm:text-sm font-semibold">
+                                Confirmed Job Title *
+                            </Label>
+                            <Input
+                                id="confirmed_title"
+                                value={convertForm.data.confirmed_title}
+                                onChange={(e) => convertForm.setData('confirmed_title', e.target.value)}
+                                placeholder="e.g. 3D Illuminated Channel Letters for Front Facade"
+                                className="h-11 sm:h-10 text-base sm:text-sm font-medium"
+                                required
+                            />
+                            {convertForm.errors.confirmed_title && (
+                                <p className="text-xs text-destructive">{convertForm.errors.confirmed_title}</p>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                            {/* Initial Status */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="convert_status" className="text-xs sm:text-sm font-semibold">
+                                    Initial Status
+                                </Label>
+                                <select
+                                    id="convert_status"
+                                    value={convertForm.data.status}
+                                    onChange={(e) => convertForm.setData('status', e.target.value as 'pending' | 'in_progress')}
+                                    className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/80 px-3 py-2 text-base sm:text-sm ring-offset-background font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    <option value="pending">⏳ Pending Dispatch / Scheduling</option>
+                                    <option value="in_progress">🔨 In Progress (Work Underway)</option>
+                                </select>
+                            </div>
+
+                            {/* Assignee */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="convert_assigned_to" className="text-xs sm:text-sm font-semibold">
+                                    Assign Technician / Lead
+                                </Label>
+                                <select
+                                    id="convert_assigned_to"
+                                    value={convertForm.data.assigned_to}
+                                    onChange={(e) => convertForm.setData('assigned_to', e.target.value)}
+                                    className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/80 px-3 py-2 text-base sm:text-sm ring-offset-background font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                    <option value="">Unassigned (Queue)</option>
+                                    {staffMembers.map((staff) => (
+                                        <option key={staff.id} value={staff.id}>
+                                            {staff.name} {staff.department ? `(${staff.department})` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                            {/* Estimated Hours */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="convert_estimated_hours" className="text-xs sm:text-sm font-semibold">
+                                    Estimated Hours
+                                </Label>
+                                <Input
+                                    id="convert_estimated_hours"
+                                    type="number"
+                                    step="0.5"
+                                    min="0"
+                                    value={convertForm.data.estimated_hours}
+                                    onChange={(e) => convertForm.setData('estimated_hours', e.target.value)}
+                                    placeholder="e.g. 6.5"
+                                    className="h-11 sm:h-10 text-base sm:text-sm"
+                                />
+                            </div>
+
+                            {/* Due Date */}
+                            <div className="space-y-1.5">
+                                <Label htmlFor="convert_due_date" className="text-xs sm:text-sm font-semibold">
+                                    Target Completion Date
+                                </Label>
+                                <Input
+                                    id="convert_due_date"
+                                    type="date"
+                                    value={convertForm.data.due_date}
+                                    onChange={(e) => convertForm.setData('due_date', e.target.value)}
+                                    className="h-11 sm:h-10 text-base sm:text-sm"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Dispatch notes */}
+                        <div className="space-y-1.5">
+                            <Label htmlFor="convert_notes" className="text-xs sm:text-sm font-semibold">
+                                Confirmation & Dispatch Instructions
+                            </Label>
+                            <Textarea
+                                id="convert_notes"
+                                rows={3}
+                                value={convertForm.data.notes}
+                                onChange={(e) => convertForm.setData('notes', e.target.value)}
+                                placeholder="Add notes for the assigned technician (e.g. quote approved by client, materials ready in warehouse bay)..."
+                                className="text-base sm:text-sm rounded-xl"
+                            />
+                        </div>
+
+                        <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setConvertOpen(false)}
+                                disabled={convertForm.processing}
+                                className="h-11 sm:h-10 w-full sm:w-auto"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="glow"
+                                disabled={convertForm.processing}
+                                className="h-11 sm:h-10 w-full sm:w-auto gap-2 text-sm font-bold shadow-md shadow-orange-500/20"
+                            >
+                                <CheckCircle2 className="h-4 w-4" />
+                                <span>{convertForm.processing ? 'Converting...' : 'Confirm Job & Dispatch'}</span>
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Archive Lead Confirmation Modal */}
+            <Dialog open={archiveModalOpen} onOpenChange={setArchiveModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 mb-2">
+                            <Archive className="h-6 w-6" />
+                        </div>
+                        <DialogTitle className="text-center font-bold text-lg">
+                            Archive Lead?
+                        </DialogTitle>
+                        <DialogDescription className="text-center text-xs sm:text-sm text-muted-foreground pt-1.5 space-y-2">
+                            <span>
+                                Are you sure you want to archive lead <strong>{lead.job_number} ({lead.client_name})</strong>?
+                            </span>
+                            <span className="block text-xs bg-muted/60 p-2.5 rounded-xl border border-border/60 text-foreground font-medium text-left">
+                                🔒 <strong>Zero data loss:</strong> All customer contact info, photos, and notes will remain preserved. You can restore/unarchive this lead at any time.
+                            </span>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="mt-4 flex flex-col-reverse sm:flex-row gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setArchiveModalOpen(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            className="bg-amber-600 hover:bg-amber-700 text-white gap-2 font-bold"
+                            onClick={handleArchiveLead}
+                        >
+                            <Archive className="h-4 w-4" />
+                            <span>Archive Lead</span>
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
+}

@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Models\WorkflowStage;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class SettingsController extends Controller
+{
+    /**
+     * Default company identity information.
+     */
+    public const DEFAULT_COMPANY = [
+        'name' => 'HS Creations',
+        'tagline' => 'Signage, Print & Visual Identity Specialists',
+        'email' => 'operations@hscreations.com.au',
+        'phone' => '+61 400 000 000',
+        'address' => 'Sydney, NSW, Australia',
+        'currency' => 'AUD ($)',
+        'timezone' => 'Australia/Sydney',
+    ];
+
+    public const DEFAULT_DEPARTMENTS = [
+        'Design & Artwork',
+        'Print & Production',
+        'Signage & Fabrication',
+        'Site Installation',
+        'Sales & Estimation',
+        'Field Operations',
+        'Management & Administration',
+    ];
+
+    /**
+     * Display the admin settings dashboard with the workflow stages, company settings, roles, and departments.
+     */
+    public function index(): Response
+    {
+        $stages = WorkflowStage::query()
+            ->withCount('jobs')
+            ->orderBy('sort_order', 'asc')
+            ->get();
+
+        $company = Cache::get('hs_company_settings', self::DEFAULT_COMPANY);
+        $departments = Cache::get('hs_company_departments', self::DEFAULT_DEPARTMENTS);
+
+        // Department staff counts
+        $departmentCounts = User::query()
+            ->whereNotNull('department')
+            ->where('department', '!=', '')
+            ->selectRaw('department, count(*) as count')
+            ->groupBy('department')
+            ->pluck('count', 'department')
+            ->toArray();
+
+        // Role statistics
+        $roleStats = [
+            'admin_count' => User::where('role', 'admin')->count(),
+            'staff_count' => User::where('role', 'staff')->count(),
+            'active_count' => User::where('is_active', true)->count(),
+        ];
+
+        return Inertia::render('Admin/Settings/Index', [
+            'stages' => $stages,
+            'company' => $company,
+            'departments' => $departments,
+            'departmentCounts' => $departmentCounts,
+            'roleStats' => $roleStats,
+            'availablePermissions' => array_values(User::PERMISSIONS_LIST),
+        ]);
+    }
+
+    /**
+     * Update managed departments list (Admin only).
+     */
+    public function updateDepartments(Request $request): RedirectResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            abort(403, 'Only administrators can update department settings.');
+        }
+
+        $validated = $request->validate([
+            'departments' => 'required|array|min:1',
+            'departments.*' => 'required|string|max:100',
+        ]);
+
+        // Clean & unique department names
+        $cleaned = array_values(array_unique(array_filter(array_map('trim', $validated['departments']))));
+
+        Cache::forever('hs_company_departments', $cleaned);
+
+        return redirect()->back()->with('success', 'Departments list updated successfully.');
+    }
+
+    /**
+     * Update company operations profile and business info (Admin only).
+     */
+    public function updateCompany(Request $request): RedirectResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            abort(403, 'Only administrators can update company settings.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'tagline' => 'nullable|string|max:255',
+            'email' => 'required|email|max:255',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+            'currency' => 'required|string|max:50',
+            'timezone' => 'required|string|max:100',
+        ]);
+
+        Cache::forever('hs_company_settings', $validated);
+
+        return redirect()->back()->with('success', 'Company operations settings updated successfully.');
+    }
+}

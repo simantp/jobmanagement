@@ -1,0 +1,302 @@
+# Database Schema & Entity Blueprints (DATABASE.md)
+
+## 1. Schema Conventions & Standards
+
+- **Table Names**: Plural snake_case (e.g. `users`, `job_tickets`, `job_notes`, `job_attachments`).
+- **Primary Keys**: Auto-incrementing unsigned big integer (`id`).
+- **Foreign Keys**: Prefixed with referenced singular table name followed by `_id` with foreign key constraints and cascade/null-on-delete handlers.
+- **Timestamps**: Every table contains `created_at` and `updated_at`.
+- **Media Attachments**: Stored in `job_attachments` with file paths mapped to Laravel's public storage disk.
+
+---
+
+## 2. Entity-Relationship Diagram (ERD)
+
+```mermaid
+erDiagram
+    users ||--o{ job_tickets : "assigned to (assigned_to)"
+    users ||--o{ job_tickets : "created by (created_by)"
+    users ||--o{ job_notes : "writes"
+    users ||--o{ job_attachments : "uploads"
+    workflow_stages ||--o{ job_tickets : "current stage (current_stage_id)"
+    job_tickets ||--o{ job_notes : "contains"
+    job_tickets ||--o{ job_attachments : "has photos"
+    job_tickets ||--o{ job_materials : "requires"
+    job_tickets ||--o{ job_quotes : "has quotes"
+    job_tickets ||--o{ job_stage_emails : "logs sent status emails"
+    workflow_stages ||--o{ job_stage_emails : "targets"
+    job_quotes ||--o{ job_quote_items : "itemizes"
+    job_quotes ||--o{ job_quote_emails : "transmits"
+    job_notes ||--o{ job_attachments : "attaches"
+    users ||--o{ job_materials : "logs"
+    users ||--o{ job_quotes : "generates / sends"
+    users ||--o{ job_stage_emails : "confirms & sends"
+    users ||--o{ app_notifications : "receives"
+    job_tickets ||--o{ app_notifications : "subject of"
+    users ||--o{ app_notifications : "actor of"
+
+    job_quotes {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        string quote_number "index, e.g. QT-1001-V1"
+        integer version "default 1"
+        string title "nullable"
+        string status "draft | sent | approved | changes_requested | rejected"
+        decimal subtotal "default 0.00"
+        decimal tax_rate "default 10.00"
+        decimal tax_amount "default 0.00"
+        decimal discount_amount "default 0.00"
+        decimal grand_total "default 0.00"
+        text notes "nullable"
+        date valid_until "nullable"
+        string public_token "UK, secure client portal"
+        timestamp sent_at "nullable"
+        bigint sent_by FK "nullable -> users.id"
+        timestamp approved_at "nullable"
+        string approved_by_name "nullable"
+        string approved_by_email "nullable"
+        text client_notes "nullable"
+        bigint created_by FK "nullable -> users.id"
+        timestamps timestamps
+    }
+
+    job_quote_items {
+        bigint id PK
+        bigint job_quote_id FK "-> job_quotes.id"
+        text description
+        decimal quantity "default 1.00"
+        string unit "default item"
+        decimal unit_price "default 0.00"
+        decimal total "default 0.00"
+        integer sort_order "default 0"
+        timestamps timestamps
+    }
+
+    job_quote_emails {
+        bigint id PK
+        bigint job_quote_id FK "-> job_quotes.id"
+        bigint sent_by FK "nullable -> users.id"
+        string recipient_email
+        string recipient_name "nullable"
+        string subject
+        text body_content
+        timestamp sent_at
+        string status "default sent"
+        timestamps timestamps
+    }
+
+    job_stage_emails {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        bigint workflow_stage_id FK "-> workflow_stages.id"
+        bigint sent_by FK "nullable -> users.id"
+        string recipient_email
+        string recipient_name "nullable"
+        string subject
+        text body_content
+        timestamp sent_at
+        string status "default sent"
+        timestamps timestamps
+    }
+
+    job_materials {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        bigint created_by FK "nullable -> users.id"
+        string name
+        string category "nullable"
+        decimal quantity "default 1.00"
+        string unit "default pcs"
+        decimal unit_cost "default 0.00"
+        decimal total_cost "default 0.00"
+        string supplier "nullable"
+        string status "allocated | in_stock | ordered | used"
+        text notes "nullable"
+        timestamps timestamps
+    }
+
+    workflow_stages {
+        bigint id PK
+        string name
+        string slug UK
+        string color "hex color token"
+        text description "nullable"
+        integer sort_order "default 0"
+        boolean is_active "default true"
+        boolean is_default "default false"
+        timestamps timestamps
+    }
+
+    users {
+        bigint id PK
+        string name
+        string email UK
+        string password "hashed (Bcrypt 12 rounds)"
+        string role "admin | staff"
+        string phone "nullable"
+        string department "nullable"
+        json permissions "nullable, duty keys array e.g. ['jobs.view', 'photos.upload']"
+        string avatar "nullable"
+        boolean is_active "default true"
+        timestamp email_verified_at "nullable"
+        timestamp deleted_at "nullable, SoftDeletes non-destructive archival vault"
+        timestamps timestamps
+    }
+
+    teams {
+        bigint id PK
+        string name
+        string slug UK
+        string type "task_specific | job_specific"
+        string specialty "nullable, e.g. Site Installation & Rigging, Vinyl Wrapping"
+        text description "nullable"
+        bigint leader_id FK "nullable -> users.id"
+        bigint job_ticket_id FK "nullable -> job_tickets.id (for job squads)"
+        string color "default #EA580C"
+        boolean is_active "default true"
+        timestamp deleted_at "nullable, SoftDeletes"
+        timestamps timestamps
+    }
+
+    team_user {
+        bigint id PK
+        bigint team_id FK "-> teams.id, cascade"
+        bigint user_id FK "-> users.id, cascade"
+        string role_in_team "default member"
+        timestamps timestamps
+    }
+
+    job_tickets {
+        bigint id PK
+        string job_number UK "JOB-1001"
+        string title
+        string service_type "nullable"
+        text description "nullable"
+        string client_name
+        string contact_person "nullable"
+        string client_email "nullable"
+        string client_phone "nullable"
+        string location "nullable"
+        string priority "low, medium, high, urgent"
+        string status "lead, pending, in_progress, completed, on_hold, cancelled"
+        bigint current_stage_id FK "nullable -> workflow_stages.id"
+        bigint assigned_to FK "nullable -> users.id"
+        bigint team_id FK "nullable -> teams.id, null on delete"
+        bigint created_by FK "-> users.id"
+        date due_date "nullable"
+        decimal estimated_hours "default 0.00"
+        decimal actual_hours "default 0.00"
+        timestamp deleted_at "nullable (SoftDeletes / Archive)"
+        timestamps timestamps
+    }
+
+    job_notes {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        bigint user_id FK "-> users.id"
+        text content
+        string type "note | status_change | time_log"
+        timestamps timestamps
+    }
+
+    job_attachments {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        bigint job_note_id FK "nullable -> job_notes.id"
+        bigint user_id FK "-> users.id"
+        integer photo_index "nullable, sequential 1, 2, 3..."
+        string photo_number "nullable, index, e.g. 1050.1, 1050.2"
+        string file_path
+        string file_name
+        string file_type "photo | document"
+        bigint file_size
+        string caption "nullable"
+        timestamps timestamps
+    }
+```
+
+---
+
+## 3. Entity Details
+
+### Table: `job_tickets`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `job_number` | `VARCHAR(255)` | No | - | Unique formatted code (`JOB-1001`) |
+| `title` | `VARCHAR(255)` | No | - | Short descriptive title of the lead/job |
+| `service_type` | `VARCHAR(255)` | Yes | `NULL` | Service category (e.g. "Custom Signage", "Banners") |
+| `description` | `TEXT` | Yes | `NULL` | Scope, measurements, customer specifications |
+| `client_name` | `VARCHAR(255)` | No | - | Customer / Company name |
+| `contact_person`| `VARCHAR(255)` | Yes | `NULL` | On-site contact person name |
+| `client_phone` | `VARCHAR(255)` | Yes | `NULL` | Contact phone number |
+| `client_email` | `VARCHAR(255)` | Yes | `NULL` | Notification email |
+| `location` | `VARCHAR(255)` | Yes | `NULL` | Service address / Installation site |
+| `priority` | `VARCHAR(255)` | No | `'medium'` | `'low'`, `'medium'`, `'high'`, `'urgent'` |
+| `status` | `VARCHAR(255)` | No | `'lead'` | `'lead'`, `'pending'`, `'in_progress'`, `'completed'`, `'on_hold'`, `'cancelled'` |
+| `current_stage_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key referencing `workflow_stages.id` (null on delete) |
+| `assigned_to` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key referencing `users.id` |
+| `created_by` | `BIGINT UNSIGNED` | No | - | Foreign key referencing `users.id` (creator) |
+| `due_date` | `DATE` | Yes | `NULL` | Target deadline date |
+| `estimated_hours`| `DECIMAL(5,2)` | No | `0.00` | Estimated task hours |
+| `actual_hours` | `DECIMAL(5,2)` | No | `0.00` | Cumulative logged work hours |
+| `deleted_at` | `TIMESTAMP` | Yes | `NULL` | Soft delete timestamp used for non-destructive archival & instant restoration |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `workflow_stages`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `name` | `VARCHAR(255)` | No | - | Stage display name (e.g. "Quote Sent", "In Design Desk") |
+| `slug` | `VARCHAR(255)` | No | - | URL-friendly unique identifier |
+| `color` | `VARCHAR(30)` | No | `'#EA580C'` | Hex color token for badges and pipeline stepper |
+| `description` | `TEXT` | Yes | `NULL` | Operational instructions for what happens in this stage |
+| `sort_order` | `INTEGER` | No | `0` | Sequence ordering index for default workflow pipeline |
+| `is_active` | `BOOLEAN` | No | `true` | Whether this stage is currently available for selection |
+| `is_default` | `BOOLEAN` | No | `false` | Marks the default entry stage (`lead`) |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `job_attachments`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `job_ticket_id` | `BIGINT UNSIGNED` | No | - | Foreign key to `job_tickets.id` (cascade delete) |
+| `job_note_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key to `job_notes.id` (cascade delete) |
+| `user_id` | `BIGINT UNSIGNED` | No | - | Uploader foreign key to `users.id` |
+| `file_path` | `VARCHAR(255)` | No | - | Relative path in storage disk (`job_photos/...`) |
+| `file_name` | `VARCHAR(255)` | No | - | Original uploaded file name |
+| `file_type` | `VARCHAR(255)` | No | `'photo'` | `'photo'` or `'document'` |
+| `file_size` | `BIGINT UNSIGNED` | No | `0` | File size in bytes |
+| `caption` | `VARCHAR(255)` | Yes | `NULL` | Short descriptive caption or camera note |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `app_notifications`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `user_id` | `BIGINT UNSIGNED` | No | - | Recipient foreign key to `users.id` (cascade delete) |
+| `job_ticket_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Related work order foreign key to `job_tickets.id` (cascade delete) |
+| `actor_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Acting user foreign key to `users.id` (null on delete) |
+| `type` | `VARCHAR(255)` | No | - | Event type (`note_added`, `photo_uploaded`, `stage_changed`, `status_changed`, `quote_approved`, `quote_changes_requested`, `lead_converted`, `job_assigned`, `general`) |
+| `title` | `VARCHAR(255)` | No | - | Notification title headline |
+| `message` | `TEXT` | No | - | Notification body description |
+| `action_url` | `VARCHAR(255)` | Yes | `NULL` | Target destination link (e.g. `/jobs/1050#note-4` or `/jobs/1050?focus_photo=12`) |
+| `data` | `JSON` | Yes | `NULL` | Structured contextual metadata payload |
+| `read_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp when recipient marked as read |
+### Table: `users`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `name` | `VARCHAR(255)` | No | - | User full name |
+| `email` | `VARCHAR(255)` | No | - | Login email (unique) |
+| `password` | `VARCHAR(255)` | No | - | Hashed password (Bcrypt 12 rounds) |
+| `role` | `VARCHAR(255)` | No | `'staff'` | `'admin'` or `'staff'` |
+| `phone` | `VARCHAR(255)` | Yes | `NULL` | Contact phone number |
+| `department` | `VARCHAR(255)` | Yes | `NULL` | Assigned department |
+| `permissions` | `JSON` | Yes | `NULL` | Array of granted operational duties |
+| `avatar` | `VARCHAR(255)` | Yes | `NULL` | Profile picture URL/path |
+| `is_active` | `BOOLEAN` | No | `true` | Account active status toggle |
+| `email_verified_at` | `TIMESTAMP` | Yes | `NULL` | Email verification timestamp |
+| `deleted_at` | `TIMESTAMP` | Yes | `NULL` | SoftDeletes archival timestamp (Zero Data Loss vault) |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+

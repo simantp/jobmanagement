@@ -1,0 +1,359 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AppNotification;
+use App\Models\ChatChannel;
+use App\Models\ChatMessage;
+use App\Models\JobAttachment;
+use App\Models\JobNote;
+use App\Models\JobTicket;
+use App\Models\User;
+
+class NotificationService
+{
+    /**
+     * Dispatch an in-app notification to appropriate recipients.
+     * Rule: Admin receives ALL notifications.
+     * Related Staff/User receives ONLY related job or lead notifications.
+     * Actor is excluded from receiving their own notification.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function notifyJobEvent(
+        JobTicket $job,
+        ?User $actor,
+        string $type,
+        string $title,
+        string $message,
+        string $actionUrl,
+        array $data = []
+    ): void {
+        // 1. All active Administrators
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+
+        // 2. Related Staff / Users for this specific job/lead
+        $relatedUserIds = [];
+        if ($job->assigned_to) {
+            $relatedUserIds[] = $job->assigned_to;
+        }
+        if ($job->created_by) {
+            $relatedUserIds[] = $job->created_by;
+        }
+
+        // Combine all eligible recipient user IDs
+        $recipientIds = array_unique(array_merge($adminIds, $relatedUserIds));
+
+        // Exclude the acting user who triggered the event
+        if ($actor) {
+            $recipientIds = array_diff($recipientIds, [$actor->id]);
+        }
+
+        // Create notification record for each recipient
+        foreach ($recipientIds as $recipientId) {
+            AppNotification::create([
+                'user_id' => $recipientId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor?->id,
+                'type' => $type,
+                'title' => $title,
+                'message' => $message,
+                'action_url' => $actionUrl,
+                'data' => $data,
+            ]);
+        }
+    }
+
+    /**
+     * Notify when a staff member, team member, or department head is tagged/mentioned via @ in a job note.
+     *
+     * @param  list<User>  $taggedUsers
+     */
+    public static function notifyStaffMentioned(JobTicket $job, User $actor, JobNote $note, array $taggedUsers): void
+    {
+        $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
+        $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
+        $actionUrl = route($route, $job->id).'#note-'.$note->id;
+        $snippet = mb_strimwidth($note->content, 0, 90, '...');
+
+        foreach ($taggedUsers as $taggedUser) {
+            if ($taggedUser->id === $actor->id) {
+                continue;
+            }
+
+            AppNotification::create([
+                'user_id' => $taggedUser->id,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'staff_mentioned',
+                'title' => "You were tagged in {$jobType} #{$job->job_number}",
+                'message' => "{$actor->name} mentioned you in an update: \"{$snippet}\"",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'note_id' => $note->id,
+                    'job_number' => $job->job_number,
+                    'client_name' => $job->client_name,
+                    'tagged_user_id' => $taggedUser->id,
+                    'actor_name' => $actor->name,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Notify when a note/comment is added.
+     */
+    public static function notifyNoteAdded(JobTicket $job, User $actor, JobNote $note): void
+    {
+        $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
+        $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
+        $actionUrl = route($route, $job->id).'#note-'.$note->id;
+
+        $snippet = mb_strimwidth($note->content, 0, 80, '...');
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'note_added',
+            title: "New Note on {$jobType} #{$job->job_number}",
+            message: "{$actor->name} posted: \"{$snippet}\"",
+            actionUrl: $actionUrl,
+            data: [
+                'note_id' => $note->id,
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+            ]
+        );
+    }
+
+    /**
+     * Notify when on-site photos are uploaded.
+     */
+    public static function notifyPhotoUploaded(JobTicket $job, User $actor, int $photoCount, ?JobAttachment $firstPhoto = null): void
+    {
+        $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
+        $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
+        $focusParam = $firstPhoto ? "?focus_photo={$firstPhoto->id}#photo-{$firstPhoto->id}" : '';
+        $actionUrl = route($route, $job->id).$focusParam;
+
+        $photoPlural = $photoCount === 1 ? '1 new photo' : "{$photoCount} new photos";
+        $photoIdText = $firstPhoto?->photo_number ? " (#{$firstPhoto->photo_number})" : '';
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'photo_uploaded',
+            title: "Photos Uploaded to {$jobType} #{$job->job_number}",
+            message: "{$actor->name} uploaded {$photoPlural}{$photoIdText} for {$job->client_name}.",
+            actionUrl: $actionUrl,
+            data: [
+                'photo_count' => $photoCount,
+                'photo_number' => $firstPhoto?->photo_number,
+                'job_number' => $job->job_number,
+            ]
+        );
+    }
+
+    /**
+     * Notify when workflow stage changes.
+     */
+    public static function notifyStageChanged(JobTicket $job, User $actor, string $oldStageName, string $newStageName): void
+    {
+        $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
+        $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
+        $actionUrl = route($route, $job->id);
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'stage_changed',
+            title: "Workflow Stage Updated: {$newStageName}",
+            message: "{$actor->name} transitioned {$jobType} #{$job->job_number} ({$job->client_name}) to {$newStageName}.",
+            actionUrl: $actionUrl,
+            data: [
+                'old_stage' => $oldStageName,
+                'new_stage' => $newStageName,
+                'job_number' => $job->job_number,
+            ]
+        );
+    }
+
+    /**
+     * Notify when status changes (e.g. pending -> in_progress -> completed).
+     */
+    public static function notifyStatusChanged(JobTicket $job, User $actor, string $oldStatus, string $newStatus): void
+    {
+        $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
+        $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
+        $actionUrl = route($route, $job->id);
+
+        $readableStatus = ucwords(str_replace('_', ' ', $newStatus));
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'status_changed',
+            title: "Status Changed: {$readableStatus}",
+            message: "{$actor->name} marked {$jobType} #{$job->job_number} as {$readableStatus}.",
+            actionUrl: $actionUrl,
+            data: [
+                'old_status' => $oldStatus,
+                'new_status' => $newStatus,
+                'job_number' => $job->job_number,
+            ]
+        );
+    }
+
+    /**
+     * Notify when client approves a quote online.
+     */
+    public static function notifyQuoteApproved(JobTicket $job, string $clientName, ?User $actor = null): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+        $approver = $actor ? $actor->name : $clientName;
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'quote_approved',
+            title: "Quote Approved for Job #{$job->job_number}",
+            message: "{$approver} officially approved the quote for {$job->client_name}.",
+            actionUrl: $actionUrl,
+            data: [
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+            ]
+        );
+    }
+
+    /**
+     * Notify when client requests changes or posts a comment on a quote.
+     */
+    public static function notifyQuoteChangesRequested(JobTicket $job, string $clientName, string $comment): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+        $snippet = mb_strimwidth($comment, 0, 80, '...');
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: null,
+            type: 'quote_changes_requested',
+            title: "Quote Changes Requested: #{$job->job_number}",
+            message: "Client {$clientName} commented: \"{$snippet}\"",
+            actionUrl: $actionUrl,
+            data: [
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+                'comment' => $comment,
+            ]
+        );
+    }
+
+    /**
+     * Notify when a lead is converted into a confirmed job.
+     */
+    public static function notifyLeadConverted(JobTicket $job, User $actor): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'lead_converted',
+            title: "Lead Converted to Job #{$job->job_number}",
+            message: "{$actor->name} converted lead for {$job->client_name} into an active work order.",
+            actionUrl: $actionUrl,
+            data: [
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+            ]
+        );
+    }
+
+    /**
+     * Notify when a staff specialist is assigned to a job.
+     */
+    public static function notifyJobAssigned(JobTicket $job, User $assignee, ?User $actor = null): void
+    {
+        $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
+        $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
+        $actionUrl = route($route, $job->id);
+
+        // Ensure the assigned user explicitly receives a notification even if not admin
+        AppNotification::create([
+            'user_id' => $assignee->id,
+            'job_ticket_id' => $job->id,
+            'actor_id' => $actor?->id,
+            'type' => 'job_assigned',
+            'title' => "Assigned to {$jobType} #{$job->job_number}",
+            'message' => ($actor && $actor->id !== $assignee->id)
+                ? "{$actor->name} assigned you to {$jobType} #{$job->job_number} ({$job->client_name})."
+                : "You were assigned to {$jobType} #{$job->job_number} ({$job->client_name}).",
+            'action_url' => $actionUrl,
+            'data' => [
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+            ],
+        ]);
+
+        // Also notify all admins if actor was staff or someone else
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->where('id', '!=', $assignee->id)
+            ->when($actor, fn ($q) => $q->where('id', '!=', $actor->id))
+            ->pluck('id');
+
+        foreach ($adminIds as $adminId) {
+            AppNotification::create([
+                'user_id' => $adminId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor?->id,
+                'type' => 'job_assigned',
+                'title' => "Staff Assigned: #{$job->job_number}",
+                'message' => "{$assignee->name} was assigned to {$jobType} #{$job->job_number} ({$job->client_name}).",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'assignee_id' => $assignee->id,
+                    'job_number' => $job->job_number,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Notify group members when a new chat message is posted.
+     */
+    public static function notifyGroupChatMessage(ChatChannel $channel, ChatMessage $message, User $sender): void
+    {
+        // Eligible recipients: All members of this channel who haven't muted it, excluding the sender
+        $recipients = $channel->members()
+            ->where('users.id', '!=', $sender->id)
+            ->wherePivot('is_muted', false)
+            ->get();
+
+        $snippet = mb_strimwidth($message->message, 0, 90, '...');
+        $channelTitle = $channel->name;
+
+        foreach ($recipients as $recipient) {
+            AppNotification::create([
+                'user_id' => $recipient->id,
+                'job_ticket_id' => $channel->job_ticket_id,
+                'actor_id' => $sender->id,
+                'type' => 'chat_message',
+                'title' => "💬 New message in #{$channelTitle}",
+                'message' => "{$sender->name}: {$snippet}",
+                'action_url' => route('dashboard')."?open_chat={$channel->id}",
+                'data' => [
+                    'channel_id' => $channel->id,
+                    'channel_name' => $channel->name,
+                    'channel_type' => $channel->type,
+                    'message_id' => $message->id,
+                    'sender_name' => $sender->name,
+                ],
+            ]);
+        }
+    }
+}

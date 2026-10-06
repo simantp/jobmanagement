@@ -1,0 +1,1048 @@
+# Changelog & Step Records (CHANGELOG.md)
+
+All notable changes and implementation steps are documented in this file.
+
+## [1.27.0] - 2026-10-05: Dashboard Header Action Simplification and Alert Button Clearance
+
+### Added & Refined
+- **Dashboard Header Cleanup (`AdminDashboard.tsx`, `StaffDashboard.tsx`)**:
+  - Removed "All Jobs" navigation button and "Create New Lead / Job" modal trigger from both Admin and Staff dashboards.
+  - Dashboard header is now dedicated strictly to the branding title and live operations status subtitle.
+  - Lead and Job creation remains available across the dedicated [Leads Pipeline](file:///d:/jobmanagement/resources/js/Pages/Leads/Index.tsx) and [Jobs](file:///d:/jobmanagement/resources/js/Pages/Jobs/Index.tsx) modules.
+- **Alerts Button Overlap Elimination (`AppLayout.tsx`, `NotificationCenter.tsx`)**:
+  - Added dedicated right padding (`pr-32 sm:pr-36 md:pr-40`) to the global page `<header>` element inside `AppLayout.tsx` so page header text or custom controls never collide with the floating top-right Alerts button.
+- **Verification**:
+  - Full suite passes: 131 tests, 674 assertions, 0 failures.
+  - Production Vite assets built cleanly with zero compilation errors.
+
+## [1.26.0] - 2026-10-05: Dashboard Streamlining, Top-Right Alerts, and Sidebar Reordering
+
+### Added & Refined
+- **Dashboard Streamlining (`AdminDashboard.tsx`)**:
+  - Removed top stat metric cards (*Total Work Orders*, *In Progress*, *Completed Jobs*, *Urgent Attention*).
+  - Removed *Active Dispatches & Recent Work* card grid.
+  - Removed *Team Capacity* workload section.
+  - Prominently centers the clean interactive *Workflow Stages Pipeline* and progress visualization.
+- **Alerts Relocation to Top Right (`NotificationCenter.tsx`)**:
+  - Moved the floating Alerts notification pill button to the top-right corner of the screen (`top-3 right-16` on mobile, `top-4 right-8` on desktop).
+  - Relocated live floating toast banners to drop down cleanly beneath the top-right button.
+  - Re-anchored bottom-right area strictly for the dedicated **Team Chat** live button.
+- **Sidebar Organization (`AppLayout.tsx`)**:
+  - Positioned **Images** tab directly above the **Administration** section divider.
+  - Administration section neatly holds **Clients**, **Staff Team**, and **Settings** at the bottom of the sidebar.
+- **Verification**:
+  - 131 tests passing with 0 failures (674 assertions).
+  - Production Vite assets built in 17.6s.
+
+## [1.25.0] - 2026-10-05: Team Chat Staff Management & High-Visibility Floating Action Pills
+
+### Added & Refined
+- **Channel Member Management Modal (`ChatController.php`, `ChatDrawer.tsx`)**:
+  - Added `GET /api/chat/channels/{channel}/members`: Returns current member list and active staff.
+  - Added `POST /api/chat/channels/{channel}/members`: Adds selected staff member to the channel with system announcement (`📢 [User] added [Staff] to the group.`).
+  - Added `DELETE /api/chat/channels/{channel}/members/{targetUser}`: Allows admins/owners to remove staff or members to leave voluntarily.
+  - Added dedicated **Staff** button and dialog in the chat header with member search, role/department badges, and 1-click addition/removal.
+- **Enhanced High-Visibility Floating FAB Pills (`AppLayout.tsx`, `NotificationCenter.tsx`)**:
+  - **Team Chat FAB**: Added visible text label **"Team Chat"**, glowing green **"Live"** chip, unread badge pill, and a continuous pulsating ping beacon.
+  - **Alerts FAB**: Added visible text label **"Alerts"**, counter badge pill (`bg-[#B54745]`), or soft check indicator when caught up.
+  - Optimized stacked layout (`bottom-34` on mobile, `bottom-22` on desktop for Team Chat; `bottom-20` on mobile, `bottom-6` on desktop for Alerts) to ensure zero overlap.
+- **Backdrop Click-Outside Dismissal (`ChatDrawer.tsx`)**:
+  - Full-screen backdrop overlay (`bg-black/45 backdrop-blur-xs`) dismisses chat modal instantly on outside clicks.
+- **Automated Tests (`GroupChatTest.php`)**:
+  - Added `test_user_can_list_add_and_remove_members_in_channel` verifying member retrieval, add, announcement generation, and removal logic. All 131 tests passing (674 assertions).
+
+## [1.24.0] - 2026-10-05: Real-Time Group Chat System, Dedicated Floating FAB & Backdrop Dismiss
+
+### Added & Refined
+- **Notification Center & Chat Separation (`NotificationController.php`, `NotificationCenter.tsx`)**:
+  - Filtered out `chat_message` notifications from general notification center drawer and unread counter so chat messages remain exclusively in the Team Chat interface.
+  - **Refined Notification Card Colors**:
+    - Unread cards feature high-contrast crimson left border (`border-l-4 border-l-[#B54745]`), crimson "NEW" badge, and deep navy icon containers.
+    - Read cards feature soft muted styling with clear emerald "Read" checkmarks and subtle borders.
+- **Floating Team Chat FAB Icon (`AppLayout.tsx`)**:
+  - Added a dedicated floating circular FAB button positioned directly above the Notification Center FAB (`bottom-36` on mobile, `bottom-24` on desktop) styled in Navy `#1F3345` with gold trim and pulsating alert beacon.
+- **Backdrop Click-Outside Dismissal (`ChatDrawer.tsx`)**:
+  - Replaced pointer-events blocking with a full-screen blurred backdrop overlay (`bg-black/45 backdrop-blur-xs`) on both desktop and mobile so clicking anywhere outside the chat panel immediately closes the drawer.
+- **Database Architecture & Models (`chat_channels`, `chat_channel_members`, `chat_messages`)**:
+  - `ChatChannel`: Supports `general` (company-wide), `team` (linked to squad), and `job` (work order specific discussions).
+  - `chat_channel_members`: Pivot tracking member participation, muted state, and `last_read_at` timestamp.
+  - `ChatMessage`: Full messaging with photo attachments, document support, mentions, and soft-delete capabilities.
+  - Updated `User` model with `chatChannels()` relationship.
+- **Backend Chat Engine (`ChatController.php`, `web.php`)**:
+  - Auto-bootstraps `#general` room and synchronizes users with their teams and assigned work orders.
+  - Endpoints for `GET /api/chat/channels`, `GET /api/chat/channels/{channel}/messages`, `POST /api/chat/channels/{channel}/messages`, and `POST /api/chat/jobs/{job}/room`.
+- **Dashboard & Mobile UI (`ChatDrawer.tsx`, `AppLayout.tsx`, `Jobs/Show.tsx`)**:
+  - Mobile bottom navigation bar features a dedicated **Chat** button with live alert indicator.
+  - Desktop sidebar features a **Team Chat** launcher with live sync badge.
+  - **Job Detail View (`Jobs/Show.tsx`)**: Added a 1-click **Job Chat** button creating a dedicated discussion room for that specific work order.
+- **Testing & Verification**:
+  - All 130 tests passing with 0 failures (657 assertions).
+  - Production Vite build compiled cleanly in 18.98s.
+  - **Job Detail View (`Jobs/Show.tsx`)**: Added a 1-click **Job Chat** button creating a dedicated discussion room for that specific work order.
+- **Testing & Verification (`GroupChatTest.php`)**:
+  - 4 automated feature tests covering channel bootstrapping, message sending, notification dispatch, and job room creation.
+  - All 130 tests passing with 0 failures (657 assertions).
+  - Production Vite build compiled cleanly in 17.81s.
+
+## [1.23.0] - 2026-10-05: Comprehensive 6-Color Designer Palette & Distinct Section Theming
+
+### Added & Refined
+- **Designer 6-Color System Architecture (`tailwind.config.js`, `resources/css/app.css`)**:
+  - Integrated the exact hex color codes from the designer palette:
+    - **Black**: `#000000` (Dark mode canvas and high contrast backdrops)
+    - **Navy**: `#1F3345` (Structural anchors, sidebars, headers, cards)
+    - **Red**: `#B54745` (Primary call to action, urgent priority, active pill markers)
+    - **Gold**: `#C78F57` (Pending badges, brand accent, VIP chips, progress indicators)
+    - **Sea Green**: `#85ABAB` (Completed jobs, live sync badges, low priority, active dispatch)
+    - **Beige**: `#F0EDE5` (Warm canvas, card contrast fills, light-mode pill fills)
+- **Distinct Semantic Section Theming**:
+  - **Authoritative Sidebar (`AppLayout.tsx`)**:
+    - Desktop and mobile sidebars styled with deep **Navy `#1F3345`**, warm **Gold `#C78F57`** headers, **Sea Green `#85ABAB`** icons, and **Red `#B54745`** active navigation pills.
+    - User account trigger at the sidebar bottom redesigned with `#14222E` dark navy container, gold ring, and beige typography.
+    - Mobile bottom navigation bar styled in Navy with gold active indicators and red badge pills.
+  - **Component Primitives (`button.tsx`, `badge.tsx`)**:
+    - Added button variants `glow`, `crimson`, `gold`, `navy`, and `seagreen` matching the exact palette.
+    - Updated `StatusBadge` and `PriorityBadge` to semantically map status and urgency to the 6 colors.
+  - **Operations Command & Field Portals (`AdminDashboard.tsx`, `StaffDashboard.tsx`)**:
+    - Stat cards given distinct left accent borders and thematic icon backgrounds (Navy for Total Orders, Gold for In Progress, Sea Green for Completed, Red for Urgent Attention).
+    - Pipeline section given distinct Navy and Gold header treatments.
+  - **Job & Staff Management (`Jobs/Index.tsx`, `Staff/Index.tsx`, `JobCard.tsx`)**:
+    - Enhanced table headers, service badges, and map chips with the 6 colors.
+    - Notification Center FAB transformed to a 3-stop designer gradient (`#B54745` via `#C78F57` to `#85ABAB`) with deep Navy drawer header.
+- **Verification & Testing**:
+  - Vite frontend production build passed cleanly (`0 errors`).
+  - PHPUnit test suite passed with 100% green status (**126 passed, 623 assertions, 0 failures**).
+  - Pint code formatting checked.
+
+## [1.22.0] - 2026-10-05: Job Timeline @ Mention Tagging & Client List Directory View
+
+### Added & Refined
+- **Job Timeline @ Mention Tagging System (`resources/js/Components/StaffMentionInput.tsx`, `resources/js/Pages/Jobs/Show.tsx`, `JobTicketController.php`, `NotificationService.php`)**:
+  - **Interactive @ Autocomplete Component (`StaffMentionInput.tsx`)**:
+    - Real-time popover dropdown triggered automatically when typing `@` anywhere in the timeline update composer.
+    - Keyboard navigable with `ArrowUp`, `ArrowDown`, `Enter`, `Tab`, and `Escape`.
+    - Live fuzzy search filtering across staff member name, role, department, and team membership.
+    - Role-aware targeting:
+      - **Administrators**: Can tag any staff specialist or department head across the entire organization.
+      - **Staff Specialists**: Can tag assigned squad members, job assignee, work order creator, and department heads/administrators.
+    - Active tagged staff chips preview with 1-click removal button.
+    - Simplified, distraction-free composer relying on the natural `@` keyboard trigger.
+  - **Inline Styled Mention Badges in Timeline Feed**:
+    - Timeline activity notes render `@Mention` tags as styled crimson/orange badges with `@` icon.
+  - **Real-Time Notification Dispatch (`NotificationService::notifyStaffMentioned`)**:
+    - Tagged staff members receive immediate, targeted in-app notifications (`staff_mentioned`) with title *"You were tagged in Job #JOB-..."* and note snippet.
+    - Direct link `#note-{id}` navigates straight to the referenced note in the timeline.
+    - Actor is excluded from receiving redundant self-notifications.
+  - **Notification Center Integration (`NotificationCenter.tsx`, `Notifications/Index.tsx`)**:
+    - Added dedicated `@` icon (`AtSign`) and filter option *"Mentions & Tags (@)"* in the notification drawer and notification index.
+    - Live chimes and floating toasts fire when a user is tagged.
+- **Client Management Directory: List Style Layout (`resources/js/Pages/Clients/Index.tsx`)**:
+  - Implemented responsive **List Directory** view mode (set as default) matching the Staff Directory aesthetic:
+    - Initials avatar with gradient brand styling (`#B91C1C` to `#EA580C`).
+    - Company / client name, contact person chip, active/archived status badges.
+    - Contact chips for email (`mailto:`), phone (`tel:`), and site address.
+    - Work order KPI badges (`Total Jobs`, `Active Jobs`, `Done`).
+    - Row-level quick action buttons (Edit, Archive/Restore, and direct arrow navigation).
+  - Preserved view toggle button allowing users to switch between **List** and **Grid** styles anytime.
+- **Testing & Quality Assurance (`tests/Feature/JobTimelineTaggingTest.php`)**:
+  - 2 new feature tests covering:
+    - Admin tagging staff in job notes with verified `staff_mentioned` notification delivery.
+    - Staff tagging team members and department heads with verified targeted delivery and self-exclusion.
+  - 100% of the test suite passing: **126 tests, 623 assertions, 0 failures**.
+
+---
+
+## [1.21.0] - 2026-10-05: Dedicated Client Management Hub & Sidebar Navigation
+
+### Added & Refined
+- **Client Management Tab in Admin Sidebar (`resources/js/Layouts/AppLayout.tsx`)**:
+  - Added dedicated **Clients** navigation tab (`Building2` icon) visible exclusively to Administrators.
+  - Linked to `route('clients.index')` with active state tracking (`clients.*`).
+  - Integrated seamlessly into both desktop sidebar and mobile navigation drawer.
+- **Client Database Architecture & Migration (`2026_10_05_090135_create_clients_table.php`, `Client.php`, `JobTicket.php`)**:
+  - Created `clients` table with `name`, `company_name`, `contact_person`, `email`, `phone`, `address`, `notes`, `is_active`, and `deleted_at` (`SoftDeletes`).
+  - Added `client_id` foreign key with `nullOnDelete()` to `job_tickets`.
+  - Added Eloquent relationships: `Client::jobs()` (`hasMany`) and `JobTicket::client()` (`belongsTo`).
+  - Automatically backfilled and linked existing client records from historical work orders.
+- **Client Management Hub (`ClientController.php`, `resources/js/Pages/Clients/Index.tsx`, `routes/web.php`)**:
+  - Located at `/clients`:
+    - Full search filter across client company name, contact person, email, phone, and billing address.
+    - Active vs. Archived toggle filter with Zero Data Loss guarantee.
+    - Client cards with initials avatar, corporate details, contact chips, and live job counters (`Total Jobs`, `Active Jobs`).
+    - **Add New Client Modal**: Capture client name, contact person, email, phone, site address, and notes with validation.
+    - **Edit Client Modal**: Live editing of account information and billing address.
+    - **Safe Archival & Restoration**: Soft-deletes client accounts with safety warning modal and 1-click restore.
+- **Client Detail & Work Orders View (`resources/js/Pages/Clients/Show.tsx`)**:
+  - Detailed client profile card displaying company info, primary contact, email, phone, address, and notes.
+  - Metric counters: Total Work Orders, Active Jobs, Completed Jobs, Account Status.
+  - Comprehensive historical work orders table with job number, status badges, priority, due date, workflow stages, and direct links to job tickets.
+- **Automatic Client Linkage on Job Creation (`JobTicketController.php`)**:
+  - Whenever a new job or lead is submitted with client details, the system automatically checks and creates/links the matching `Client` record.
+- **Automated Tests & Quality Assurance (`ClientManagementTest.php`, `ClientFactory.php`)**:
+  - 6 new test assertions verifying admin access, staff restrictions, client creation, detail view with jobs list, updating, and soft-delete archiving/restoring.
+  - All 124 PHPUnit feature tests pass with 612 assertions and 0 failures.
+
+---
+
+## [1.20.0] - 2026-10-05: Teams & Crews Management (Task-Specific & Job-Specific) & Direct Work Order Assignment
+
+### Added & Refined
+- **Teams & Crews Architecture & Database Schema (`database/migrations/2026_10_05_083909_create_teams_and_assign_to_jobs_table.php`, `Team.php`, `User.php`, `JobTicket.php`)**:
+  - Created `teams` table with `name`, `slug`, `type` (`task_specific` vs `job_specific`), `specialty` (presets like Installation & Rigging, Vinyl Wrapping, CNC, Fabrication), `leader_id`, `job_ticket_id`, `color`, `is_active`, and `deleted_at` (`SoftDeletes`).
+  - Created `team_user` pivot table supporting many-to-many relationship between teams and staff members.
+  - Added `team_id` foreign key with `nullOnDelete()` to `job_tickets` enabling simple, direct team tagging on work orders without sub-task clutter.
+  - Added Eloquent relationships: `Team::leader()`, `Team::members()`, `Team::jobTicket()`, `Team::assignedJobs()`, `JobTicket::team()`, `JobTicket::jobSpecificTeams()`, `User::teams()`, and `User::ledTeams()`.
+- **Teams & Crews Management Hub (`TeamController.php`, `resources/js/Pages/Teams/Index.tsx`, `routes/web.php`)**:
+  - Dedicated admin hub at `/teams` featuring:
+    - Top sub-navigation linking **Staff Directory** (`/staff`) and **Teams & Crews** (`/teams`).
+    - Type filtering: **All Teams**, **Task Crews** (specialty-based, e.g. Rigging, Wrapping), **Job Squads** (dedicated to specific job orders), and **Archived**.
+    - Live search by team name, specialty, lead, or member name.
+    - KPI cards showing team classification, specialty badge, foreperson avatar & name, member avatar stack, and active/total job counts.
+    - **Create Team Modal**: Supports naming, type selection, specialty presets/custom, accent color picker, foreperson dropdown, optional linked job order, and multi-select staff member roster with search filter.
+    - **Edit Team Modal**: Allows editing team roster, lead, and details.
+    - **Zero Data Loss Archiving & Restoring**: Safely deactivates teams using soft deletes without losing past job records or member history.
+- **Dedicated Team Detail & Roster View (`resources/js/Pages/Teams/Show.tsx`)**:
+  - Accessible via `/teams/{team}`.
+  - Displays KPI summary (Team Members, Active Jobs, Completed Orders, Lifetime Jobs).
+  - Detailed overview with specialty, description, linked work order (for job squads), designated foreperson card, and roster of active personnel.
+  - Full list of assigned work orders with job numbers, status badges, stages, due dates, and direct links to tickets.
+- **Direct Team Assignment on Job Tickets (`JobTicketController.php`, `CreateJobModal.tsx`, `Jobs/Index.tsx`, `Jobs/Show.tsx`)**:
+  - **Create Lead / Job Modal (`CreateJobModal.tsx`)**: Added "Assigned Team / Crew" dropdown alongside staff assignee.
+  - **Job Cards & Table Rows (`JobCard.tsx`, `Jobs/Index.tsx`)**: Renders high-visibility team badge with team accent color and name on each assigned work order.
+  - **Job Detail Overview (`Jobs/Show.tsx`)**:
+    - Header displays team badge with link to team view.
+    - Assignment Card features dedicated "Assigned Team / Crew" panel displaying the team name, specialty, and quick "Change" modal trigger.
+    - Quick "Assign Team / Crew" modal allows updating team assignment with 1 click.
+    - Full Job Edit modal includes team selection dropdown.
+- **Automated Feature Tests (`TeamManagementTest.php`, `TeamFactory.php`)**:
+  - Created test suite verifying:
+    - Admin access to teams index vs staff restriction.
+    - Creation of task-specific teams with members.
+    - Creation of job-specific squads linked automatically to work orders.
+    - Team detail view and assigned jobs history.
+    - Updating team details and personnel roster.
+    - Safe archiving and unarchiving (SoftDeletes).
+    - Assigning and removing teams on job tickets.
+  - All 118 tests passing with 573 assertions and 0 failures.
+
+---
+
+## [1.19.0] - 2026-10-05: Non-Destructive Staff Archival & Zero Data Loss Restore Vault
+
+### Added & Refined
+- **Non-Destructive Staff Archival Engine (`User.php`, `StaffController.php`, `web.php`)**:
+  - Replaced permanent deletion of team members with Laravel's `SoftDeletes` paradigm (`deleted_at`), establishing a **Zero Data Loss** guarantee.
+  - All staff profile details, passwords, assigned roles, department tags, and custom duty permissions are 100% preserved in the database.
+  - Relationships across `job_tickets` (`assigned_to`, `created_by`), `job_notes` (`user_id`), and `job_attachments` (`user_id`) were updated with `->withTrashed()` so past work orders, client notes, and photo uploads continue to clearly display the member's identity and history rather than null/broken links.
+  - Self-archival protection ensures logged-in administrators cannot accidentally archive their own account.
+- **1-Click Unarchive & Full History Restoration (`StaffController@restore`, `routes/web.php`)**:
+  - Registered `PATCH /staff/{user}/restore` with route model binding enabled via `->withTrashed()`.
+  - Calling restore immediately restores the team member to active standing with all profile data, granted duties, assigned jobs, and notes history completely intact.
+- **Staff Directory Active vs. Archived Vault Switcher (`resources/js/Pages/Staff/Index.tsx`)**:
+  - Added an intuitive switcher in the directory filter toolbar: **Active Team ({count})** vs **Archived ({count})**.
+  - When viewing the Archived Vault:
+    - Amber vault notification banner explaining that all accounts are safely archived with zero data loss.
+    - Each member row features an "Archived" badge and a dedicated **Unarchive & Restore** action button (`RotateCcw`).
+    - Clicking any row navigates directly to their dedicated management page to inspect full past history and work orders.
+  - When viewing the Active Team:
+    - Replaced the destructive red trash icon with a safe **Archive** button (`Archive` icon).
+    - Opening the modal presents an "Archive Team Member" dialog with a **Zero Data Loss Guarantee** breakdown explaining that the member will simply be removed from active dispatch dropdowns and can be restored at any time.
+- **Dedicated Staff Detail & Management Page Archive Integration (`resources/js/Pages/Staff/Show.tsx`)**:
+  - Displays a top notification ribbon when inspecting an archived member: *"This team member is currently archived - Zero Data Loss"* with a prominent **Unarchive & Restore Account** trigger.
+  - Replaced the "Delete User" button in the header with an **Archive Member** button backed by the informative safety confirmation modal.
+- **Automated Tests & Regression Suite (`StaffManagementTest.php`, `ProfileTest.php`)**:
+  - Added comprehensive feature tests:
+    - `test_admin_can_archive_other_users_but_not_themselves`: verifies soft delete via `assertSoftDeleted`.
+    - `test_admin_can_unarchive_and_restore_user_with_all_details_and_history`: archives a member with assigned jobs and notes, asserts history is preserved, executes unarchive, and verifies full restoration.
+    - `test_admin_can_filter_archived_staff_members`: tests active vs archived filtering.
+  - Updated `ProfileTest` account deletion assertion to `assertSoftDeleted`.
+  - All 110 tests passing with 525 assertions and 0 failures.
+
+---
+
+## [1.18.0] - 2026-10-05: Staff Directory List View, Interactive Detail Modal, Phone/Password Reset Purge & Roles and Departments Admin Settings
+
+### Added & Refined
+- **Staff Team Members Directory List Layout (`resources/js/Pages/Staff/Index.tsx`)**:
+  - Replaced card grid with an enterprise list directory layout with clean rows, avatar, member name, email, department, role badge (`Admin` / `Staff`), active status pill, duties summary badge, job KPIs (`Active` and `Done`), and a Chevron indicator.
+  - Clicking any staff member's row or the dedicated "Manage" button navigates directly to their dedicated **Staff Detail & Management Page** (`/staff/{user}`).
+- **Dedicated Staff Detail & Management Page (`StaffController@show`, `resources/js/Pages/Staff/Show.tsx`)**:
+  - Full dedicated page layout with breadcrumb back navigation to `/staff`.
+  - **Everything Editable and Manageable**:
+    - Live editable form for Full Name, Login Email, Access Role (`Administrator` vs `Staff Specialist`), and Assigned Department (with quick department presets).
+    - **Live Operational Duties & Permissions Management**: Complete checklist with tick marks grouped by operational domain, with "Select All", "Clear", and "Default Duties" actions (or Unrestricted Administrator Privileges banner for Admins).
+    - Top summary ribbon with avatar, role pill, Active/Inactive status, and live KPI cards (`Active Jobs`, `Completed Jobs`).
+    - **Recently Assigned Work Orders**: Full list of recent tickets assigned to the member with job number, title, status, priority, and direct job link.
+    - Floating action bar with quick "Cancel" and "Save All Changes" triggers.
+    - Quick actions in header to activate/deactivate account and permanently delete user with safety confirmation dialog.
+- **Removed Phone Numbers & Password Reset Option from Staff Views**:
+  - Removed phone number fields from the Add User modal, Edit User modal, Staff Member directory rows, and Detail dialog.
+  - Cleaned search placeholder to focus on name, email, and department (`Search by name, email, department...`).
+  - Completely removed the "Reset Password" input and label from the Edit User dialog in accordance with administrative security policy.
+- **Admin Settings: Dedicated Roles & Departments Section (`SettingsController.php`, `Admin/Settings/Index.tsx`, `web.php`)**:
+  - Updated Settings tab to **Roles & Departments** with real-time KPI counter cards: Administrators, Staff Specialists, and Active Accounts.
+  - **Company Departments Management**:
+    - Manage standard operational departments used when onboarding staff.
+    - Interactive department badges showing live count of staff assigned to each department.
+    - Input form with "+ Add Department" to add custom business departments with immediate validation and persistence.
+    - Individual delete action per department with safeguard against removing all departments.
+    - Route `PATCH /admin/settings/departments` backed by cache `hs_company_departments`.
+  - **Roles Capabilities & Access Matrix**: Updated system capabilities matrix documenting permissions across Administrators and Staff Specialists.
+- **Automated Tests & Quality Assurance (`StaffManagementTest.php`)**:
+  - Added feature tests verifying department management (`test_admin_can_manage_company_departments`), validation, cache storage, and unauthorized staff access restrictions.
+  - All 107 tests passing with 462 assertions and 0 failures.
+  - Code formatted with Pint and frontend compiled with Vite.
+
+---
+
+## [1.17.0] - 2026-10-05: Strong Authentication System & Simple Staff Management with Department & Duty Permission Checklist
+
+### Added & Refined
+- **Strong Authentication & Password Security (`AppServiceProvider.php`, `config/hashing.php`, `User.php`)**:
+  - Configured application-wide strong password rules via `Password::defaults()` requiring minimum 8 characters, letters, mixed uppercase/lowercase, numbers, and symbols.
+  - Hardened cryptographic storage using Bcrypt with 12 rounds and automatic rehashing upon authentication (`rehash_on_login => true`).
+  - Strict casting `'password' => 'hashed'` in `User` model ensuring all direct and mass-assignment operations securely hash credentials via Bcrypt before database persistence.
+- **Simple, Tick-Mark Permission & Duty Management (`User.php`, `StaffController.php`, `Staff/Index.tsx`)**:
+  - Avoided over-complicated third-party RBAC overhead by introducing a streamlined, native JSON array column `permissions` in the `users` table.
+  - Defined 11 core production duties across 7 functional groups in `User::PERMISSIONS_LIST`:
+    - **Jobs Management**: View Jobs (`jobs.view`), Create Jobs (`jobs.create`), Edit Jobs (`jobs.edit`), Delete Jobs (`jobs.delete`).
+    - **Leads & Inquiries**: Manage Leads (`leads.manage`).
+    - **Workflow Progression**: Transition Workflow Stages (`workflow.transition`).
+    - **Status Updates**: Update Status (`jobs.update_status`).
+    - **Quotation**: Manage Quotes (`quotes.manage`), View Quotes Only (`quotes.view`).
+    - **Job Media**: Upload Photos (`photos.upload`).
+    - **Job Timeline**: Log Notes & Activity (`notes.log`).
+  - Defined safe default duties for staff specialists (`DEFAULT_STAFF_PERMISSIONS`).
+  - Added `User::hasPermission(string $permission)` method: administrators automatically retain full unconditional access to all duties; staff members are authorized against their allocated permission list or default set.
+- **Staff Allocation & Management Interface (`resources/js/Pages/Staff/Index.tsx`)**:
+  - **Role Allocation**: One-click selection between **Administrator** (Full System Access) and **Staff Specialist** (Field & Production Operations).
+  - **Department Quick Presets**: Instant selection pills for standard departments:
+    - `Design & Artwork`, `Print & Production`, `Signage & Fabrication`, `Site Installation`, `Sales & Estimation`, `Field Operations`, `Management & Administration`, plus free-form custom department text entry.
+  - **Duty Checklist with Tick Marks**:
+    - Clean visual checklist grouped by domain with native tick checkboxes, labels, and clear descriptions.
+    - Quick action buttons: **Select All**, **Clear**, and **Default** (resets to standard staff duties).
+    - Administrator role display informs the user that administrators have unrestricted access to all actions and duties without requiring manual ticks.
+  - **Staff Cards Badge Summary**: Each team member's card displays their role, department, contact details, and a dedicated duty authorization badge (`All Unlocked (Admin)` vs `{count} Authorized`).
+- **Comprehensive Quality Assurance & Automated Tests (`StaffManagementTest.php`)**:
+  - Added automated tests verifying department assignment, password Bcrypt hashing in database, permission array storage, staff duty verification via `hasPermission()`, and admin unconditional unlock.
+  - 106 automated tests passing with 459 assertions and 0 failures.
+  - Code formatted with Laravel Pint; frontend assets built with Vite.
+
+---
+
+## [1.16.0] - 2026-10-05: Admin Dashboard Workflow Stages Pipeline & Live Job Distribution
+
+### Added & Refined
+- **Admin Dashboard Workflow Stages Pipeline (`DashboardController.php`, `AdminDashboard.tsx`)**:
+  - Enhanced `DashboardController::index` to fetch all configured workflow stages with live job counts (`WorkflowStage::query()->withCount('jobs')`).
+  - Added dedicated **Workflow Stages Pipeline** command module prominently positioned between high-level metric cards and the recent dispatches section.
+  - **Dynamic Multi-Colored Segmented Distribution Bar**: Visually displays the proportion of active jobs progressing across each workflow stage with color-coded segments and tooltips.
+  - **Interactive Stage Cards Grid**:
+    - Displays stage sequence numbering (`#1`, `#2`...), stage brand color indicator bars, and stage descriptions.
+    - High-visibility job count badges: vibrant colored badges for stages with active jobs and subtle muted badges for stages with 0 jobs.
+    - 1-Click Deep Filtering: Clicking any stage card immediately filters the Jobs table (`/jobs?stage_id={id}`) to inspect and manage all work orders in that stage.
+    - Quick Filter Toggle: Allows switching between "All Stages (17)" and "Active Only ({count})" to zero in on stages with active throughput.
+    - Shortcut button to workflow stages configuration settings (`/admin/workflow-stages`).
+- **Quality Assurance & Test Suite (`JobManagementTest.php`)**:
+  - Updated admin dashboard feature test verifying `workflowStages` prop presence with job count metrics.
+  - 104 feature tests passing with 445 assertions and 0 failures.
+
+---
+
+## [1.15.0] - 2026-10-05: Real-Time Notification Center with Bottom-Right Floating Trigger, Right Slide-In Drawer, Role-Targeted Dispatch, and Live Sync
+
+### Added & Refined
+- **Bottom-Right Floating Trigger & Right Slide-In Drawer (`NotificationCenter.tsx`, `AppLayout.tsx`)**:
+  - Removed "Notifications" from the sidebar navigation menu and mobile header to maximize sidebar clean space.
+  - Introduced an ergonomic Floating Action Button (FAB) at the bottom-right (`bottom-20 right-4 sm:bottom-6 sm:right-6 md:bottom-7 md:right-7 z-40`) featuring an animated ringing bell, pinging halo, and pulsing live unread counter badge styled with HS Creations gradient colors.
+  - Clicking the floating trigger opens an animated full-height drawer sliding smoothly from the right of the screen (`x: '100%' -> 0`) with semi-transparent backdrop blur, Escape key dismissal, and outside click detection.
+  - **Embedded Slide-in Drawer Features**:
+    - **Header**: Live sync status badge, mute/unmute audio synthesizer toggle, "Mark all read" quick button, and close (`X`) button.
+    - **Live Filters**: Real-time client-side text search across titles, messages, jobs, and actors; "All ({count})" vs "Unread ({count})" tab switches; activity type dropdown (Notes, Stages, Statuses, Photos, Quotes, Staff, Conversions).
+    - **Live Activity Feed**: Activity type badge pills, relative timestamps (`formatTimeAgo`), actor attribution, "Show in Job" direct deep-linking, mark single as read, and delete.
+    - **Bottom Bar**: Real-time polling indicator ("Live updates enabled") and close drawer action.
+  - Subtle synthesizer-generated audio chimes using the Web Audio API with volume control persisted in `localStorage`.
+  - Floating real-time toast alerts above the floating button for incoming activity while the drawer is closed.
+  - Seamless automatic page reload (`router.reload({ preserveScroll: true, preserveState: true })`) when receiving updates for the active job/lead currently being viewed, eliminating manual page refreshes.
+- **Strict Role-Targeted Dispatch Logic (`NotificationService.php`)**:
+  - **Administrator Audience**: Admins receive all notifications across the entire platform without restriction.
+  - **Staff Audience**: Staff members receive only notifications related to jobs/leads where they are either assigned (`assigned_to`) or the creator (`created_by`).
+  - **Self-Exclusion**: The acting user who performed the task is automatically excluded from receiving their own notification.
+  - **Client Direct Events**: External customer quote approvals and feedback requests notify all active admins and the assigned staff member.
+- **Universal Event Hooks Across Platform**:
+  - `note_added`: Triggered when notes/comments are added to a job/lead timeline.
+  - `photo_uploaded`: Triggered when on-site photos with sequential IDs (`1050.1`) are uploaded.
+  - `stage_changed`: Triggered when workflow stages are transitioned with authentication ticks.
+  - `status_changed`: Triggered when core job statuses update (pending, in progress, completed, on hold).
+  - `quote_approved`: Triggered when customer approves quote online or admin approves on client behalf.
+  - `quote_changes_requested`: Triggered when client posts feedback or requests changes on quotation.
+  - `lead_converted`: Triggered when a prospect inquiry is promoted to an active job work order.
+  - `job_assigned`: Triggered when a specialist is assigned to a job or lead.
+- **Resilient Fallback View & Controller Hardening (`NotificationController.php`, `Notifications/Index.tsx`)**:
+  - Resolved blank white screen caused by PHP returning `[]` for query filter defaults which JS parsed as array prototype methods.
+  - Standardized associative array filter payloads and strict type checking.
+- **Automated Test Suite & Quality Assurance (`NotificationCenterTest.php`)**:
+  - 12 comprehensive PHPUnit feature tests verifying guest security, admin-receives-all, staff-receives-only-related, actor exclusion, unread JSON API, single/bulk mark-as-read, delete, note triggers, photo triggers, and quote approval/feedback triggers.
+  - 104 total PHPUnit tests passing with 444 assertions and 0 failures.
+  - Code formatted with Laravel Pint; frontend bundled cleanly with Vite.
+
+---
+
+## [1.14.0] - 2026-10-05: Central Job Photo Gallery with Auto-Numbered Identification (`1050.1`) & WhatsApp-Style Job Linking
+
+### Added & Refined
+- **Central Job Photo Gallery (`PhotoGalleryController.php`, `Gallery/Index.tsx`, `/gallery`)**:
+  - Unified system-wide photo gallery aggregating all on-site photos, site measurements, and progress snapshots across all jobs.
+  - Multi-faceted search: instantly search by Photo # (e.g. `1050.1`), Job # (`JOB-1050`), Client Name, Job Title, Site Location, Caption, Filename, or Staff Uploader.
+  - Granular filtering: Connected Job selector, Date Range (Today, Week, Month, Year), Uploader selector, and multi-criteria sorting (Newest, Oldest, Photo # Asc/Desc, Job # Asc/Desc).
+  - Responsive layout modes: Compact High-Density Grid (set as the default layout for fast browsing) and Detailed Card Grid, with user preference persisted in localStorage.
+- **Automated Sequential Photo Identification (`1050.1`, `1050.2`, `1050.3`)**:
+  - Database migration adding `photo_index` and `photo_number` to `job_attachments` with automated backfill of existing photos.
+  - `JobAttachment` Eloquent model boot hook automatically calculates the next sequential index (`max('photo_index') + 1`) per job and assigns `#1050.1`, `#1050.2`, `#1050.3` continuously for all future uploads.
+  - Photos display their ID prominently on cards, thumbnails, lightbox previews, and downloaded filenames (`1050.1-filename.jpg`).
+- **Photo ↔ Job Linking ("Show in Job" WhatsApp-Style Navigation)**:
+  - Instant 1-click **"Show in Job"** button on every gallery photo card, right-click context menu, and lightbox preview.
+  - Navigates straight to the original work order (`/jobs/{id}?focus_photo={photo_id}#photo-{photo_id}`).
+  - Automatically scrolls the target photo into view and triggers an animated glowing primary ring & pulse highlight for 4 seconds (identical to WhatsApp/Viber's "Show in conversation").
+  - Reverse navigation: Job details timeline includes a direct "Central Gallery" shortcut button filtered to that job.
+- **Right-Click & Action Context Menus**:
+  - Right-clicking any photo in the central gallery displays a tailored context menu showing Photo ID, Job Number, "Show in Job", "Full Screen Preview", "Copy Photo ID", and "Download Photo".
+- **Enhanced Lightbox Inspector (`PhotoLightbox.tsx`)**:
+  - Displays Photo Identifier `#1050.1` with 1-click Copy ID button, connected Job Number, Client Name, Job Title, Site Location, Uploader attribution, and upload date.
+  - Smooth keyboard navigation (ArrowLeft / ArrowRight) to browse adjacent photos, plus Esc to close.
+- **Desktop & Mobile Navigation & Tab Renaming (`AppLayout.tsx`, `Gallery/Index.tsx`)**:
+  - Renamed the gallery tab in the desktop sidebar, mobile top drawer, and mobile bottom navigation bar to **"Images"** with page title updated to **"Images"**.
+- **Interactive Clickable Thumbnails & Hover Actions**:
+  - Made gallery images and hover overlays in both Compact and Cards modes directly clickable to trigger the full-screen photo lightbox inspector, featuring a centered hover preview expand icon.
+  - Event propagation stops on nested actions (e.g. "Show in Job" button and Photo ID copy badge) so deep-linking and copying work seamlessly without triggering the lightbox.
+- **Automated Test Suite & Quality Assurance (`PhotoGalleryTest.php`)**:
+  - Added 6 new PHPUnit feature tests verifying guest redirection, staff/admin access, sequential `1050.1`/`1050.2` generation, continuous numbering for additional uploads, search by photo number, and filtering by job ID.
+  - 92 total PHPUnit tests passing with 401 assertions and 0 failures (`vendor/bin/phpunit`).
+  - Production build compiled cleanly with Vite (`npm run build`).
+  - Code formatted with Laravel Pint.
+
+---
+
+## [1.13.0] - 2026-10-05: Workflow Status Confirmation Window with Authentication Tick & Client Email Dispatch
+
+### Added & Refined
+- **Interactive Workflow Status Confirmation Window (`WorkflowStageDropdown.tsx`, `WorkflowStageTracker.tsx`)**:
+  - Mandatory confirmation modal before advancing or updating the workflow stage/status of any job or lead.
+  - Clearly displays the stage transition indicator from the current stage to the targeted stage with color badges.
+  - Provides an optional notes field for internal transition context and audit comments.
+- **User Authentication & Confirmation Tick**:
+  - Formal authentication checkbox dynamically bound to the authenticated user's name: *"I, [User Name], authenticate and confirm this workflow status update for job #[job_number]"*.
+  - Strict submission lock: the confirm button remains disabled until the box is physically ticked.
+  - Backend validation enforces `required|accepted` on `confirmed` and captures `confirmed_by_name`.
+- **Client Email Notification Options (`JobStageUpdatedMail.php`, `stage_updated.blade.php`)**:
+  - Direct toggle allowing staff to optionally notify the client via email about the status update.
+  - Auto-populates recipient name and email from the job's customer details, with full freedom to customize before dispatch.
+  - Dynamically generates default subject and contextual message body based on the target workflow stage, fully editable.
+  - Branded HS Creations HTML email template with primary crimson/orange headers, stage badge pill, custom message body, and job order details.
+- **Sent Mail Records & History Modal (`JobStageEmail.php`, `job_stage_emails`, `WorkflowStageDropdown.tsx`)**:
+  - Dedicated database table `job_stage_emails` permanently logging every status update email sent to clients (recipient, sender, subject, body content, timestamp, status).
+  - Interactive "Sent Mail ({count})" button and review modal embedded in the workflow controller to inspect all past stage update emails.
+- **Universal Audit Trail & Activity Logging (`JobTicketController.php`, `JobNote.php`)**:
+  - Every stage change automatically logs an entry in `job_notes` recording stage transition, authenticating user, transition notes, and whether an email was dispatched.
+- **Quality Assurance & Test Suite (`WorkflowStageTest.php`)**:
+  - Comprehensive feature tests verifying rejection of stage update without confirmation tick, successful updates with authentication tick, email dispatch and mock assertions, sent mail database logging, and timeline note creation.
+  - 86 total PHPUnit tests passing with 335 assertions and 0 failures (`php artisan test`).
+  - Frontend compiled cleanly with Vite (`npm run build`).
+  - Code formatted with Laravel Pint.
+
+---
+
+## [1.12.0] - 2026-10-05: Comprehensive Quote Management & Online Customer Approval Portal
+
+### Added & Refined
+- **Quote Management Association (`JobQuote.php`, `JobQuoteItem.php`, `job_quotes`, `job_quote_items`)**:
+  - Full relational quotation system directly tied to work orders (`job_tickets`).
+  - Automatic calculation of itemized deliverables (Description, Quantity, Unit, Unit Price, Total), Subtotal, GST (10%), Discounts, and Grand Total.
+  - Multi-revision quote tracking (`QT-1001-V1`, `QT-1001-V2`, etc.) with valid-until expiry dates and terms notes.
+- **Interactive Quotation UI & Status Engine (`JobQuotesManager.tsx`, `Jobs/Show.tsx`)**:
+  - Prominent Quote Status indicator displayed both in the Job Header and within the primary work order view: `Draft`, `Sent (Awaiting Customer)`, `Approved`, `Changes Requested`, `Rejected`.
+  - Itemized table review, live total calculation, and 1-click customer link copying with quick preview.
+  - Automatic synchronization with the job's workflow stage (advances to `Quote Sent` upon email dispatch, and `Quote Approved` upon confirmation).
+- **Customizable Email Transmission with Full Logging (`QuoteSentMail.php`, `job_quote_emails`, `JobQuoteController.php`)**:
+  - Direct email dispatch modal allowing staff/admins to customize recipient email, recipient name, subject line, and full message body before sending.
+  - Full email transmission log (`JobQuoteEmail`) recording recipient, sender, subject, complete message body, and dispatch timestamp, accessible via the "Email Logs" dialog.
+- **Customer Self-Service Public Portal (`PublicQuoteController.php`, `Quotes/PublicView.tsx`)**:
+  - Secure tokenized access (`/quotes/view/{public_token}`) requiring zero customer login.
+  - Branded HS Creations document view with company credentials, project scope, client billing info, and printable/save-to-PDF formatting.
+  - Interactive **Online Quote Approval**: customer enters their name, optional PO/notes, and accepts trading terms.
+  - Interactive **Request Changes / Comments**: customer can ask questions or specify design/vinyl adjustments online.
+- **Admin Approval Notifications & Handling (`QuoteApprovedAdminMail.php`, `JobQuoteController.php`)**:
+  - Real-time notification email sent to system administrators immediately when a customer approves or requests revisions.
+  - Admin manual approval option to record verbal, phone, or in-person acceptance.
+- **Universal Job History Audit Logging (`JobNote.php`)**:
+  - Every quote action (creation, updates, email transmissions, client online approvals, customer comments/revisions, and deletions) is automatically logged into the job's activity timeline with the acting user's name and details.
+  - Timeline displays distinctive `Quote Event` styling with dedicated icon nodes.
+- **Quality Assurance & Test Suite (`JobQuoteTest.php`)**:
+  - Added 7 comprehensive feature tests covering quote creation, item updates, email dispatch with mocks, public viewing, customer online approval, change requests, and admin approvals.
+  - 84 total PHPUnit tests passing with 326 assertions and 0 failures (`php artisan test`).
+  - Frontend compiled cleanly with Vite (`npm run build`).
+  - Code formatted with Laravel Pint.
+
+---
+
+## [1.11.1] - 2026-10-04: Bottom Sidebar User Account Dropdown Menu (Profile, Theme & Sign Out)
+
+### Added & Refined
+- **Bottom Sidebar User Menu Dropdown (`AppLayout.tsx`, `dropdown-menu.tsx`)**:
+  - Replaced the static bottom user card and standalone Sign Out button with an interactive, accessible Radix UI `<DropdownMenu>` popping up from the bottom name button.
+  - Consistent across both **Administrator** and **Staff Specialist** roles.
+  - **User Profile Header**: Displays user avatar with initials, full name, email address, and role badge (`Administrator` vs `Staff Specialist`).
+  - **Option 1 - My Profile**: Opens the in-place `ProfileModal` without navigating away from the current view.
+  - **Option 2 - Theme Selection**: Integrated segmented toggle switch for live switching between **Light** and **Dark** modes with persistent storage in `localStorage` and HTML root classes.
+  - **Option 3 - Sign Out**: Styled with destructive accents, executing an Inertia POST request to `route('logout')`.
+- **UI & UX Enhancements**:
+  - Cleaned up the bottom sidebar by eliminating the redundant standalone Sign Out button, achieving a modern, sleek interface.
+  - Radix DropdownMenu includes keyboard navigation, outside-click handling, and smooth animated entry (`side="top"`).
+  - Mobile drawer seamlessly preserves profile modal triggering, theme toggling, and sign out.
+- **Quality Assurance & Verification**:
+  - All 77 PHPUnit tests pass (`php artisan test`).
+  - Frontend compiled cleanly with Vite (`npm run build`).
+  - Code formatted with Laravel Pint.
+
+---
+
+## [1.11.0] - 2026-10-04: Full System Administrator Access & 75% High-Density Display Scale
+
+### Added & Refined
+- **High-Density 75% Zoom Visual Display (`app.css`)**:
+  - Calibrated the root HTML typography and spacing to 80% (`font-size: 80%`), cleanly matching a 75%-80% browser zoom view across all rem-based Tailwind typography, tables, sidebars, modals, and card paddings.
+  - Significantly increases information density, displaying more tickets, data columns, and workflow stages without manual browser scaling.
+- **Full User & Team Access Management (`StaffController.php`, `Staff/Index.tsx`)**:
+  - Upgraded the Team Directory to display all users (both Administrators and Staff Specialists) with live role counts and filtering (`All`, `Admins`, `Staff`).
+  - Added live search across names, emails, departments, and phone numbers.
+  - Enabled **Add Team Member** with role selection (`Administrator` vs `Staff Specialist`).
+  - Added **Edit User** modal: administrators can modify names, emails, assigned roles (promote/demote), departments, phone numbers, active status, and perform password resets.
+  - Added **Delete User** action with confirmation dialog (safeguarded against deleting oneself).
+  - Added **Toggle Status** allowing activation/deactivation of any account (safeguarded against deactivating oneself).
+- **Universal Work Order & Lead Assignees (`JobTicketController.php`, `LeadController.php`, `CreateJobModal.tsx`)**:
+  - Removed the restriction that only staff could be assignees. System Administrators can now be assigned to jobs and leads, assign work to other administrators, or self-assign ("Assign to Myself").
+  - Enabled "My Jobs" / "All Jobs" and "My Assigned" / "All Leads" scope toggles for both Administrators and Staff.
+- **Full Ticket Content Control (`JobTicketController.php`, `Jobs/Show.tsx`)**:
+  - Added `deleteNote` endpoint allowing administrators to delete notes from the job timeline.
+  - Added `deleteAttachment` endpoint allowing administrators to delete photos/attachments from work orders.
+- **Company Operations Profile Management (`SettingsController.php`, `Admin/Settings/Index.tsx`)**:
+  - Added `updateCompany` endpoint and interactive **Edit Operations Profile** modal dialog in Settings to update business name, operations email, contact phone, depot address, currency, and timezone with persistent caching.
+- **Quality Assurance & Verification**:
+  - Added 9 new feature tests in `StaffManagementTest.php` covering user update, deletion, role promotion, self-protection rules, note deletion, attachment deletion, and company settings updates.
+  - All 77 PHPUnit tests pass (`php artisan test`).
+  - Frontend assets compiled with zero errors (`npm run build`).
+  - Code formatted with Pint.
+
+---
+
+## [1.10.3] - 2026-10-04: System Administrator User Account & Artisan Provisioner
+
+### Added & Refined
+- **System Administrator Account**:
+  - Created dedicated System Administrator user:
+    - **Name**: System Administrator
+    - **Email**: `admin@hscreations.com.au`
+    - **Password**: `password`
+    - **Role**: `admin`
+    - **Department**: `System Administration`
+    - **Phone**: `+61 400 000 001`
+    - **Status**: Active & Email Verified
+- **Artisan Provisioner Command (`CreateAdminUser.php`)**:
+  - Implemented `php artisan make:admin` with options `--name`, `--email`, `--password`, and `--department`.
+  - Enables instant, safe creation or credential resets for administrators in CLI environments.
+- **Permanent Database Seeder Integration (`DatabaseSeeder.php`)**:
+  - Registered `admin@hscreations.com.au` directly inside `DatabaseSeeder.php` to ensure persistent population across migrations and deployments.
+- **Login UI Update (`Login.tsx`)**:
+  - Updated the 1-Click quick login fill card to target `admin@hscreations.com.au` with the "System Administrator" badge.
+- **Test Coverage (`CreateAdminUserTest.php`)**:
+  - Added feature tests verifying default creation, custom options, and successful user authentication through `/login`.
+  - All 68 tests passing with 0 failures (`php artisan test`).
+  - Pint formatted.
+
+---
+
+## [1.10.2] - 2026-10-04: Profile Modal Dialog & Layout Unification
+
+### Added & Refined
+- **In-Place Profile Modal (`ProfileModal.tsx`, `AppLayout.tsx`)**:
+  - Implemented an in-place modal dialog (`ProfileModal.tsx`) styled with HS Creations design tokens and dark/light mode support.
+  - Features two dedicated tabs:
+    1. **Profile Info**: Live editing of user name and email address with real-time Inertia validation, subtle confetti celebration on save, and user role badge (Admin / Staff).
+    2. **Change Password**: Current password, new password, and password confirmation with auto-focus error recovery and secure submission.
+  - Seamlessly wired into the desktop sidebar profile button, mobile drawer profile card, and mobile bottom navigation bar—allowing users to view and edit profile settings without losing their active page context or suffering full page reloads.
+- **Unified Profile Page Layout (`Profile/Edit.tsx`)**:
+  - Migrated `Profile/Edit.tsx` from default Breeze `AuthenticatedLayout` to HS Creations `AppLayout`.
+  - Replaced legacy Tailwind gray classes with brand design tokens (`bg-card`, `border-border/80`, `rounded-2xl`, `shadow-sm`, and `primary/10` icon badge) for consistency with the rest of the application.
+- **Quality Assurance & Verification**:
+  - All 65 PHPUnit feature tests pass (`php artisan test`).
+  - Production frontend build compiled cleanly with zero errors (`npm run build`).
+  - Pint formatted.
+
+---
+
+## [1.10.1] - 2026-10-04: Admin Sidebar Layout Optimization
+
+### Added & Refined
+- **Repositioned User Name & Profile Card (`AppLayout.tsx`)**:
+  - Moved the user card from the top of the desktop sidebar down to the bottom, positioned directly above the **Sign Out** button.
+  - Integrated **My Profile** navigation directly inside the name button: clicking the user avatar or name smoothly routes to `route('profile.edit')` with active highlighting.
+  - Integrated the **Theme Toggle** (Light / Dark mode switcher) directly within the name card on the right side with a refined divider.
+- **Moved Settings Tab to Bottom of Menu (`AppLayout.tsx`)**:
+  - Positioned the **Settings** tab at the bottom of the main navigation menu (below Staff Team), creating a clean operational flow: *Dashboard → Leads → Jobs → Staff Team → Settings*.
+  - Removed the redundant separate "My Profile" menu link from `navItems` since it is now housed inside the bottom user button.
+- **Quality Assurance & Verification**:
+  - All 65 PHPUnit feature tests pass (`php artisan test`).
+  - Production frontend build compiled with zero errors (`npm run build`).
+  - Pint formatted.
+
+---
+
+## [1.10.0] - 2026-10-04: Admin Settings Tab & Workflow Stages Integration
+
+### Added & Refined
+- **Admin Settings Tab & Route (`AppLayout.tsx`, `web.php`, `SettingsController.php`)**:
+  - Created a dedicated **Settings** navigation tab (`route('settings.index')`) with the `Settings` icon, visible exclusively to administrators.
+  - Replaced the standalone "Workflow Stages" navigation link with this unified Settings tab in the sidebar and mobile drawer.
+- **Workflow Stages Integrated Inside Settings (`Admin/Settings/Index.tsx`)**:
+  - Implemented a modern tabbed settings dashboard featuring:
+    1. **Workflow Stages**: Full interactive pipeline management—add stage modal with preset colors and custom hex picker, live pipeline sequence preview ribbon, drag/arrow reordering, edit stage modal, and safe deletion confirmation with job count validation.
+    2. **Company & Branding**: HS Creations brand identity showcase, color swatches (`#B91C1C` Crimson Red, `#EA580C` Vivid Orange, `#F59E0B` Amber Gold, `#10B981` Emerald), operational email, phone, location, currency (AUD), and timezone.
+    3. **Roles & Access**: Clear access matrix comparing Administrator vs Staff Specialist permissions, with a direct link to Staff Team management.
+- **Backwards Compatibility**:
+  - Maintained `/admin/workflow-stages` route and delegated `Admin/WorkflowStages/Index.tsx` to the Settings workflow view, ensuring zero broken links or bookmarks.
+- **Quality Assurance & Verification**:
+  - Added test coverage in `WorkflowStageTest.php` for `settings.index` access control (Admin allowed, Staff 403 forbidden).
+  - All 65 PHPUnit feature tests pass (`php artisan test`).
+  - Production frontend build compiled cleanly with zero errors (`npm run build`).
+  - Pint formatted.
+
+---
+
+## [1.9.2] - 2026-10-04: Streamlined Materials Management
+
+### Added & Refined
+- **Add / Edit Material Modal Simplification (`JobMaterialsManager.tsx`)**:
+  - Removed Quick Presets buttons and preset selector.
+  - Removed Unit Cost ($ AUD) input and live cost calculation preview (cost tracking not applicable).
+  - Removed Category select dropdown and Status select dropdown.
+  - Form now focuses purely on: **Material Name / Description**, **Quantity & Unit of Measure** (compact 2-column grid), optional **Supplier / Brand**, and optional **Specifications / Cutting Notes**.
+- **Materials List & Summary Cleaned (`JobMaterialsManager.tsx`)**:
+  - Removed category badges, status badges, unit costs, and subtotal amounts from material cards.
+  - Replaced cost/status KPI strip with clean overview of total item count, work order number, and client name.
+- **Backend Defaults & Resiliency (`JobMaterialController.php`, `JobMaterialTest.php`)**:
+  - Made `status` nullable with safe default fallback to `'allocated'` on creation, retaining status on update.
+  - Added feature test in `JobMaterialTest.php` verifying that materials can be created without unit cost, category, or status parameters.
+- **Verification & QA**:
+  - All 63 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Production frontend build compiled with zero errors (`npm run build`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.9.1] - 2026-10-04: Hours Streamlining and Customer Details Polish
+
+### Added & Refined
+- **Edit Job Modal Cleaned (`Jobs/Show.tsx`)**:
+  - Removed "Estimated Budget Hours" and "Logged Actual Hours" input fields as they do not apply.
+  - Updated dialog subtitle and form payload to focus cleanly on scope, assignment, customer info, and schedule.
+- **Timeline & Updates Streamlined (`Jobs/Show.tsx`)**:
+  - Removed `+Hrs` numeric input field and hour logging from the field note update composer.
+  - Updates now focus purely on status notes and field photos.
+- **Summary Sidebar Updated (`Jobs/Show.tsx`)**:
+  - Removed Time Budget estimated/logged progress bar and hours metrics.
+  - Summary card now cleanly presents Target Completion Due Date and Workflow Stage.
+- **Customer & Contact Details UI Redefined (`Jobs/Show.tsx`, `Leads/Show.tsx`)**:
+  - Removed "Call Client", "Send Email", and "Open in Maps" quick action button bar from the bottom of the Customer & Contact Details card.
+  - Repositioned the "Open in Maps" badge/link directly beside the Site Address text for immediate access.
+- **Verification & QA**:
+  - Production build compiled cleanly with `vite v6.4.3` (`npm run build`).
+  - 62 of 62 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Pint formatting verified.
+
+---
+
+## [1.9.0] - 2026-10-04: Non-Destructive Archival & Instant Restoration Engine
+
+### Added & Refined
+- **Elimination of Permanent Deletion**:
+  - Implemented Laravel `SoftDeletes` across `job_tickets` database table (`2026_10_04_132657_add_soft_deletes_to_job_tickets_table.php`).
+  - Added `SoftDeletes` trait, `deleted_at` datetime cast, and `is_archived` model accessor to `JobTicket.php`.
+  - Removed destructive `Storage::disk('public')->delete()` from `JobTicketController@destroy`. Stored photos, attachments, timeline updates, notes, and materials are never physically deleted.
+- **Archive & Restore Endpoints & Controller Actions (`JobTicketController.php`, `LeadController.php`, `web.php`)**:
+  - Updated `jobs.destroy` and added `leads.destroy`: soft-deletes ticket with zero data loss while logging an immutable audit note in `JobNote` ("Job/Lead {job_number} was archived by {user}").
+  - Added `jobs.restore` (`PATCH /jobs/{job}/restore`) and `leads.restore` (`PATCH /leads/{job}/restore`) with `->withTrashed()` route model binding to restore archived records and record audit notes.
+  - Enabled `->withTrashed()` on `jobs.show` and `leads.show` so archived tickets can still be inspected and unarchived.
+- **Active vs Archived Views & Filter Toggles (`Jobs/Index.tsx`, `Leads/Index.tsx`)**:
+  - Added an intuitive `Active ({count})` | `Archived ({count})` toggle pill to both the Jobs and Leads page headers.
+  - Added informational notice banners when viewing archived views with quick 1-click return to active queues.
+  - Added visual "Archived" badge and 1-click "Restore" button to table rows for archived records.
+- **Archive Confirmation & Restoration Banners (`Jobs/Show.tsx`, `Leads/Show.tsx`)**:
+  - Replaced the destructive "Delete" button with a reassuring "Archive" button.
+  - Added interactive Archive confirmation dialogs explaining zero data loss and instant recovery.
+  - When viewing an archived job or lead, a prominent amber notification banner is displayed with a 1-click "Unarchive / Restore" button.
+- **Testing & Quality Assurance**:
+  - Added comprehensive feature tests in `JobManagementTest.php` and `LeadTest.php` verifying soft deletion, preservation of history/attachments, restore functionality, and role authorization (Admin allowed, Staff 403 forbidden).
+  - All 62 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Vite production assets compiled with 0 errors (`npm run build`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.8.3] - 2026-10-04: Header Action Bar Cleanup in Job Details
+
+### Added & Refined
+- **Removed Header Workflow Dropdown (`Jobs/Show.tsx`)**:
+  - Removed the workflow stage dropdown from the header action bar next to the **Edit** button.
+  - Workflow stage progression is now exclusively and prominently managed via the dedicated controller inside the **Work Order Scope & Requirements** card.
+- **Quality Assurance**:
+  - All 56 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Vite production assets compiled with 0 errors (`npm run build`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.8.2] - 2026-10-04: Prominent Workflow Stage Controller in Work Order Scope
+
+### Added & Refined
+- **Prominent Workflow Stage Controller (`WorkflowStageDropdown.tsx`, `Jobs/Show.tsx`)**:
+  - Embedded a dedicated, high-visibility **Live Workflow Stage Controller** inside the **Work Order Scope & Requirements** section on the Job Details page.
+  - Features an eye-catching card banner with brand primary borders (`border-2 border-primary/30`), layered stage icon, live pulsing status dot, bold current stage name, and helpful description.
+  - Prominent high-contrast selector (`h-11`) with clear `#1 Stage Name (Current)` options to quickly switch stages.
+  - Selecting any target stage triggers the transition confirmation modal with side-by-side transition preview and optional transition notes.
+- **Quality Assurance**:
+  - All 56 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Vite production assets compiled with 0 errors (`npm run build`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.8.1] - 2026-10-04: Leads Table View & Interactive Dropdown Table Headers with Auto-Sorting
+
+### Added & Refined
+- **Removed All Assignees Filter from Leads Pipeline (`LeadController.php`, `Leads/Index.tsx`)**:
+  - Completely removed the `All Assignees` filter dropdown from the Leads view and controller.
+- **High-Density Table View for Leads (`Leads/Index.tsx`)**:
+  - Replaced the card list view with a responsive table structure matching the Jobs table view.
+  - Columns: `Lead & Client` (with `#0001` badge, client name, contact person, service type, Google Maps link, 1-tap phone dialer, and photo count badge), `Priority`, `Workflow Stage`, `Days Created`, and `Actions`.
+  - Full-row clickable navigation to Lead Details (`leads.show`) with hover elevation and stop-propagation safety for quick-call and maps links.
+- **Interactive Dropdown Table Headers with Filter & Auto-Sorting (`Jobs/Index.tsx`, `Leads/Index.tsx`)**:
+  - Replaced static column headers with interactive dropdown selects across both the Jobs and Leads tables:
+    - **Job/Lead & Client Header**: Dropdown sorting by Client Name (A → Z, Z → A) and Title (A → Z, Z → A).
+    - **Priority Header**: Dropdown filtering by priority (`🔥 Urgent`, `High`, `Medium`, `Low`, or `All`) and sorting (`Sort: Highest First`, `Sort: Lowest First`).
+    - **Workflow Stage Header**: Dropdown filtering by any active workflow stage from the pipeline, plus pipeline order sorting (`Sort: Pipeline Order`, `Sort: Reverse Pipeline`).
+    - **Days Created (Age) Header**: Dropdown sorting by age (`Newest First`, `Oldest First`) and age range filtering (`Today ≤ 24h`, `Past 7 Days`, `Past 30 Days`).
+  - Active filters visually highlight the table header in brand primary color.
+  - Added streamlined "Reset Filters & Sort" button in the search toolbar when any filter/sort is active.
+- **Quality Assurance**:
+  - All 56 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Vite production assets compiled with 0 errors (`npm run build`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.8.0] - 2026-10-04: Clickable Job Table View, Workflow Stage & Age Columns, Toolbar Cleanup
+
+### Added & Refined
+- **Responsive Table View for Jobs Directory (`Jobs/Index.tsx`)**:
+  - Replaced the list layout with a modern, high-density, responsive data table.
+  - Dedicated column for **Job & Client**: Job number badge, title, client name, service type pill, Google Maps link, and due date.
+  - Dedicated column for **Priority**: High-visibility `PriorityBadge` (`urgent`, `high`, `medium`, `low`).
+  - Dedicated column for **Workflow Stage**: Branded stage pill with stage name, live color token, and white bullet indicator.
+  - Dedicated column for **Days Created (Age)**: Computes elapsed time since ticket creation (`Today`, `1 day`, `X days`) paired with the formatted creation date.
+  - Dedicated column for **Actions**: Quick "View" button with directional arrow.
+- **Whole-Card / Whole-Row Clickable Navigation**:
+  - Entire table rows on the Jobs page now navigate directly to Job Details (`route('jobs.show', job.id)`) on click, with smooth hover transitions.
+  - Grid and Kanban cards (`JobCard.tsx`) are now fully clickable (`cursor-pointer`) to open Job Details.
+  - Event propagation (`stopPropagation`) is maintained on nested interactive items (Google Maps links, status action buttons, details links).
+- **Toolbar Filter Cleanup (`Jobs/Index.tsx`)**:
+  - Removed redundant status dropdown filter (`All Statuses`).
+  - Removed technician / assignee dropdown filter (`All Technicians`).
+  - Search bar and Priority filter remain clean, accessible, and fast with a simplified "Clear Filters" trigger.
+- **Removed Hours & Progress Bars**:
+  - Completely removed estimated hours, actual hours, and percentage progress bars from both the job table view and `JobCard.tsx`.
+- **Quality Assurance**:
+  - All 56 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Vite production assets compiled with 0 errors (`npm run build`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.7.0] - 2026-10-04: Job Materials Management & Streamlined Photos Architecture
+
+### Added & Refined
+- **Removed "Site Photos & Visual Evidence" Section**:
+  - Cleaned up both **Job Details** (`Jobs/Show.tsx`) and **Lead Details** (`Leads/Show.tsx`) by removing the redundant standalone photo gallery card.
+  - Site photos and mobile uploads remain seamlessly accessible, viewable, and expandable via the full-screen **Photo Lightbox** directly from the chronological **Timeline & Updates** feed.
+- **Job Materials Management Engine (`JobMaterial.php`, `JobMaterialController.php`, `JobMaterialsManager.tsx`)**:
+  - Created `job_materials` database schema and Eloquent model linking materials to `job_tickets` with automatic `total_cost` calculation (`quantity * unit_cost`).
+  - Implemented full CRUD controller endpoints (`POST`, `PATCH`, `DELETE` at `/jobs/{job}/materials`) accessible by authorized technicians and admins.
+  - Automatically records an audit update in `job_notes` whenever a new material is allocated to a work order.
+  - Built interactive, mobile-responsive **Materials Used & Inventory** management component:
+    - Quick summary KPI strip displaying total items count, estimated materials cost in AUD ($), and status breakdown (`Used on Site`, `Allocated / Stock`, `On Order`).
+    - Quick Preset chip selector to immediately autofill common signage substrates (e.g. 3mm Opal Acrylic, Avery Cast Vinyl, ACM Panels, 12V LEDs, MeanWell transformers, M4 fixings).
+    - High-density card listing with category pills, quantity & unit badges, unit pricing, line subtotals, supplier notes, and cutting specifications.
+    - Inline edit and delete controls with confirmation dialogs.
+- **Automated Tests & Quality Assurance**:
+  - Added dedicated test suite `tests/Feature/JobMaterialTest.php` covering material creation, editing, deletion, and validation rules.
+  - All 56 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Code formatted with Laravel Pint.
+  - Production Vite assets compiled cleanly (`npm run build`).
+
+---
+
+## [1.6.3] - 2026-10-04: Timeline Note Posting Fix & Streamlined Job Detail Actions
+
+### Added & Refined
+- **Timeline & Updates "Post Update" Fix (`JobTicketController.php`, `Jobs/Show.tsx`, `Leads/Show.tsx`)**:
+  - Resolved note submission failure by making note `content` nullable when photos or work hours are provided.
+  - Added smart auto-generated fallback notes when submitting photos or hours without text (e.g. *"Uploaded on-site photos."*, *"Logged 3.5 work hours."*, *"Uploaded on-site photos and logged 3.5 hrs."*).
+  - Enhanced photo upload validation to support high-resolution mobile camera uploads up to 25MB (`max:25600`) and modern formats (`jpeg, jpg, png, webp, heic, heif, pdf`).
+  - Added explicit inline validation error alerts for `noteForm.errors.content` and `noteForm.errors.photos` so field technicians immediately see helpful feedback.
+  - Added dynamic submission button loading state with spinner (`Loader2`) to prevent duplicate submits and confirm posting progress.
+  - Updated both Job Details (`Jobs/Show.tsx`) and Lead Details (`Leads/Show.tsx`) timeline composers to use the resilient submission pattern.
+- **Job Detail Page Header Cleanup (`Jobs/Show.tsx`)**:
+  - Removed **Snap Photo** button and direct camera file input from the header action bar (mobile camera photo attachments remain accessible inside the timeline composer and photos card).
+  - Removed **Pending Dispatch / Quick Status** dropdown from the header action bar.
+  - Removed **Complete** button from the header action bar.
+  - Header actions are now focused and uncluttered: **Workflow Stage Dropdown**, **Edit Job Details**, and **Delete Job** (admin only).
+- **Automated Tests & Quality Assurance**:
+  - Added 3 new PHPUnit test cases in `JobManagementTest.php` covering photo-only updates, hours-only updates, and empty note validation.
+  - 52 total tests passing with 0 failures (`php artisan test`).
+  - Code formatted with Laravel Pint.
+  - Frontend production build verified (`npm run build`).
+
+---
+
+## [1.6.2] - 2026-10-04: Workflow Stage Dropdown with Confirmation Modal & Streamlined Leads View
+
+### Added & Refined
+- **Workflow Stage Dropdown with Confirmation Modal (`WorkflowStageDropdown.tsx`)**:
+  - Replaced the large full-width pipeline grid section on the Job Details page with a compact, modern **Workflow Stage Dropdown** placed directly in the header action bar next to the status selector.
+  - Selecting any target stage triggers a dedicated **Confirmation Modal**:
+    - Displays a side-by-side transition preview (`[Current Stage] ➔ [Target Stage]`) with respective color tokens.
+    - Shows the stage description if available.
+    - Includes an optional note/reason textarea permanently recorded in the ticket audit trail.
+    - Cancel button seamlessly resets the dropdown to the active stage; Confirm button updates the stage and triggers confetti on key milestone stages (approved, dispatch, installed).
+- **Streamlined Lead Details (`Leads/Show.tsx`)**:
+  - Removed the workflow stage section from Lead Details as requested, keeping the page clean and focused on lead customer information and real-time activity updates.
+- **Assignment & Budget Details Card**:
+  - Displays the current workflow stage indicator and color pill in the schedule/budget card on the Job Details page.
+- **Quality & Verification**:
+  - All 49 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Code style formatted and validated with Laravel Pint.
+  - Production Vite assets compiled cleanly in 17.7s (`npm run build`).
+
+---
+
+## [1.6.1] - 2026-10-04: Fully Visible Workflow Stages Grid & Aligned Job Details Layout
+
+### Added & Refined
+- **Fully Visible Workflow Stages Grid (`WorkflowStageTracker.tsx`)**:
+  - Replaced the horizontal scrolling strip with a responsive, multi-column wrap grid (`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-2.5`).
+  - **All 17 workflow stages are now completely visible at a glance** on both desktop and mobile without scrolling.
+  - Numbered `#1` to `#17` with stage titles, color tokens, and active badges.
+  - Active stage is highlighted with full color fill, high-contrast text, ring, and animated beacon.
+  - Earlier stages display an emerald checkmark, and upcoming stages are clickable cards.
+  - Direct 1-click stage jumping: Clicking any stage opens the transition dialog with optional audit notes.
+- **Aligned Job Details Section (`Jobs/Show.tsx`) to Match Lead Details**:
+  - Re-architected [`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx) to mirror [`Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx) with the exact 2-column layout:
+    - **Header**: Added `← Back to Jobs` link with hover slide animation, client name heading, priority badge, status badge, and workflow stage pill.
+    - **Left 2 Columns**:
+      1. *Customer & Contact Details Card*: Client name, Contact person, Phone (1-tap dial), Email (1-tap mailto), Address (1-tap Google Maps), plus 1-tap mobile action buttons.
+      2. *Work Order Scope & Requirements Card*: Service category pill, Confirmed Job Title banner, and scope/specifications notes.
+      3. *Site Photos & Visual Evidence Card*: Photo gallery with lightbox viewer, mobile camera snap button, and gallery upload button.
+      4. *Assignment, Schedule & Budget Card*: Assigned technician with avatar/department, creator with timestamp, due date, and estimated vs logged hours with progress bar.
+    - **Right Column (Side Section)**:
+      - *Timeline & Activity Updates*: Moved from bottom to the prominent side section, featuring quick note composer with mobile camera capture, gallery upload, additional hours logger, and vertical chronological activity feed.
+    - **Edit Job Details Modal**: Built an interactive dialog for adjusting job parameters (title, client info, hours, priority, assignee, due date, description) cleanly.
+- **Verification**:
+  - All 49 PHPUnit feature tests pass (`php artisan test`).
+  - Formatted with Laravel Pint.
+  - Compiled production Vite bundle cleanly in 17.8s (`npm run build`).
+
+---
+
+## [1.6.0] - 2026-10-04: Admin Configurable Workflow Stages & Flexible Non-Linear Pipeline
+
+### Added & Refined
+- **Database Migrations & Seeded Initial 17 Stages**:
+  - Created `workflow_stages` table with `name`, `slug`, `color`, `description`, `sort_order`, `is_active`, and `is_default`.
+  - Added `current_stage_id` foreign key column to `job_tickets` table and backfilled all existing jobs.
+  - Pre-seeded all 17 initial business stages requested by the user with brand-aligned color coding:
+    1. Lead (`#EA580C`, default initial)
+    2. Measurement Required (`#F59E0B`)
+    3. Measurement Completed (`#10B981`)
+    4. Quote Sent (`#06B6D4`)
+    5. Quote Approved (`#0284C7`)
+    6. In Design Desk (`#6366F1`)
+    7. Design Sent for Approval (`#8B5CF6`)
+    8. Design Revision Required (`#EC4899`)
+    9. Design Approved (`#10B981`)
+    10. Invoice Sent / Awaiting Payment (`#F59E0B`)
+    11. Job in Production (`#EA580C`)
+    12. Ready for Pick Up – RIVERWOOD (`#0284C7`)
+    13. Ready for Pick Up – ROCKDALE (`#0D9488`)
+    14. Ready to Transfer (`#8B5CF6`)
+    15. Ready to Dispatch – RIV (`#0284C7`)
+    16. Ready to Dispatch – ROCK (`#0D9488`)
+    17. Ready to Install / Call Client and Set Date (`#10B981`)
+- **Admin Workflow Stages Management (`Admin/WorkflowStages/Index.tsx`)**:
+  - Dedicated Admin setting panel to manage workflow stages.
+  - Interactive stage list displaying sort position, color indicator pill, active job count, active/inactive badge, and default indicator.
+  - Up / Down arrow controls for instant sequential reordering (`PATCH /admin/workflow-stages/reorder`).
+  - Add New Stage dialog with preset brand color swatches or custom hex input.
+  - Edit Stage dialog for renaming, recoloring, or updating descriptions.
+  - Safe deletion safeguards: prevents deletion of default initial stage or any stage with active jobs assigned.
+  - Added "Workflow Stages" to Admin navigation in desktop sidebar and mobile drawer.
+- **Flexible Non-Linear Stage Stepper & Tracker (`WorkflowStageTracker.tsx`)**:
+  - Built an interactive, flexible pipeline tracker integrated into both `Jobs/Show.tsx` and `Leads/Show.tsx`.
+  - Stages are not rigidly locked: jobs can skip, jump forward/backward, or repeat stages (e.g. multiple design revisions).
+  - Clicking any stage node or "Move Stage" opens the stage transition modal with optional transition audit notes.
+  - Every stage change automatically logs an immutable `status_change` note in `job_notes`.
+  - Celebratory confetti triggers upon reaching approval, dispatch, or installation stages.
+- **List-Wide Stage Badges**:
+  - Integrated colorful current-stage pill badges into both `Leads/Index.tsx` and `Jobs/Index.tsx` lists.
+- **Automated Tests & Quality Assurance**:
+  - Created `WorkflowStageTest.php` with 10 comprehensive feature tests covering Admin CRUD, up/down reordering, delete protections, flexible transitions, and default stage assignment.
+  - Created `JobTicketFactory.php` for robust test generation.
+  - **49 PHPUnit feature tests pass with 0 failures** (`php artisan test`).
+  - Formatted with Laravel Pint.
+  - Built production frontend bundle cleanly with Vite in 19.4s (`npm run build`).
+
+---
+
+## [1.5.0] - 2026-10-04: Full Lead Details Section, Back Navigation & Side Timeline Updates
+ 
+### Added & Refined
+- **Dedicated Lead Details View (`Leads/Show.tsx`)**:
+  - Replaced the popup modal with a full, dedicated **Lead Details Section** accessible via `GET /leads/{job}` or direct list row tap.
+  - Added an intuitive **"← Back to Leads"** top navigation link for instant return to the leads pipeline list.
+  - Main section displays comprehensive customer details, 1-tap call/email/map actions, requested service category badge, customer notes & measurements, full photo evidence gallery with lightbox, and staff creator/technician metadata.
+  - Prominent **"Convert to Confirmed Job"** button in header actions opens the conversion dialog with celebration confetti.
+- **Side Section Timeline Updates**:
+  - Implemented real-time **Timeline & Activity Updates** sidebar section on the lead details page.
+  - Features an inline quick note composer with direct mobile camera snap and gallery image upload.
+  - Chronological vertical timeline feed tracking initial capture, progress notes, and photo attachments.
+- **Leads Index Streamlining**:
+  - Updated [`Leads/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Index.tsx) so tapping any row or the "Details" button navigates directly to the dedicated Lead Details page.
+  - Completely removed the popup modal from the leads list view as requested.
+- **Backend & Testing**:
+  - Added `LeadController@show` endpoint and `Route::get('/leads/{job}', [LeadController::class, 'show'])->name('leads.show')`.
+  - Added `test_user_can_view_lead_details_section_with_timeline` to `tests/Feature/LeadTest.php`.
+  - **39 PHPUnit feature tests pass with 0 failures** (`php artisan test`).
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.4.0] - 2026-10-04: Compact Leads UX, Lead Details Modal & Jobs List View
+ 
+### Added & Refined
+- **Streamlined Lead Creation Modal**:
+  - Removed `Lead Status` selector from [`CreateJobModal.tsx`](file:///d:/jobmanagement/resources/js/Components/CreateJobModal.tsx); leads automatically default to `'lead'` (`✨ New Lead`).
+  - Balanced the modal layout with a clean 2-column grid for `Priority` and `Assignee`.
+- **Compact Leads List & Details Modal**:
+  - Refactored [`Leads/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Index.tsx) into a compact, high-density list with quick-scan client name, contact, service pill, phone, location, and photo count.
+  - Implemented **Lead Details Modal**: Clicking anywhere on a lead row or clicking "Details" opens a comprehensive modal with complete client info, 1-tap call/email/map buttons, service request specifications, measurements notes, full photo gallery, and creator/assignee metadata.
+  - **Relocated "Convert to Job" Button**: Removed the conversion button from the list rows and placed it prominently inside the **Lead Details Modal**, keeping the list clean and preventing accidental conversions while on mobile.
+- **Renamed to "Jobs" & Default List View**:
+  - Renamed the navigation item from "Job Tickets" to **"Jobs"** in [`AppLayout.tsx`](file:///d:/jobmanagement/resources/js/Layouts/AppLayout.tsx).
+  - Renamed header and page title in [`Jobs/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Index.tsx) to **Jobs**.
+  - Implemented a sleek, responsive **List View** as the default display mode (`viewMode = 'list'`) alongside interactive view toggles for List, Grid, and Kanban.
+- **Quality & Testing**:
+  - 38 PHPUnit feature tests pass with 0 failures (`php artisan test`).
+  - Formatted with Laravel Pint.
+  - Verified TypeScript and Vite production asset bundling (`npm run build`).
+
+---
+
+## [1.3.0] - 2026-10-04: Leads Pipeline, Mobile Optimization & Hybrid Service Selection
+ 
+### Added
+- **Dedicated Leads Sidebar & Navigation Tab**:
+  - Added dedicated "Leads" tab with live pulsing badge to both desktop sidebar and mobile navigation drawer in `AppLayout.tsx`.
+  - Added mobile bottom navigation bar (`fixed bottom-0 z-40 md:hidden`) with thumb-friendly quick links: Home, Leads (with badge), Jobs, and Profile.
+  - Implemented global `leadsCount` prop in `HandleInertiaRequests.php` for real-time badge updates.
+- **Dedicated Leads Pipeline Page (`resources/js/Pages/Leads/Index.tsx`)**:
+  - Filterable leads listing by search, priority (`urgent`, `high`, `medium`, `low`), assignee, and scope (`mine` vs `all`).
+  - Mobile-first lead cards with 1-tap direct mobile actions:
+    - 📞 Call (`tel:{phone}`)
+    - 💬 Email (`mailto:{email}`)
+    - 📍 Maps (`https://www.google.com/maps/search/?api=1&query=...`)
+    - 📷 Photo gallery preview strip connecting to full-screen `PhotoLightbox`.
+  - Empty state with quick lead capture call-to-action.
+- **Lead-to-Job Conversion Flow**:
+  - `LeadController@convert` endpoint (`PATCH /leads/{job}/convert`) converts an unconfirmed lead into an active work order.
+  - Interactive conversion dialog for specifying confirmed job title, initial status (`pending` or `in_progress`), assignee, estimated hours, due date, and dispatch notes.
+  - Automatically logs status transition and confirmation notes into `job_notes`.
+- **Create Lead Modal Refinement**:
+  - Removed unconfirmed `title` input from `CreateJobModal.tsx` as requested.
+  - Added hybrid Service Requested selector: dropdown presets with dynamic "✍️ Write Custom Service..." toggle input.
+  - `JobTicketController@store` auto-formats fallback title as `"{service_type} - {client_name}"`.
+  - Enhanced touch targets (`h-11 sm:h-10`) and font sizing (`text-base sm:text-sm`) to prevent automatic iOS zoom.
+- **Testing & Quality**:
+  - Created `tests/Feature/LeadTest.php` with 4 new tests covering lead listing, auto-generated title, custom service type, and lead-to-job conversion.
+  - Total test suite expanded to **38 passing tests** with 0 failures.
+  - Formatted with Laravel Pint.
+
+---
+
+## [1.2.0] - 2026-10-04: Lead Creation & Mobile Camera Photo Upload Workflow
+
+### Added
+- **Field Lead Creation for Staff**:
+  - Opened lead/job creation permissions to **both Admin and Staff members** so field staff can capture opportunities immediately when approached by customers.
+  - Added fields: `contact_person` (on-site contact name) and `service_type` (e.g. Custom Signage, 3D Channel Letters, Banners, Vehicle Wrap).
+  - Added `'lead'` status (`✨ New Lead`) to the workflow.
+- **Mobile Camera & Photo Upload Integration**:
+  - Implemented direct phone camera capture (`capture="environment"`) and gallery selection in [`CreateJobModal.tsx`](file:///d:/jobmanagement/resources/js/Components/CreateJobModal.tsx).
+  - Created [`JobAttachment`](file:///d:/jobmanagement/app/Models/JobAttachment.php) model and `job_attachments` table with public storage linking.
+  - Added `PhotoLightbox.tsx` component for high-resolution full-screen viewing and download of site snapshots.
+  - Added mobile camera upload button and timeline attachment previews in [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx).
+- **Kanban Leads Column**:
+  - Added dedicated "New Leads" column with purple pulsating beacon to the Kanban board view in [`Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Index.tsx).
+- **Staff Dashboard Quick Action**:
+  - Added direct "+ New Lead / Job" modal button to [`StaffDashboard.tsx`](file:///d:/jobmanagement/resources/js/Pages/Dashboard/StaffDashboard.tsx).
+- **Automated Tests**:
+  - Added `test_staff_member_can_immediately_create_lead_with_photos`, `test_staff_can_update_job_status_and_add_note_with_photo`, and `test_staff_can_upload_photo_directly_from_camera`.
+  - 34 passing tests across the application.
+
+---
+
+## [1.1.0] - 2026-10-04: HS Creations Brand Customization & Documentation
+
+### Added
+- **Logo Integration**: Imported official HS Creations logo into `public/images/logo.png` and `public/favicon.png`.
+- **Branded Components**: Created `BrandLogo.tsx` and `BrandIcon.tsx` for consistent, crisp rendering across sidebars, navigation bars, and headers.
+- **Brand Palette Theme**: Configured custom CSS variables in `app.css` and `tailwind.config.js`:
+  - Crimson Red (`#B91C1C`) for primary alerts, badges, and brand text.
+  - Vivid Warm Orange (`#EA580C` / `#F97316`) for primary interactive controls, glows, and active states.
+  - Glowing fiery button variant (`variant="glow"`) combining the crimson and orange brand gradient.
+- **Continuous Documentation Suite**:
+  - `AGENTS.md` (Operational instructions and coding rules)
+  - `ARCHITECTURE.md` (System design and hosting constraints)
+  - `DATABASE.md` (Schema conventions and entity blueprints)
+  - `API.md` (API contracts, error formats, and protocols)
+  - `FEATURES.md` (Module roadmap and implementation statuses)
+  - `CHANGELOG.md` (Detailed record of every step's changes)
+  - `DEPLOYMENT.md` (Production deployment runbook and hosting procedures)
+
+---
+
+## [1.0.0] - 2026-10-04: Initial Project Scaffolding & Core Architecture
+
+### Added
+- **Laravel 13 Foundation**: Initialized clean Laravel 13 framework on PHP 8.5 with SQLite support.
+- **Laravel Boost**: Integrated `@laravel/boost` dev guidelines.
+- **Inertia.js React Frontend**: Configured Vite 6, React 18, TypeScript, and `@inertiajs/react` v2.
+- **Design System Primitives**: Created shadcn/ui components (`Button`, `Badge`, `Card`, `Dialog`, `Avatar`, `Input`, `Label`, `Textarea`) in `resources/js/Components/ui/`.
+- **Database Schema**:
+  - Migrated `role`, `phone`, `department`, and `is_active` onto `users` table.
+  - Created `job_tickets` table with priority, status, hours, and assignment relationships.
+  - Created `job_notes` table for timeline logs and hour increments.
+- **Seed Data**: Built `DatabaseSeeder` with Admin, 3 Staff specialists, and 7 realistic operational tickets.
+- **Controllers & Routing**:
+  - `DashboardController`: Role-tailored dashboards for Admin and Staff.
+  - `JobTicketController`: CRUD, quick status updater (`/jobs/{job}/status`), note logger (`/jobs/{job}/notes`).
+  - `StaffController`: Staff directory, status toggle, member registration.
+  - `EnsureUserHasRole` middleware for role boundary protection.
+- **Testing**: Added feature tests verifying all roles and permissions.

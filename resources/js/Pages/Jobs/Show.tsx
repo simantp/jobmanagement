@@ -1,0 +1,1390 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import AppLayout from '@/Layouts/AppLayout';
+import {
+    JobTicket,
+    JobStatus,
+    JobPriority,
+    PageProps,
+    User,
+    JobAttachment,
+    WorkflowStage,
+    Team,
+} from '@/types';
+import { StatusBadge, PriorityBadge } from '@/Components/ui/badge';
+import { PhotoLightbox } from '@/Components/PhotoLightbox';
+import { WorkflowStageDropdown } from '@/Components/WorkflowStageDropdown';
+import { JobMaterialsManager } from '@/Components/JobMaterialsManager';
+import { JobQuotesManager } from '@/Components/JobQuotesManager';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
+import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/Components/ui/dialog';
+import {
+    ArrowLeft,
+    Calendar,
+    Clock,
+    MapPin,
+    Mail,
+    Phone,
+    User as UserIcon,
+    Shield,
+    CheckCircle2,
+    MessageSquare,
+    Plus,
+    Trash2,
+    Edit3,
+    History,
+    Camera,
+    Image as ImageIcon,
+    Wrench,
+    Sparkles,
+    Download,
+    X,
+    ArrowUpRight,
+    Sliders,
+    Send,
+    Loader2,
+    Archive,
+    RotateCcw,
+    FileText,
+    Users,
+    Briefcase,
+    AtSign,
+    UserCheck,
+} from 'lucide-react';
+import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
+import { motion, AnimatePresence } from 'framer-motion';
+import { formatDate, formatTimeAgo } from '@/lib/utils';
+import confetti from 'canvas-confetti';
+
+interface JobShowProps {
+    job: JobTicket;
+    staffMembers: User[];
+    workflowStages?: WorkflowStage[];
+    teams?: Team[];
+}
+
+export default function Show({ job, staffMembers, workflowStages = [], teams = [] }: JobShowProps) {
+    const { auth } = usePage<PageProps>().props;
+    const user = auth.user;
+    const isAdmin = user.role === 'admin';
+
+    const [activeLightboxPhoto, setActiveLightboxPhoto] = useState<JobAttachment | null>(null);
+    const [highlightedPhotoId, setHighlightedPhotoId] = useState<number | null>(null);
+    const [editModalOpen, setEditModalOpen] = useState(false);
+    const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+    const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
+
+    // Scroll to & highlight photo when referred from Central Gallery ("Show in Job")
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const focusPhoto = params.get('focus_photo');
+        if (focusPhoto) {
+            const pId = parseInt(focusPhoto, 10);
+            if (!isNaN(pId)) {
+                setHighlightedPhotoId(pId);
+                setTimeout(() => {
+                    const el = document.getElementById(`photo-${pId}`);
+                    if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                }, 400);
+
+                const timer = setTimeout(() => {
+                    setHighlightedPhotoId(null);
+                }, 4000);
+                return () => clearTimeout(timer);
+            }
+        }
+    }, []);
+
+    const noteCameraRef = useRef<HTMLInputElement>(null);
+    const noteGalleryRef = useRef<HTMLInputElement>(null);
+
+    // Form for posting a note / progress log with photos
+    // Form for posting a note / progress log with photos
+    const noteForm = useForm<{
+        content: string;
+        type: 'note' | 'time_log';
+        photos: File[];
+        tagged_user_ids: number[];
+    }>({
+        content: '',
+        type: 'note',
+        photos: [],
+        tagged_user_ids: [],
+    });
+
+    const [taggedUsers, setTaggedUsers] = useState<User[]>([]);
+
+    // Assemble mention candidates based on user role and permissions:
+    // Admin can tag any staff member.
+    // Staff can tag related team members, job assignee, job creator, or department heads/admins.
+    const mentionCandidates: MentionCandidate[] = React.useMemo(() => {
+        const list: MentionCandidate[] = [];
+        const seenIds = new Set<number>();
+
+        // Related team member IDs for this job
+        const teamMemberIds = new Set<number>();
+        if (job.team?.leader?.id) teamMemberIds.add(job.team.leader.id);
+        job.team?.members?.forEach((m) => teamMemberIds.add(m.id));
+        if (job.assigned_to) teamMemberIds.add(job.assigned_to);
+        if (job.created_by) teamMemberIds.add(job.created_by);
+
+        staffMembers.forEach((member) => {
+            if (member.id === user.id) return; // Don't tag self
+            if (seenIds.has(member.id)) return;
+
+            const isMemberAdmin = member.role === 'admin';
+            const isTeamMember = teamMemberIds.has(member.id);
+            const isDeptColleague = user.department && member.department && user.department === member.department;
+
+            // Admin can tag everyone. Staff can tag admins, related team members, or department colleagues.
+            const isEligible = isAdmin || isMemberAdmin || isTeamMember || isDeptColleague;
+            if (!isEligible) return;
+
+            seenIds.add(member.id);
+
+            let badge = isMemberAdmin ? 'Admin / Lead' : 'Staff';
+            let badgeColor = isMemberAdmin
+                ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+                : 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20';
+
+            if (isTeamMember) {
+                badge = 'Job Crew';
+                badgeColor = 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+            } else if (isDeptColleague && !isMemberAdmin) {
+                badge = 'Dept Colleague';
+                badgeColor = 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
+            }
+
+            list.push({
+                user: member,
+                tagLabel: `@${member.name}`,
+                subLabel: member.department || (isMemberAdmin ? 'Operations / Admin' : 'Specialist'),
+                badge,
+                badgeColor,
+            });
+        });
+
+        return list;
+    }, [staffMembers, user, isAdmin, job]);
+
+    const handleMentionTagged = (taggedUser: User) => {
+        setTaggedUsers((prev) => {
+            if (prev.some((u) => u.id === taggedUser.id)) return prev;
+            return [...prev, taggedUser];
+        });
+        noteForm.setData((prev) => {
+            const nextIds = prev.tagged_user_ids.includes(taggedUser.id)
+                ? prev.tagged_user_ids
+                : [...prev.tagged_user_ids, taggedUser.id];
+            return {
+                ...prev,
+                tagged_user_ids: nextIds,
+            };
+        });
+    };
+
+    // Form for editing job details
+    const editForm = useForm({
+        title: job.title || '',
+        service_type: job.service_type || '',
+        description: job.description || '',
+        client_name: job.client_name || '',
+        contact_person: job.contact_person || '',
+        client_email: job.client_email || '',
+        client_phone: job.client_phone || '',
+        location: job.location || '',
+        priority: job.priority || 'medium',
+        status: job.status || 'pending',
+        assigned_to: job.assigned_to ? String(job.assigned_to) : '',
+        team_id: job.team_id ? String(job.team_id) : '',
+        due_date: job.due_date ? String(job.due_date).split('T')[0] : '',
+    });
+
+    const [teamAssignModalOpen, setTeamAssignModalOpen] = useState(false);
+    const teamAssignForm = useForm({
+        team_id: job.team_id ? String(job.team_id) : '',
+    });
+
+    const handleAssignTeam = (e: React.FormEvent) => {
+        e.preventDefault();
+        teamAssignForm.patch(route('jobs.assign-team', job.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setTeamAssignModalOpen(false);
+                confetti({
+                    particleCount: 50,
+                    spread: 60,
+                    origin: { y: 0.6 },
+                });
+            },
+        });
+    };
+
+    const handleNotePhotosSelected = (files: FileList | null) => {
+        if (!files) return;
+        const newFiles = Array.from(files);
+        const updatedFiles = [...noteForm.data.photos, ...newFiles];
+        noteForm.setData('photos', updatedFiles);
+
+        const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
+        setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+    };
+
+    const removeNotePhoto = (index: number) => {
+        const updatedFiles = noteForm.data.photos.filter((_, i) => i !== index);
+        noteForm.setData('photos', updatedFiles);
+
+        URL.revokeObjectURL(notePhotoPreviews[index]);
+        setNotePhotoPreviews((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const handleAddNote = (e: React.FormEvent) => {
+        e.preventDefault();
+        const hasContent = !!noteForm.data.content.trim();
+        const hasPhotos = noteForm.data.photos.length > 0;
+
+        if (!hasContent && !hasPhotos) {
+            return;
+        }
+
+        noteForm.post(route('jobs.add-note', job.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                noteForm.reset();
+                setTaggedUsers([]);
+                notePhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+                setNotePhotoPreviews([]);
+            },
+        });
+    };
+
+    // Archive job (Soft delete - preserves all notes, attachments, materials)
+    const handleArchiveJob = () => {
+        router.delete(route('jobs.destroy', job.id), {
+            onSuccess: () => {
+                setArchiveModalOpen(false);
+            },
+        });
+    };
+
+    // Unarchive job (Restores ticket back to active status)
+    const handleUnarchiveJob = () => {
+        router.patch(route('jobs.restore', job.id));
+    };
+
+    const handleUpdateJobDetails = (e: React.FormEvent) => {
+        e.preventDefault();
+        editForm.patch(route('jobs.update', job.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setEditModalOpen(false);
+            },
+        });
+    };
+
+    const allAttachments = job.attachments || [];
+    const notes = job.notes || [];
+
+    const getInitials = (name?: string) => {
+        if (!name) return 'HS';
+        return name
+            .split(' ')
+            .map((n) => n[0])
+            .join('')
+            .toUpperCase()
+            .substring(0, 2);
+    };
+
+    return (
+        <AppLayout
+            header={
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="space-y-1">
+                        <Link
+                            href={route('jobs.index')}
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-muted-foreground hover:text-foreground transition-colors group mb-1"
+                        >
+                            <ArrowLeft className="h-4 w-4 group-hover:-translate-x-0.5 transition-transform" />
+                            <span>Back to Jobs</span>
+                        </Link>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs sm:text-sm font-bold px-2 py-0.5 rounded-md bg-accent text-accent-foreground border border-border/60">
+                                {job.job_number}
+                            </span>
+                            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground truncate max-w-xl">
+                                {job.client_name}
+                            </h1>
+                            <PriorityBadge priority={job.priority} />
+                            <StatusBadge status={job.status} />
+                            {job.current_stage && (
+                                <span
+                                    className="text-xs font-semibold px-2.5 py-0.5 rounded-full text-white shadow-sm flex items-center gap-1.5"
+                                    style={{ backgroundColor: job.current_stage.color || '#EA580C' }}
+                                >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                                    {job.current_stage.name}
+                                </span>
+                            )}
+                            {job.team && (
+                                <Link
+                                    href={route('teams.show', job.team.id)}
+                                    className="text-xs font-bold px-2.5 py-0.5 rounded-full text-white shadow-sm inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                                    style={{ backgroundColor: job.team.color || '#EA580C' }}
+                                    title={`Team: ${job.team.name} (${job.team.specialty || 'General'})`}
+                                >
+                                    <Briefcase className="h-3 w-3" />
+                                    <span>{job.team.name}</span>
+                                </Link>
+                            )}
+                            {job.quotes && job.quotes.length > 0 && (
+                                <span
+                                    className={`text-xs font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
+                                        job.quotes[0].status === 'approved'
+                                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                                            : job.quotes[0].status === 'sent'
+                                            ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30'
+                                            : job.quotes[0].status === 'changes_requested'
+                                            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                                            : 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border-slate-500/30'
+                                    }`}
+                                >
+                                    <FileText className="h-3 w-3" />
+                                    <span className="capitalize">Quote: {job.quotes[0].status.replace('_', ' ')}</span>
+                                </span>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {/* Open Job Specific Chat Room */}
+                        <Button
+                            variant="outline"
+                            onClick={async () => {
+                                try {
+                                    const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content;
+                                    const res = await fetch(route('chat.job-room', job.id), {
+                                        method: 'POST',
+                                        headers: {
+                                            'X-CSRF-TOKEN': csrfToken || '',
+                                            'Accept': 'application/json',
+                                        },
+                                    });
+                                    if (res.ok) {
+                                        const data = await res.json();
+                                        window.location.href = `${route('dashboard')}?open_chat=${data.channel.id}`;
+                                    }
+                                } catch {
+                                    // fallback
+                                    window.location.href = `${route('dashboard')}?open_chat=general`;
+                                }
+                            }}
+                            className="h-10 gap-1.5 text-xs sm:text-sm border-[#85ABAB]/40 hover:bg-[#85ABAB]/10 text-foreground"
+                            title="Open Real-Time Chat Room for this Job"
+                        >
+                            <MessageSquare className="h-4 w-4 text-[#85ABAB]" />
+                            <span>Job Chat</span>
+                        </Button>
+
+                        {job.is_archived ? (
+                            isAdmin && (
+                                <Button
+                                    onClick={handleUnarchiveJob}
+                                    className="h-10 gap-2 text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+                                >
+                                    <RotateCcw className="h-4 w-4" />
+                                    <span>Unarchive Job</span>
+                                </Button>
+                            )
+                        ) : (
+                            <>
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => setEditModalOpen(true)}
+                                    className="h-10 gap-1.5 text-xs sm:text-sm"
+                                    title="Edit Job Information"
+                                >
+                                    <Edit3 className="h-4 w-4" />
+                                    <span>Edit</span>
+                                </Button>
+
+                                {isAdmin && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => setArchiveModalOpen(true)}
+                                        title="Archive Job"
+                                        className="h-10 gap-1.5 text-xs sm:text-sm text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
+                                    >
+                                        <Archive className="h-4 w-4" />
+                                        <span>Archive</span>
+                                    </Button>
+                                )}
+                            </>
+                        )}
+                    </div>
+                </div>
+            }
+        >
+            <Head title={`${job.job_number}: ${job.title} | HS Creations`} />
+
+            {/* Archived Alert Banner */}
+            {job.is_archived && (
+                <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 dark:border-amber-500/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                            <Archive className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h3 className="font-bold text-amber-900 dark:text-amber-200 text-sm sm:text-base">
+                                This Job Ticket is Currently Archived
+                            </h3>
+                            <p className="text-xs sm:text-sm text-amber-800/80 dark:text-amber-300/80 mt-0.5">
+                                All work order requirements, materials, photos, and timeline records are safely preserved intact. Unarchiving will immediately restore this ticket to active operations.
+                            </p>
+                        </div>
+                    </div>
+                    {isAdmin && (
+                        <Button
+                            onClick={handleUnarchiveJob}
+                            className="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2 text-xs sm:text-sm shadow-sm"
+                        >
+                            <RotateCcw className="h-4 w-4" />
+                            <span>Unarchive Job</span>
+                        </Button>
+                    )}
+                </div>
+            )}
+
+            {/* Photo Lightbox Dialog */}
+            <PhotoLightbox
+                attachment={activeLightboxPhoto}
+                open={!!activeLightboxPhoto}
+                onClose={() => setActiveLightboxPhoto(null)}
+            />
+
+            {/* Main Content: 2-Column Responsive Grid matching Lead Details */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                {/* Left 2 Columns: Full Details of the Job Order */}
+                <div className="lg:col-span-2 space-y-5">
+                    {/* Customer & Location Overview */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
+                        <div className="flex flex-wrap items-center justify-between pb-3 border-b border-border/60 gap-2">
+                            <div>
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                                    Customer & Contact Details
+                                </span>
+                                <h2 className="text-lg font-bold text-foreground mt-0.5">
+                                    {job.client_name}
+                                </h2>
+                            </div>
+                            <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Clock className="h-3.5 w-3.5" />
+                                Captured {formatTimeAgo(job.created_at)} ({formatDate(job.created_at)})
+                            </span>
+                        </div>
+
+                        {/* Customer Info Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                            {job.contact_person && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Contact Person:</span>
+                                    <p className="font-bold text-foreground text-sm mt-0.5 flex items-center gap-1.5">
+                                        <UserIcon className="h-3.5 w-3.5 text-primary" />
+                                        <span>{job.contact_person}</span>
+                                    </p>
+                                </div>
+                            )}
+
+                            {job.client_phone && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Phone Number:</span>
+                                    <a
+                                        href={`tel:${job.client_phone}`}
+                                        className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-sm mt-0.5"
+                                    >
+                                        <Phone className="h-3.5 w-3.5" />
+                                        <span>{job.client_phone}</span>
+                                    </a>
+                                </div>
+                            )}
+
+                            {job.client_email && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Email Address:</span>
+                                    <a
+                                        href={`mailto:${job.client_email}`}
+                                        className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline text-sm mt-0.5 truncate max-w-full"
+                                    >
+                                        <Mail className="h-3.5 w-3.5 shrink-0" />
+                                        <span className="truncate">{job.client_email}</span>
+                                    </a>
+                                </div>
+                            )}
+
+                            {job.location && (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Site Address:</span>
+                                    <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground text-sm">
+                                            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                                            <span>{job.location}</span>
+                                        </span>
+                                        <a
+                                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location)}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors shrink-0"
+                                            title="Open in Google Maps"
+                                        >
+                                            <span>Open in Maps</span>
+                                            <ArrowUpRight className="h-3 w-3 shrink-0" />
+                                        </a>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Job Order Scope & Technical Requirements */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                            <div className="flex items-center gap-2">
+                                <Wrench className="h-4 w-4 text-primary" />
+                                <h3 className="text-base font-bold text-foreground">
+                                    Work Order Scope & Requirements
+                                </h3>
+                            </div>
+                            <span className="text-xs font-bold font-mono px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                                {job.service_type || 'Custom Service'}
+                            </span>
+                        </div>
+
+                        {/* Highlighted & Distinct Workflow Stage Controller */}
+                        <WorkflowStageDropdown
+                            job={job}
+                            workflowStages={workflowStages}
+                            variant="prominent"
+                        />
+
+                        {/* Confirmed Job Title Banner */}
+                        <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 block">
+                                Confirmed Job Order
+                            </span>
+                            <p className="text-base font-extrabold text-foreground mt-0.5">
+                                {job.title}
+                            </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                Specifications, Dimensions & Instructions
+                            </span>
+                            <div className="p-4 rounded-xl bg-accent/25 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-line">
+                                {job.description || 'No detailed specifications notes provided.'}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Quotation & Pricing Section */}
+                    <JobQuotesManager job={job} isAdmin={isAdmin} />
+
+                    {/* Materials Used & Inventory Section */}
+                    <JobMaterialsManager job={job} isAdmin={isAdmin} />
+
+                    {/* Job Schedule, Hours & Assignment Details Card */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                                <Calendar className="h-4 w-4 text-primary" />
+                                Assignment, Schedule & Budget
+                            </h3>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setEditModalOpen(true)}
+                                className="h-7 text-xs text-primary hover:text-primary"
+                            >
+                                <Edit3 className="h-3.5 w-3.5 mr-1" />
+                                Adjust
+                            </Button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                            {/* Assigned Technician */}
+                            <div className="flex items-center gap-3">
+                                <Avatar className="h-10 w-10 ring-1 ring-border">
+                                    <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold">
+                                        {getInitials(job.assigned_user?.name)}
+                                    </AvatarFallback>
+                                </Avatar>
+                                <div>
+                                    <span className="text-muted-foreground block text-[11px] font-medium">Assigned Technician</span>
+                                    <p className="font-bold text-foreground text-sm">
+                                        {job.assigned_user?.name || 'Unassigned (Queue)'}
+                                    </p>
+                                    {job.assigned_user?.department && (
+                                        <span className="text-[11px] text-muted-foreground">
+                                            {job.assigned_user.department}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Assigned Specialized Team */}
+                            <div className="flex items-center gap-3">
+                                <div
+                                    className="h-10 w-10 rounded-full flex items-center justify-center text-white font-bold shadow-xs shrink-0"
+                                    style={{ backgroundColor: job.team?.color || '#EA580C' }}
+                                >
+                                    <Briefcase className="h-5 w-5" />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-muted-foreground block text-[11px] font-medium">Assigned Team / Crew</span>
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    teamAssignForm.setData('team_id', job.team_id ? String(job.team_id) : '');
+                                                    setTeamAssignModalOpen(true);
+                                                }}
+                                                className="text-[10px] text-primary hover:underline font-bold"
+                                            >
+                                                Change
+                                            </button>
+                                        )}
+                                    </div>
+                                    {job.team ? (
+                                        <div>
+                                            <Link
+                                                href={route('teams.show', job.team.id)}
+                                                className="font-bold text-foreground hover:text-primary transition-colors text-sm truncate block"
+                                            >
+                                                {job.team.name}
+                                            </Link>
+                                            <span className="text-[11px] text-muted-foreground">
+                                                {job.team.specialty || (job.team.type === 'job_specific' ? 'Job Squad' : 'Task Crew')}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-muted-foreground italic">
+                                            No team assigned
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Captured By */}
+                            <div className="flex items-center gap-3">
+                                <Avatar className="h-10 w-10 ring-1 ring-border">
+                                    <AvatarFallback className="bg-secondary text-foreground font-bold">
+                                        {getInitials(job.creator?.name)}
+                                    </AvatarFallback>
+                                </Avatar>
+                                <div>
+                                    <span className="text-muted-foreground block text-[11px] font-medium">Recorded By</span>
+                                    <p className="font-bold text-foreground text-sm">
+                                        {job.creator?.name || 'Staff Member'}
+                                    </p>
+                                    <span className="text-[11px] text-muted-foreground">
+                                        {formatDate(job.created_at)}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Schedule & Workflow Stage */}
+                        <div className="pt-3 border-t border-border/60 space-y-2">
+                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                <span className="flex items-center gap-1.5">
+                                    <Calendar className="h-3.5 w-3.5 text-primary" />
+                                    <span>Target Completion Due Date:</span>
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                    {formatDate(job.due_date)}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1.5 border-t border-border/40">
+                                <span className="flex items-center gap-1.5">
+                                    <Sliders className="h-3.5 w-3.5 text-primary" />
+                                    <span>Workflow Stage:</span>
+                                </span>
+                                <span className="font-bold text-foreground flex items-center gap-1.5">
+                                    <span
+                                        className="h-2 w-2 rounded-full"
+                                        style={{ backgroundColor: job.current_stage?.color || '#EA580C' }}
+                                    />
+                                    {job.current_stage?.name || 'Lead'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Right Column: Timeline Updates Side Section matching Leads */}
+                <div className="space-y-5">
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                            <div className="flex items-center gap-2">
+                                <History className="h-4 w-4 text-primary" />
+                                <h3 className="text-base font-bold text-foreground">
+                                    Timeline & Updates
+                                </h3>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Link
+                                    href={route('gallery.index', { job_id: job.id })}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold transition-colors"
+                                    title="View all photos for this job in the Central Gallery"
+                                >
+                                    <Camera className="h-3 w-3" />
+                                    <span>Central Gallery</span>
+                                </Link>
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
+                                    {notes.length} {notes.length === 1 ? 'event' : 'events'}
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Post New Update / Note Composer with @ Tagging */}
+                        <form onSubmit={handleAddNote} className="space-y-3 pt-1">
+                            <div className="space-y-2">
+                                <StaffMentionInput
+                                    rows={2}
+                                    value={noteForm.data.content}
+                                    onChange={(newVal) => {
+                                        noteForm.setData('content', newVal);
+                                        // Synchronize tagged_user_ids if names were removed from text
+                                        setTaggedUsers((prev) => {
+                                            const stillPresent = prev.filter((u) => newVal.includes(`@${u.name}`));
+                                            noteForm.setData((f) => ({
+                                                ...f,
+                                                content: newVal,
+                                                tagged_user_ids: stillPresent.map((u) => u.id),
+                                            }));
+                                            return stillPresent;
+                                        });
+                                    }}
+                                    candidates={mentionCandidates}
+                                    onMentionTagged={handleMentionTagged}
+                                    placeholder={
+                                        isAdmin
+                                            ? "Add on-site update, dimensions, materials note... Type @ to tag any staff member"
+                                            : "Add on-site update... Type @ to tag assigned squad, team lead, or department head"
+                                    }
+                                    className="text-xs sm:text-sm"
+                                />
+
+                                {/* Tagged Staff Chips Preview & Tagging Shortcut */}
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                                            <AtSign className="h-3 w-3 text-primary" />
+                                            <span>Tagged:</span>
+                                        </span>
+                                        {taggedUsers.length === 0 ? (
+                                            <span className="text-[11px] text-muted-foreground/70 italic">
+                                                Type <kbd className="px-1 py-0.2 rounded bg-muted text-[10px] font-mono">@</kbd> to mention and notify staff
+                                            </span>
+                                        ) : (
+                                            taggedUsers.map((tu) => (
+                                                <span
+                                                    key={tu.id}
+                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20"
+                                                >
+                                                    <span>@{tu.name}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const newContent = noteForm.data.content.replace(new RegExp(`@${tu.name}\\s*`, 'g'), '');
+                                                            noteForm.setData({
+                                                                ...noteForm.data,
+                                                                content: newContent,
+                                                                tagged_user_ids: noteForm.data.tagged_user_ids.filter((id) => id !== tu.id),
+                                                            });
+                                                            setTaggedUsers((prev) => prev.filter((u) => u.id !== tu.id));
+                                                        }}
+                                                        className="hover:text-destructive p-0.5 rounded-full"
+                                                        title="Remove tag"
+                                                    >
+                                                        <X className="h-2.5 w-2.5" />
+                                                    </button>
+                                                </span>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+
+                                {noteForm.errors.content && (
+                                    <p className="text-xs text-destructive font-medium">{noteForm.errors.content}</p>
+                                )}
+                                {noteForm.errors.photos && (
+                                    <p className="text-xs text-destructive font-medium">{noteForm.errors.photos}</p>
+                                )}
+                            </div>
+
+                            {/* Photo Previews */}
+                            {notePhotoPreviews.length > 0 && (
+                                <div className="flex items-center gap-2 overflow-x-auto py-1">
+                                    {notePhotoPreviews.map((src, idx) => (
+                                        <div
+                                            key={idx}
+                                            className="relative h-14 w-14 rounded-lg overflow-hidden border border-border shrink-0 shadow-sm"
+                                        >
+                                            <img
+                                                src={src}
+                                                alt={`Preview ${idx + 1}`}
+                                                className="h-full w-full object-cover"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => removeNotePhoto(idx)}
+                                                className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/70 text-white flex items-center justify-center text-[10px]"
+                                            >
+                                                <X className="h-2.5 w-2.5" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* Hidden Inputs for Camera and Gallery */}
+                            <input
+                                type="file"
+                                ref={noteCameraRef}
+                                accept="image/*"
+                                capture="environment"
+                                className="hidden"
+                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                            />
+                            <input
+                                type="file"
+                                ref={noteGalleryRef}
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                            />
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <div className="flex items-center gap-1.5">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => noteCameraRef.current?.click()}
+                                        className="h-8 gap-1.5 text-xs text-[#EA580C] border-[#EA580C]/30 hover:bg-[#EA580C]/10"
+                                        title="Take photo directly from phone camera"
+                                    >
+                                        <Camera className="h-3.5 w-3.5" />
+                                        <span>Camera</span>
+                                    </Button>
+
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => noteGalleryRef.current?.click()}
+                                        className="h-8 gap-1.5 text-xs"
+                                        title="Upload photos from gallery"
+                                    >
+                                        <ImageIcon className="h-3.5 w-3.5" />
+                                        <span>Photos</span>
+                                    </Button>
+
+                                </div>
+
+                                <Button
+                                    type="submit"
+                                    variant="glow"
+                                    size="sm"
+                                    disabled={noteForm.processing || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
+                                    className="h-8 gap-1.5 text-xs font-bold"
+                                >
+                                    {noteForm.processing ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            <span>Posting...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Send className="h-3.5 w-3.5" />
+                                            <span>Post Update</span>
+                                        </>
+                                    )}
+                                </Button>
+                            </div>
+                        </form>
+
+                        {/* Chronological Vertical Activity Timeline Feed */}
+                        <div className="pt-2 border-t border-border/60">
+                            {notes.length === 0 ? (
+                                <p className="text-xs text-muted-foreground text-center py-6">
+                                    No updates logged yet. Use the box above to log your first field note.
+                                </p>
+                            ) : (
+                                <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border/60">
+                                    {notes.map((note) => {
+                                        const isQuoteLog = note.content.toLowerCase().includes('quote #');
+
+                                        return (
+                                            <div key={note.id} className="relative group text-xs">
+                                                {/* Node icon */}
+                                                <div
+                                                    className={`absolute -left-6 top-1 h-4 w-4 rounded-full bg-card border-2 flex items-center justify-center shadow-xs ${
+                                                        isQuoteLog ? 'border-orange-500' : 'border-primary'
+                                                    }`}
+                                                >
+                                                    <div
+                                                        className={`h-1.5 w-1.5 rounded-full ${
+                                                            isQuoteLog ? 'bg-orange-500' : 'bg-primary'
+                                                        }`}
+                                                    />
+                                                </div>
+
+                                                <div
+                                                    className={`p-3 rounded-xl border space-y-2 transition-colors ${
+                                                        isQuoteLog
+                                                            ? 'bg-orange-500/5 border-orange-500/25 hover:bg-orange-500/10'
+                                                            : 'bg-accent/25 border-border/60 hover:bg-accent/40'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <span className="font-bold text-foreground">
+                                                                {note.user?.name || 'Staff Member'}
+                                                            </span>
+                                                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-secondary text-muted-foreground font-semibold uppercase">
+                                                                {note.user?.role || 'staff'}
+                                                            </span>
+                                                            {isQuoteLog && (
+                                                                <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/25 flex items-center gap-1">
+                                                                    <FileText className="h-2.5 w-2.5" />
+                                                                    <span>Quote Event</span>
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-[10px] text-muted-foreground">
+                                                                {formatTimeAgo(note.created_at)}
+                                                            </span>
+                                                            {isAdmin && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        if (confirm('Delete this note from the timeline?')) {
+                                                                            router.delete(route('jobs.notes.destroy', [job.id, note.id]), { preserveScroll: true });
+                                                                        }
+                                                                    }}
+                                                                    className="text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded cursor-pointer"
+                                                                    title="Delete note (Admin)"
+                                                                >
+                                                                    <Trash2 className="h-3 w-3" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="text-foreground/90 whitespace-pre-line leading-relaxed">
+                                                        {(() => {
+                                                            // Split content by @[word] or @word matches to style mentions nicely
+                                                            const parts = note.content.split(/(@[A-Za-z0-9_.\-\s]+(?=\s|[.,!?]|$))/g);
+                                                            return parts.map((part, pIdx) => {
+                                                                if (part.startsWith('@')) {
+                                                                    return (
+                                                                        <span
+                                                                            key={pIdx}
+                                                                            className="inline-flex items-center gap-0.5 px-1.5 py-0.2 mx-0.5 rounded-md font-bold bg-primary/15 text-primary text-[11px] align-baseline border border-primary/20"
+                                                                        >
+                                                                            <AtSign className="h-2.5 w-2.5" />
+                                                                            <span>{part.substring(1).trim()}</span>
+                                                                        </span>
+                                                                    );
+                                                                }
+                                                                return <span key={pIdx}>{part}</span>;
+                                                            });
+                                                        })()}
+                                                    </div>
+
+                                                {/* Photos attached to this specific note */}
+                                                {note.attachments && note.attachments.length > 0 && (
+                                                    <div className="flex items-center gap-2.5 pt-1 overflow-x-auto pb-1">
+                                                        {note.attachments.map((photo) => {
+                                                            const photoNum = photo.photo_number || `${job.job_number.replace(/^JOB-/i, '')}.${photo.photo_index || 1}`;
+                                                            const isHighlighted = highlightedPhotoId === photo.id;
+
+                                                            return (
+                                                                <div
+                                                                    key={photo.id}
+                                                                    id={`photo-${photo.id}`}
+                                                                    className={`relative group/photo shrink-0 rounded-xl transition-all duration-300 ${
+                                                                        isHighlighted
+                                                                            ? 'ring-4 ring-primary ring-offset-2 ring-offset-background scale-105 shadow-lg'
+                                                                            : ''
+                                                                    }`}
+                                                                >
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setActiveLightboxPhoto({ ...photo, job_ticket: job })}
+                                                                        className="relative h-16 w-16 rounded-xl overflow-hidden border border-border block focus:outline-none focus:ring-2 focus:ring-primary shadow-xs group-hover/photo:border-primary/50 transition-colors"
+                                                                        title={`Photo #${photoNum} - Click to preview`}
+                                                                    >
+                                                                        <img
+                                                                            src={photo.url}
+                                                                            alt={photo.caption || photo.file_name}
+                                                                            className="h-full w-full object-cover"
+                                                                        />
+                                                                        <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/85 backdrop-blur-xs text-[9px] font-mono font-black text-white leading-none shadow-xs">
+                                                                            #{photoNum}
+                                                                        </span>
+                                                                    </button>
+                                                                    {isAdmin && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                if (confirm('Delete this photo?')) {
+                                                                                    router.delete(route('jobs.attachments.destroy', [job.id, photo.id]), { preserveScroll: true });
+                                                                                }
+                                                                            }}
+                                                                            className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-destructive text-destructive-foreground opacity-0 group-hover/photo:opacity-100 transition-opacity flex items-center justify-center shadow-xs cursor-pointer z-10"
+                                                                            title="Delete photo (Admin)"
+                                                                        >
+                                                                            <X className="h-2.5 w-2.5" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Edit Job Details Modal */}
+            <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+                <DialogContent className="max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
+                    <DialogHeader className="text-left">
+                        <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-black">
+                            <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <Edit3 className="h-4 w-4" />
+                            </div>
+                            <span>Edit Work Order Details</span>
+                        </DialogTitle>
+                        <DialogDescription className="text-xs sm:text-sm">
+                            Modify client contact, assignment, or specifications for ticket {job.job_number}.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleUpdateJobDetails} className="space-y-4 pt-2">
+                        {/* Title */}
+                        <div className="space-y-1">
+                            <Label htmlFor="edit_title" className="text-xs font-semibold">Job Title *</Label>
+                            <Input
+                                id="edit_title"
+                                value={editForm.data.title}
+                                onChange={(e) => editForm.setData('title', e.target.value)}
+                                required
+                            />
+                            {editForm.errors.title && (
+                                <p className="text-xs text-destructive">{editForm.errors.title}</p>
+                            )}
+                        </div>
+
+                        {/* Client Name & Contact */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_client_name" className="text-xs font-semibold">Customer / Client Name *</Label>
+                                <Input
+                                    id="edit_client_name"
+                                    value={editForm.data.client_name}
+                                    onChange={(e) => editForm.setData('client_name', e.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_contact_person" className="text-xs font-semibold">Contact Person</Label>
+                                <Input
+                                    id="edit_contact_person"
+                                    value={editForm.data.contact_person}
+                                    onChange={(e) => editForm.setData('contact_person', e.target.value)}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Phone & Email */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_client_phone" className="text-xs font-semibold">Phone Number</Label>
+                                <Input
+                                    id="edit_client_phone"
+                                    value={editForm.data.client_phone}
+                                    onChange={(e) => editForm.setData('client_phone', e.target.value)}
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_client_email" className="text-xs font-semibold">Email Address</Label>
+                                <Input
+                                    id="edit_client_email"
+                                    type="email"
+                                    value={editForm.data.client_email}
+                                    onChange={(e) => editForm.setData('client_email', e.target.value)}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Service Type & Location */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_service_type" className="text-xs font-semibold">Service Type</Label>
+                                <Input
+                                    id="edit_service_type"
+                                    value={editForm.data.service_type}
+                                    onChange={(e) => editForm.setData('service_type', e.target.value)}
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_location" className="text-xs font-semibold">Site Address</Label>
+                                <Input
+                                    id="edit_location"
+                                    value={editForm.data.location}
+                                    onChange={(e) => editForm.setData('location', e.target.value)}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Priority, Assignee & Due Date */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_priority" className="text-xs font-semibold">Priority</Label>
+                                <select
+                                    id="edit_priority"
+                                    value={editForm.data.priority}
+                                    onChange={(e) => editForm.setData('priority', e.target.value as JobPriority)}
+                                    className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
+                                >
+                                    <option value="low">Low</option>
+                                    <option value="medium">Medium</option>
+                                    <option value="high">High</option>
+                                    <option value="urgent">🔥 Urgent</option>
+                                </select>
+                            </div>
+
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_assigned_to" className="text-xs font-semibold">Assigned Technician</Label>
+                                <select
+                                    id="edit_assigned_to"
+                                    value={editForm.data.assigned_to}
+                                    onChange={(e) => editForm.setData('assigned_to', e.target.value)}
+                                    className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
+                                >
+                                    <option value="">Unassigned (Queue)</option>
+                                    {staffMembers.map((staff) => (
+                                        <option key={staff.id} value={staff.id}>
+                                            {staff.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_team_id" className="text-xs font-semibold">Assigned Team / Crew</Label>
+                                <select
+                                    id="edit_team_id"
+                                    value={editForm.data.team_id}
+                                    onChange={(e) => editForm.setData('team_id', e.target.value)}
+                                    className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
+                                >
+                                    <option value="">None (Individual Only)</option>
+                                    {teams.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name} ({t.type === 'job_specific' ? 'Job Squad' : 'Task Crew'})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_due_date" className="text-xs font-semibold">Target Due Date</Label>
+                                <Input
+                                    id="edit_due_date"
+                                    type="date"
+                                    value={editForm.data.due_date}
+                                    onChange={(e) => editForm.setData('due_date', e.target.value)}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Description */}
+                        <div className="space-y-1">
+                            <Label htmlFor="edit_description" className="text-xs font-semibold">Requirements & Scope</Label>
+                            <Textarea
+                                id="edit_description"
+                                rows={3}
+                                value={editForm.data.description}
+                                onChange={(e) => editForm.setData('description', e.target.value)}
+                            />
+                        </div>
+
+                        <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setEditModalOpen(false)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="glow"
+                                disabled={editForm.processing}
+                            >
+                                {editForm.processing ? 'Saving...' : 'Save Changes'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Archive Job Confirmation Modal */}
+            <Dialog open={archiveModalOpen} onOpenChange={setArchiveModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 mb-2">
+                            <Archive className="h-6 w-6" />
+                        </div>
+                        <DialogTitle className="text-center font-bold text-lg">
+                            Archive Job Ticket?
+                        </DialogTitle>
+                        <DialogDescription className="text-center text-xs sm:text-sm text-muted-foreground pt-1.5 space-y-2">
+                            <span>
+                                Are you sure you want to archive <strong>{job.job_number} ({job.client_name})</strong>?
+                            </span>
+                            <span className="block text-xs bg-muted/60 p-2.5 rounded-xl border border-border/60 text-foreground font-medium text-left">
+                                🔒 <strong>Zero data loss:</strong> All materials, timeline notes, uploaded photos, and requirements will be safely preserved. You can restore/unarchive this ticket at any time.
+                            </span>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="mt-4 flex flex-col-reverse sm:flex-row gap-2 sm:gap-0">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setArchiveModalOpen(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            className="bg-amber-600 hover:bg-amber-700 text-white gap-2 font-bold"
+                            onClick={handleArchiveJob}
+                        >
+                            <Archive className="h-4 w-4" />
+                            <span>Archive Job</span>
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            {/* Quick Assign / Change Team Modal */}
+            <Dialog open={teamAssignModalOpen} onOpenChange={setTeamAssignModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 font-black text-base">
+                            <span className="p-2 rounded-xl bg-orange-500/10 text-[#EA580C]">
+                                <Briefcase className="h-5 w-5" />
+                            </span>
+                            Assign Team / Crew to {job.job_number}
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-muted-foreground">
+                            Allocate this job to a specialized task crew or dedicated job squad.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleAssignTeam} className="space-y-4 pt-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="quick_team_select" className="text-xs font-bold">Select Team / Squad</Label>
+                            <select
+                                id="quick_team_select"
+                                value={teamAssignForm.data.team_id}
+                                onChange={(e) => teamAssignForm.setData('team_id', e.target.value)}
+                                className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
+                            >
+                                <option value="">None / Remove Assigned Team</option>
+                                {teams.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name} ({t.type === 'job_specific' ? 'Job Squad' : 'Task Crew'}{t.specialty ? ` • ${t.specialty}` : ''})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {teamAssignForm.data.team_id && (
+                            <div className="p-3 rounded-xl bg-orange-500/10 border border-orange-500/20 text-xs">
+                                {(() => {
+                                    const selectedTeam = teams.find((t) => String(t.id) === String(teamAssignForm.data.team_id));
+                                    if (!selectedTeam) return null;
+                                    return (
+                                        <div>
+                                            <p className="font-bold text-foreground">{selectedTeam.name}</p>
+                                            <p className="text-muted-foreground text-[11px] mt-0.5">
+                                                Specialty: {selectedTeam.specialty || 'General'}
+                                            </p>
+                                            {selectedTeam.leader && (
+                                                <p className="text-muted-foreground text-[11px]">
+                                                    Leader: {selectedTeam.leader.name}
+                                                </p>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                        )}
+
+                        <DialogFooter className="gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setTeamAssignModalOpen(false)}
+                                disabled={teamAssignForm.processing}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="glow"
+                                disabled={teamAssignForm.processing}
+                                className="gap-2 font-bold"
+                            >
+                                <CheckCircle2 className="h-4 w-4" />
+                                <span>Save Assignment</span>
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
+}
