@@ -11,6 +11,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PhotoGalleryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicQuoteController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\TeamController;
@@ -63,6 +64,12 @@ Route::middleware(['auth'])->group(function (): void {
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.mark-read');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
     Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
+
+    // Web Push Subscriptions for Mobile PWA Alerts & Chat
+    Route::get('/api/push/vapid-key', [PushSubscriptionController::class, 'vapidKey'])->name('push.vapid-key');
+    Route::post('/api/push/subscribe', [PushSubscriptionController::class, 'store'])->name('push.subscribe');
+    Route::post('/api/push/unsubscribe', [PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe');
+    Route::post('/api/push/test', [PushSubscriptionController::class, 'test'])->name('push.test');
 
     // Real-Time Group & Job Chat System
     Route::get('/api/chat/channels', [ChatController::class, 'channels'])->name('chat.channels');

@@ -86,3 +86,62 @@ self.addEventListener('fetch', (event) => {
       })
   );
 });
+
+// Real-Time Push Notification Listener (Alerts & Team Chat)
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'HS Creations Notification',
+    body: 'You have a new update.',
+    icon: '/images/icon-192.png',
+    badge: '/images/icon-192.png',
+    url: '/'
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      data = Object.assign(data, parsed);
+    } catch (e) {
+      data.body = event.data.text();
+    }
+  }
+
+  const options = {
+    body: data.body,
+    icon: data.icon || '/images/icon-192.png',
+    badge: data.badge || '/images/icon-192.png',
+    data: data.data || { url: data.url || '/' },
+    vibrate: [200, 100, 200],
+    requireInteraction: false,
+    tag: data.tag || 'hs-creations-alert'
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, options)
+  );
+});
+
+// Notification Click Handler: Focus existing tab or open URL
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+
+  const targetUrl = (event.notification.data && event.notification.data.url) 
+    ? event.notification.data.url 
+    : '/';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if (client.url.includes(self.registration.scope) && 'focus' in client) {
+          if ('navigate' in client && targetUrl !== '/') {
+            client.navigate(targetUrl);
+          }
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
+});

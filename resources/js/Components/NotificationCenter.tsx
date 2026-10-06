@@ -22,11 +22,18 @@ import {
     Clock,
     RotateCcw,
     AtSign,
+    Smartphone,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatTimeAgo } from '@/lib/utils';
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
+import {
+    isPushNotificationSupported,
+    getNotificationPermission,
+    subscribeToPushNotifications,
+    sendTestPushNotification,
+} from '@/lib/pushNotifications';
 
 interface ToastAlert {
     id: number;
@@ -48,6 +55,36 @@ export function NotificationCenter() {
         return localStorage.getItem('hs_notifications_sound') !== 'false';
     });
     const [activeToasts, setActiveToasts] = useState<ToastAlert[]>([]);
+    const [pushSupported, setPushSupported] = useState(false);
+    const [pushPermission, setPushPermission] = useState<NotificationPermission>('default');
+    const [pushLoading, setPushLoading] = useState(false);
+    const [pushSuccessMsg, setPushSuccessMsg] = useState<string | null>(null);
+
+    // Check push support on mount
+    useEffect(() => {
+        if (isPushNotificationSupported()) {
+            setPushSupported(true);
+            setPushPermission(getNotificationPermission());
+        }
+    }, []);
+
+    const handleEnablePush = async () => {
+        setPushLoading(true);
+        setPushSuccessMsg(null);
+        const result = await subscribeToPushNotifications();
+        setPushLoading(false);
+        if (result.success) {
+            setPushPermission('granted');
+            setPushSuccessMsg('Push notifications enabled for this device!');
+            // Send test notification right away to confirm
+            setTimeout(() => {
+                sendTestPushNotification();
+            }, 1000);
+            setTimeout(() => setPushSuccessMsg(null), 5000);
+        } else {
+            alert(result.error || 'Could not enable push notifications. Please check your browser permission settings.');
+        }
+    };
 
     // Drawer internal filters
     const [filterTab, setFilterTab] = useState<'all' | 'unread'>('all');
@@ -490,6 +527,62 @@ export function NotificationCenter() {
                                     </button>
                                 </div>
                             </div>
+
+                            {/* Mobile Push Notification Setup Banner */}
+                            {pushSupported && (
+                                <div className="px-4 py-3 bg-primary/10 border-b border-primary/20 flex items-center justify-between gap-3 shrink-0">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="h-8 w-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0">
+                                            {pushPermission === 'granted' ? (
+                                                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                                            ) : (
+                                                <Smartphone className="h-4 w-4 text-primary" />
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-bold text-foreground truncate">
+                                                {pushPermission === 'granted'
+                                                    ? 'Real-Time Mobile Push Active'
+                                                    : 'Enable Mobile Push Alerts'}
+                                            </p>
+                                            <p className="text-[10px] text-muted-foreground truncate">
+                                                {pushPermission === 'granted'
+                                                    ? 'Alerts & team chats sent to your lock screen'
+                                                    : 'Receive instant alerts on Android & iOS'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {pushPermission !== 'granted' ? (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={handleEnablePush}
+                                            disabled={pushLoading}
+                                            className="h-7 text-xs font-bold bg-primary hover:bg-primary/90 text-white shrink-0 shadow-xs"
+                                        >
+                                            {pushLoading ? 'Enabling...' : 'Enable'}
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => sendTestPushNotification()}
+                                            className="h-7 text-[11px] font-semibold text-primary hover:text-primary hover:bg-primary/10 shrink-0"
+                                        >
+                                            Test Push
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+
+                            {pushSuccessMsg && (
+                                <div className="px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center gap-1.5 shrink-0">
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>{pushSuccessMsg}</span>
+                                </div>
+                            )}
 
                             {/* Filters & Search Toolbar */}
                             <div className="p-3 sm:p-4 border-b border-border/60 bg-card/60 space-y-2.5 shrink-0">

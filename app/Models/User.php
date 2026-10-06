@@ -208,6 +208,16 @@ class User extends Authenticatable
     }
 
     /**
+     * Push subscriptions for web push notifications.
+     *
+     * @return HasMany<PushSubscription, $this>
+     */
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
+    }
+
+    /**
      * Teams this user belongs to as a member.
      *
      * @return BelongsToMany<Team>

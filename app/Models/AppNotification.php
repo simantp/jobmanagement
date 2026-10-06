@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Services\WebPushService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Log;
 
 class AppNotification extends Model
 {
@@ -22,6 +24,27 @@ class AppNotification extends Model
         'data',
         'read_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (AppNotification $notification) {
+            try {
+                WebPushService::sendToUser($notification->user_id, [
+                    'title' => $notification->title,
+                    'body' => $notification->message,
+                    'url' => $notification->action_url ?: '/',
+                    'data' => [
+                        'notification_id' => $notification->id,
+                        'type' => $notification->type,
+                        'job_ticket_id' => $notification->job_ticket_id,
+                        'url' => $notification->action_url ?: '/',
+                    ],
+                ]);
+            } catch (\Throwable $e) {
+                Log::error('WebPush dispatch failed on AppNotification: '.$e->getMessage());
+            }
+        });
+    }
 
     protected function casts(): array
     {

@@ -2,7 +2,29 @@
 
 All notable changes and implementation steps are documented in this file.
 
-## [1.29.0] - 2026-10-06: Progressive Web App (PWA) Implementation for Android and iOS
+## [1.30.0] - 2026-10-06: Real-Time Mobile Push Notifications for Alerts & Team Chat
+
+### Added & Enhanced
+- **Web Push Protocol & VAPID Integration (`minishlink/web-push`)**:
+  - Implemented standards-compliant Web Push (RFC 8291, RFC 8292) with VAPID key pairs and elliptic curve encryption (`P-256`).
+  - Added `config/webpush.php` and environment keys `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`.
+- **Backend Push Subscription Architecture (`PushSubscription.php`, `PushSubscriptionController.php`)**:
+  - Created `push_subscriptions` database migration and Eloquent model linking devices to users with endpoint SHA-256 hashing.
+  - Added RESTful endpoints (`/api/push/vapid-key`, `/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/test`).
+- **Automated Multi-Channel Dispatch (`AppNotification.php`, `WebPushService.php`)**:
+  - Wired Eloquent `created` hook on `AppNotification` to automatically push instant real-time alerts to all registered user devices.
+  - Automatically dispatches lock-screen notifications for job assignments, mentions, status/stage updates, client quote approvals, and team chat messages.
+- **Service Worker Push & Action Handlers (`public/sw.js`)**:
+  - Added `push` event listener parsing notification payloads, badges, icons, and vibrations.
+  - Added `notificationclick` event listener navigating or focusing the user's active tab directly to the related job ticket or chat channel.
+- **Frontend Device Permissions & Setup (`NotificationCenter.tsx`, `pushNotifications.ts`)**:
+  - Added an integrated device banner in the Notification Center allowing 1-click permission grant and subscription sync.
+  - Added "Test Push" action so users can immediately verify mobile lock screen alerts.
+- **Quality Assurance**:
+  - Added feature tests in `tests/Feature/PushNotificationTest.php`.
+  - All 136 automated tests pass with 0 failures (`136 passed, 685 assertions`).
+  - Re-packaged updated `public_html.zip` and `hscreations_core.zip`.
+
 
 ### Added & Enhanced
 - **Web App Manifest (`public/manifest.json`)**:
