@@ -15,6 +15,10 @@ use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\WorkflowStageController;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 // Public customer quote view & approval routes (no login required)
@@ -137,26 +141,26 @@ Route::middleware(['auth'])->group(function (): void {
 
 // One-time Setup Helper for Shared Hosting without SSH access
 // Usage: Visit /shared-hosting-setup?key=YOUR_APP_KEY to run migrations, link storage, and cache routes
-Route::get('/shared-hosting-setup', function (\Illuminate\Http\Request $request) {
+Route::get('/shared-hosting-setup', function (Request $request) {
     $expectedKey = config('app.key');
     if (empty($expectedKey) || $request->query('key') !== $expectedKey) {
         abort(403, 'Unauthorized setup access. Please provide valid ?key=APP_KEY matching your .env file.');
     }
 
     if ($request->query('action') === 'test_routes') {
-        $diagUser = \App\Models\User::where('role', 'admin')->first();
+        $diagUser = User::where('role', 'admin')->first();
         $results = [];
 
-        foreach (['leads' => \App\Http\Controllers\LeadController::class,
-                  'jobs' => \App\Http\Controllers\JobTicketController::class,
-                  'gallery' => \App\Http\Controllers\PhotoGalleryController::class] as $name => $ctrl) {
+        foreach (['leads' => LeadController::class,
+            'jobs' => JobTicketController::class,
+            'gallery' => PhotoGalleryController::class] as $name => $ctrl) {
             try {
-                $req = \Illuminate\Http\Request::create('/'.$name, 'GET');
-                $req->setUserResolver(fn() => $diagUser);
+                $req = Request::create('/'.$name, 'GET');
+                $req->setUserResolver(fn () => $diagUser);
                 $res = app($ctrl)->index($req);
                 $httpRes = $res->toResponse($req);
                 $results[$name] = ['status' => $httpRes->getStatusCode(), 'ok' => true];
-            } catch (\Throwable $err) {
+            } catch (Throwable $err) {
                 $results[$name] = [
                     'ok' => false,
                     'error' => $err->getMessage(),
@@ -180,30 +184,54 @@ Route::get('/shared-hosting-setup', function (\Illuminate\Http\Request $request)
     $output = [];
 
     try {
-        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-        $output['migrate'] = trim(\Illuminate\Support\Facades\Artisan::output());
-    } catch (\Throwable $e) {
-        $output['migrate_error'] = $e->getMessage();
+        $migrator = app('migrator');
+        $migrator->run([database_path('migrations')], ['force' => true]);
+        $output['migrate'] = 'Migrations completed successfully. '.count($migrator->getNotes()).' action(s).';
+    } catch (Throwable $e) {
+        try {
+            Artisan::call('migrate', ['--force' => true]);
+            $output['migrate'] = trim(Artisan::output());
+        } catch (Throwable $ae) {
+            $output['migrate_error'] = $e->getMessage().' | Artisan: '.$ae->getMessage();
+        }
     }
 
     try {
-        \Illuminate\Support\Facades\Artisan::call('db:seed', ['--force' => true]);
-        $output['db_seed'] = trim(\Illuminate\Support\Facades\Artisan::output());
-    } catch (\Throwable $e) {
-        $output['db_seed_error'] = $e->getMessage();
+        app(DatabaseSeeder::class)->run();
+        $output['db_seed'] = 'DatabaseSeeder completed successfully.';
+    } catch (Throwable $e) {
+        try {
+            Artisan::call('db:seed', ['--force' => true]);
+            $output['db_seed'] = trim(Artisan::output());
+        } catch (Throwable $ae) {
+            $output['db_seed_error'] = $e->getMessage();
+        }
     }
 
     try {
-        \Illuminate\Support\Facades\Artisan::call('storage:link');
-        $output['storage_link'] = trim(\Illuminate\Support\Facades\Artisan::output());
-    } catch (\Throwable $e) {
-        $output['storage_link_note'] = $e->getMessage();
+        $target = storage_path('app/public');
+        $link = public_path('storage');
+        if (! file_exists($link)) {
+            @symlink($target, $link);
+            $output['storage_link'] = 'Storage link created via PHP symlink.';
+        } else {
+            $output['storage_link'] = 'Storage link already exists.';
+        }
+    } catch (Throwable $e) {
+        try {
+            Artisan::call('storage:link');
+            $output['storage_link'] = trim(Artisan::output());
+        } catch (Throwable $ae) {
+            $output['storage_link_note'] = $e->getMessage();
+        }
     }
 
     try {
-        \Illuminate\Support\Facades\Artisan::call('optimize');
-        $output['optimize'] = trim(\Illuminate\Support\Facades\Artisan::output());
-    } catch (\Throwable $e) {
+        Artisan::call('config:clear');
+        Artisan::call('route:clear');
+        Artisan::call('view:clear');
+        $output['optimize'] = 'Caches cleared successfully.';
+    } catch (Throwable $e) {
         $output['optimize_error'] = $e->getMessage();
     }
 
