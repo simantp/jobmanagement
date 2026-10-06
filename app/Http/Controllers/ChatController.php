@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class ChatController extends Controller
@@ -205,7 +204,7 @@ class ChatController extends Controller
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
             $path = $file->store('chat_attachments', 'public');
-            $attachmentUrl = Storage::url($path);
+            $attachmentUrl = '/storage/'.ltrim($path, '/');
             $attachmentName = $file->getClientOriginalName();
             $mime = $file->getClientMimeType();
             $attachmentType = str_starts_with($mime, 'image/') ? 'image' : 'document';
