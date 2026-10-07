@@ -32,15 +32,61 @@ if (isset($_GET['send_test_to_user_id'])) {
     $userId = (int) $_GET['send_test_to_user_id'];
     $targetUser = User::find($userId);
     if ($targetUser) {
-        $testResult = WebPushService::sendToUserWithReport($targetUser, [
-            'title' => '🔔 Diagnostic Push Test',
-            'body' => 'Success! Real-time push notification reached your phone at ' . date('H:i:s'),
-            'url' => '/',
-            'data' => [
-                'type' => 'diagnostic_test',
-                'time' => time(),
-            ],
-        ]);
+        $subs = PushSubscription::where('user_id', $userId)->get();
+        if ($subs->isEmpty()) {
+            $testResult = ['sent' => 0, 'failed' => 0, 'error' => 'No active push subscriptions found for this user.'];
+        } elseif (empty($vapidPublic) || empty($vapidPrivate)) {
+            $testResult = ['sent' => 0, 'failed' => 0, 'error' => 'VAPID keys are missing from configuration.'];
+        } else {
+            try {
+                $webPush = new \Minishlink\WebPush\WebPush([
+                    'VAPID' => [
+                        'subject' => config('webpush.vapid.subject', 'mailto:admin@hscreations.com.au'),
+                        'publicKey' => $vapidPublic,
+                        'privateKey' => $vapidPrivate,
+                    ],
+                ]);
+
+                $payload = json_encode([
+                    'title' => '🔔 Diagnostic Push Test',
+                    'body' => 'Success! Real-time push notification reached your phone at ' . date('H:i:s'),
+                    'url' => '/',
+                    'data' => [
+                        'type' => 'diagnostic_test',
+                        'time' => time(),
+                    ],
+                ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+                foreach ($subs as $sub) {
+                    $webPush->queueNotification(
+                        \Minishlink\WebPush\Subscription::create([
+                            'endpoint' => $sub->endpoint,
+                            'publicKey' => $sub->public_key,
+                            'authToken' => $sub->auth_token,
+                            'contentEncoding' => $sub->content_encoding ?: 'aesgcm',
+                        ]),
+                        $payload
+                    );
+                }
+
+                $sent = 0;
+                $failed = 0;
+                $errorMsg = null;
+
+                foreach ($webPush->flush() as $report) {
+                    if ($report->isSuccess()) {
+                        $sent++;
+                    } else {
+                        $failed++;
+                        $errorMsg = $report->getReason();
+                    }
+                }
+
+                $testResult = ['sent' => $sent, 'failed' => $failed, 'error' => $errorMsg];
+            } catch (\Throwable $e) {
+                $testResult = ['sent' => 0, 'failed' => $subs->count(), 'error' => $e->getMessage()];
+            }
+        }
     }
 }
 ?>
