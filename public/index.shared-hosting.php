@@ -42,6 +42,9 @@ try {
     /** @var Application $app */
     $app = require_once $corePath.'/bootstrap/app.php';
 
+    // Bind correct public_path for shared hosting structure
+    $app->usePublicPath(__DIR__);
+
     // Handle Incoming Web Request
     $app->handleRequest(Request::capture());
 } catch (\Throwable $e) {
