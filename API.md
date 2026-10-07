@@ -85,6 +85,7 @@ Creates a new lead or work order. Accessible by **both Admin and Staff members**
 - **Access**: Authenticated (`auth`)
 - **Content-Type**: `multipart/form-data`
 - **Payload Parameters**:
+  - `client_id` (integer, optional): ID of an existing client selected from the database directory.
   - `client_name` (string, required): Customer/company name.
   - `contact_person` (string, optional): Contact person on site.
   - `client_phone` (string, required): Contact phone number.
@@ -96,6 +97,7 @@ Creates a new lead or work order. Accessible by **both Admin and Staff members**
   - `priority` (string, required): `'low' | 'medium' | 'high' | 'urgent'`.
   - `status` (string, required): `'lead' | 'pending' | 'in_progress' | 'on_hold'`.
   - `assigned_to` (integer, optional): User ID or unassigned.
+  - `team_id` (integer, optional): Team/crew ID or unassigned.
   - `assign_to_self` (boolean, optional): Staff self-assignment flag.
   - `photos[]` (array of image files, optional): Photos taken from mobile camera or uploaded from gallery.
 - **Responses**:
@@ -530,5 +532,33 @@ Directly tags or removes an assigned team/crew on a work order ticket.
   - `team_id` (integer, nullable, exists:teams,id)
 - **Responses**:
   - `302 Redirect` back with success flash message.
+
+---
+
+## 14. Client Directory & Autocomplete Endpoints
+
+### `GET /api/clients/search`
+Searches active client records for autocompletion and dropdown selection during lead and job ticket creation.
+- **Access**: Authenticated (`auth` - both Admin and Staff)
+- **Query Parameters**:
+  - `q` (string, optional): Search keyword matched against `name`, `company_name`, `contact_person`, `phone`, and `email`. If omitted, returns the first 20 active clients.
+- **Responses**:
+  - `200 OK`:
+    ```json
+    {
+      "clients": [
+        {
+          "id": 12,
+          "name": "Summit Bistro",
+          "company_name": "Summit Bistro & Bar Pty Ltd",
+          "contact_person": "Jason Reynolds",
+          "email": "jason@summitbistro.com",
+          "phone": "+1 555-014-9921",
+          "address": "420 North Michigan Ave"
+        }
+      ]
+    }
+    ```
+
 
 

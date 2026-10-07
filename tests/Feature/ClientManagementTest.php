@@ -140,4 +140,69 @@ class ClientManagementTest extends TestCase
             'deleted_at' => null,
         ]);
     }
+
+    public function test_authenticated_users_can_search_clients(): void
+    {
+        Client::factory()->create([
+            'name' => 'Metro Cafe Sydney',
+            'company_name' => 'Metro Hospitality Pty Ltd',
+            'contact_person' => 'Alice Walker',
+            'phone' => '0412345678',
+            'is_active' => true,
+        ]);
+
+        Client::factory()->create([
+            'name' => 'Apex Logistics',
+            'company_name' => 'Apex Pty Ltd',
+            'is_active' => true,
+        ]);
+
+        // Staff can search
+        $response = $this->actingAs($this->staff)->getJson(route('clients.search', ['q' => 'Metro']));
+        $response->assertOk();
+        $response->assertJsonCount(1, 'clients');
+        $response->assertJsonFragment(['name' => 'Metro Cafe Sydney']);
+
+        // Admin can search
+        $adminResponse = $this->actingAs($this->admin)->getJson(route('clients.search', ['q' => 'Apex']));
+        $adminResponse->assertOk();
+        $adminResponse->assertJsonCount(1, 'clients');
+        $adminResponse->assertJsonFragment(['name' => 'Apex Logistics']);
+    }
+
+    public function test_job_creation_links_existing_client_id(): void
+    {
+        $client = Client::factory()->create([
+            'name' => 'Grand Hotel',
+            'company_name' => 'Grand Hotel Group',
+            'phone' => null,
+            'address' => null,
+            'is_active' => true,
+        ]);
+
+        $payload = [
+            'client_id' => $client->id,
+            'client_name' => 'Grand Hotel',
+            'client_phone' => '0499887766',
+            'location' => '100 George St, Sydney',
+            'service_type' => 'Reception Neon',
+            'priority' => 'high',
+            'status' => 'lead',
+        ];
+
+        $response = $this->actingAs($this->staff)->post(route('jobs.store'), $payload);
+        $response->assertRedirect();
+
+        $this->assertDatabaseHas('job_tickets', [
+            'client_id' => $client->id,
+            'client_name' => 'Grand Hotel',
+            'client_phone' => '0499887766',
+            'location' => '100 George St, Sydney',
+        ]);
+
+        // Verify missing phone/address were updated on the existing client
+        $client->refresh();
+        $this->assertEquals('0499887766', $client->phone);
+        $this->assertEquals('100 George St, Sydney', $client->address);
+    }
 }

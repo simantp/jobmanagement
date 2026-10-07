@@ -106,6 +106,7 @@ class JobTicketController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
+            'client_id' => 'nullable|exists:clients,id',
             'title' => 'nullable|string|max:255',
             'service_type' => 'nullable|string|max:255',
             'description' => 'nullable|string',
@@ -135,7 +136,29 @@ class JobTicketController extends Controller
         }
 
         // Auto-associate or create client record
-        if (! empty($validated['client_name'])) {
+        if (! empty($validated['client_id'])) {
+            $client = Client::find($validated['client_id']);
+            if ($client) {
+                $validated['client_id'] = $client->id;
+                // If existing client record is missing contact details, update from this lead/job
+                $clientUpdates = [];
+                if (empty($client->phone) && ! empty($validated['client_phone'])) {
+                    $clientUpdates['phone'] = $validated['client_phone'];
+                }
+                if (empty($client->email) && ! empty($validated['client_email'])) {
+                    $clientUpdates['email'] = $validated['client_email'];
+                }
+                if (empty($client->contact_person) && ! empty($validated['contact_person'])) {
+                    $clientUpdates['contact_person'] = $validated['contact_person'];
+                }
+                if (empty($client->address) && ! empty($validated['location'])) {
+                    $clientUpdates['address'] = $validated['location'];
+                }
+                if (! empty($clientUpdates)) {
+                    $client->update($clientUpdates);
+                }
+            }
+        } elseif (! empty($validated['client_name'])) {
             $client = Client::firstOrCreate(
                 ['name' => $validated['client_name']],
                 [

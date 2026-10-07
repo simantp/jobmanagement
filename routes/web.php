@@ -81,6 +81,9 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('/api/chat/channels/{channel}/members', [ChatController::class, 'addMember'])->name('chat.add-member');
     Route::delete('/api/chat/channels/{channel}/members/{targetUser}', [ChatController::class, 'removeMember'])->name('chat.remove-member');
 
+    // Client Search for Lead/Job creation autocompletion
+    Route::get('/api/clients/search', [ClientController::class, 'search'])->name('clients.search');
+
     // Job Materials management
     Route::post('/jobs/{job}/materials', [JobMaterialController::class, 'store'])->name('jobs.materials.store');
     Route::patch('/jobs/{job}/materials/{material}', [JobMaterialController::class, 'update'])->name('jobs.materials.update');

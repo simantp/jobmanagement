@@ -2,6 +2,25 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.31.0] - 2026-10-07: Client Autocomplete & Directory Selection on Lead Creation
+
+### Added & Enhanced
+- **Interactive Client Search API (`ClientController.php`, `routes/web.php`)**:
+  - Implemented `GET /api/clients/search?q={query}` endpoint accessible to all authenticated users (both Admin and Staff members).
+  - Performs multi-field search across `name`, `company_name`, `contact_person`, `phone`, and `email`, returning top 20 active clients.
+- **Client Auto-Population in Lead / Job Modal (`CreateJobModal.tsx`)**:
+  - Added instant search dropdown and "Search Client List" directory browser inside Step 1 ("Customer & Site Information").
+  - Typing in Customer / Company Name performs debounced live lookup with animated spinner and matching client cards showing contact person, phone, email, and address.
+  - Selecting an existing client auto-populates `client_name`, `contact_person`, `client_phone`, `client_email`, and installation `location`, setting `client_id`.
+  - Added "Linked to Existing Client" badge with 1-click "Unlink / New Client" action to seamlessly switch back to manual entry.
+- **Backend Job Ticket Association (`JobTicketController.php`)**:
+  - Updated `store()` to validate and attach explicit `client_id` (`nullable|exists:clients,id`).
+  - Automatically updates any missing phone, email, contact person, or address records on the client if new details are entered.
+- **Automated Testing & QA (`ClientManagementTest.php`, `PushNotificationTest.php`)**:
+  - Added test cases verifying authenticated client searches for staff and admins, and verified explicit `client_id` linking during job ticket storage.
+  - Re-verified test suite: all 138 feature and unit tests pass cleanly with 0 failures (`138 passed, 695 assertions`).
+  - Built fresh Vite production assets with 0 errors.
+
 ## [1.30.0] - 2026-10-06: Real-Time Mobile Push Notifications for Alerts & Team Chat
 
 ### Added & Enhanced

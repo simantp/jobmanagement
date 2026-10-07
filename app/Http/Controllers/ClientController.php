@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\JobTicket;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -11,6 +12,35 @@ use Inertia\Response;
 
 class ClientController extends Controller
 {
+    /**
+     * Search clients for autocompletion / dropdown selection.
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->input('q', ''));
+
+        $query = Client::query()->withoutTrashed()->where('is_active', true);
+
+        if (! empty($search)) {
+            $term = '%'.$search.'%';
+            $query->where(function ($q) use ($term): void {
+                $q->where('name', 'like', $term)
+                    ->orWhere('company_name', 'like', $term)
+                    ->orWhere('contact_person', 'like', $term)
+                    ->orWhere('phone', 'like', $term)
+                    ->orWhere('email', 'like', $term);
+            });
+        }
+
+        $clients = $query->orderBy('name', 'asc')
+            ->limit(20)
+            ->get(['id', 'name', 'company_name', 'contact_person', 'email', 'phone', 'address']);
+
+        return response()->json([
+            'clients' => $clients,
+        ]);
+    }
+
     /**
      * Display a listing of clients.
      */
