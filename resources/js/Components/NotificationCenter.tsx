@@ -77,12 +77,27 @@ export function NotificationCenter() {
             setPushPermission('granted');
             setPushSuccessMsg('Push notifications enabled for this device!');
             // Send test notification right away to confirm
-            setTimeout(() => {
-                sendTestPushNotification();
-            }, 1000);
+            setTimeout(async () => {
+                const testRes = await sendTestPushNotification();
+                if (!testRes.success) {
+                    alert(testRes.message);
+                }
+            }, 800);
             setTimeout(() => setPushSuccessMsg(null), 5000);
         } else {
             alert(result.error || 'Could not enable push notifications. Please check your browser permission settings.');
+        }
+    };
+
+    const handleTestPush = async () => {
+        setPushLoading(true);
+        const testRes = await sendTestPushNotification();
+        setPushLoading(false);
+        if (testRes.success) {
+            setPushSuccessMsg(testRes.message);
+            setTimeout(() => setPushSuccessMsg(null), 5000);
+        } else {
+            alert(testRes.message);
         }
     };
 
@@ -568,10 +583,11 @@ export function NotificationCenter() {
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => sendTestPushNotification()}
+                                            onClick={handleTestPush}
+                                            disabled={pushLoading}
                                             className="h-7 text-[11px] font-semibold text-primary hover:text-primary hover:bg-primary/10 shrink-0"
                                         >
-                                            Test Push
+                                            {pushLoading ? 'Sending...' : 'Test Push'}
                                         </Button>
                                     )}
                                 </div>

@@ -91,6 +91,76 @@ class WebPushService
     }
 
     /**
+     * Send push notification and return detailed result report for testing/debugging.
+     *
+     * @param  array{title: string, body: string, icon?: string, badge?: string, url?: string, data?: array<string, mixed>}  $payload
+     * @return array{sent: int, failed: int, error: ?string}
+     */
+    public static function sendToUserWithReport(User|int $user, array $payload): array
+    {
+        $userId = $user instanceof User ? $user->id : $user;
+        $subscriptions = PushSubscription::where('user_id', $userId)->get();
+
+        if ($subscriptions->isEmpty()) {
+            return ['sent' => 0, 'failed' => 0, 'error' => 'No active device subscriptions found for this user.'];
+        }
+
+        $vapid = [
+            'subject' => config('webpush.vapid.subject', 'mailto:admin@hscreations.com.au'),
+            'publicKey' => config('webpush.vapid.public_key'),
+            'privateKey' => config('webpush.vapid.private_key'),
+        ];
+
+        if (empty($vapid['publicKey']) || empty($vapid['privateKey'])) {
+            return ['sent' => 0, 'failed' => 0, 'error' => 'VAPID keys are missing from configuration.'];
+        }
+
+        try {
+            $webPush = new WebPush([
+                'VAPID' => $vapid,
+            ]);
+
+            $jsonPayload = json_encode([
+                'title' => $payload['title'] ?? 'HS Creations',
+                'body' => $payload['body'] ?? '',
+                'icon' => $payload['icon'] ?? '/images/icon-192.png',
+                'badge' => $payload['badge'] ?? '/images/icon-192.png',
+                'url' => $payload['url'] ?? '/',
+                'data' => array_merge($payload['data'] ?? [], [
+                    'url' => $payload['url'] ?? '/',
+                ]),
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+            foreach ($subscriptions as $sub) {
+                $subscription = Subscription::create([
+                    'endpoint' => $sub->endpoint,
+                    'publicKey' => $sub->public_key,
+                    'authToken' => $sub->auth_token,
+                    'contentEncoding' => $sub->content_encoding ?: 'aesgcm',
+                ]);
+                $webPush->queueNotification($subscription, $jsonPayload);
+            }
+
+            $sent = 0;
+            $failed = 0;
+            $errorMsg = null;
+
+            foreach ($webPush->flush() as $report) {
+                if ($report->isSuccess()) {
+                    $sent++;
+                } else {
+                    $failed++;
+                    $errorMsg = $report->getReason();
+                }
+            }
+
+            return ['sent' => $sent, 'failed' => $failed, 'error' => $errorMsg];
+        } catch (Throwable $e) {
+            return ['sent' => 0, 'failed' => $subscriptions->count(), 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
      * Send a web push notification to multiple users.
      *
      * @param  list<int>|list<User>  $users

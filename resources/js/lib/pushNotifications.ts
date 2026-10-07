@@ -171,7 +171,7 @@ export async function unsubscribeFromPushNotifications(): Promise<boolean> {
 /**
  * Send a test push notification to this device.
  */
-export async function sendTestPushNotification(): Promise<boolean> {
+export async function sendTestPushNotification(): Promise<{ success: boolean; message: string }> {
     try {
         const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
         const res = await fetch('/api/push/test', {
@@ -183,8 +183,14 @@ export async function sendTestPushNotification(): Promise<boolean> {
                 Accept: 'application/json',
             },
         });
-        return res.ok;
-    } catch {
-        return false;
+        const data = await res.json();
+        return {
+            success: res.ok && data.success,
+            message: data.message || (res.ok ? 'Push sent!' : 'Failed to send test push.'),
+        };
+    } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { success: false, message: `Network error: ${message}` };
     }
 }
+

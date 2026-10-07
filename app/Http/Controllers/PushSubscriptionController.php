@@ -90,8 +90,17 @@ class PushSubscriptionController extends Controller
     public function test(Request $request): JsonResponse
     {
         $user = $request->user();
+        $subCount = PushSubscription::where('user_id', $user->id)->count();
 
-        WebPushService::sendToUser($user, [
+        if ($subCount === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No push subscription found on server for your account. Please click "Enable" first.',
+                'subscriptions_count' => 0,
+            ], 422);
+        }
+
+        $result = WebPushService::sendToUserWithReport($user, [
             'title' => '🔔 HS Creations Push Active',
             'body' => 'Real-time push notifications are now active on your mobile app!',
             'url' => route('dashboard'),
@@ -101,8 +110,12 @@ class PushSubscriptionController extends Controller
         ]);
 
         return response()->json([
-            'success' => true,
-            'message' => 'Test push notification dispatched.',
+            'success' => $result['sent'] > 0,
+            'message' => $result['sent'] > 0
+                ? "Test push notification dispatched to {$result['sent']} device(s)!"
+                : "Failed to dispatch push notification. Details: {$result['error']}",
+            'subscriptions_count' => $subCount,
+            'details' => $result,
         ]);
     }
 
