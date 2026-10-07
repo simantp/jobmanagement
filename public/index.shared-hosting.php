@@ -14,7 +14,20 @@ define('LARAVEL_START', microtime(true));
 // If you named your folder differently (e.g. 'laravel_app'), change 'hscreations_core' below.
 // --------------------------------------------------------------------------
 
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
+
 $corePath = __DIR__.'/../hscreations_core';
+
+if (! file_exists($corePath.'/vendor/autoload.php')) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "HS CREATIONS SETUP ERROR:\n";
+    echo "Could not find 'vendor/autoload.php' in '$corePath'.\n";
+    echo "Please ensure the folder 'hscreations_core' is uploaded to the root of your hosting account (one level above public_html).\n";
+    exit(1);
+}
 
 // Check for maintenance mode
 if (file_exists($maintenance = $corePath.'/storage/framework/maintenance.php')) {
@@ -25,8 +38,18 @@ if (file_exists($maintenance = $corePath.'/storage/framework/maintenance.php')) 
 require $corePath.'/vendor/autoload.php';
 
 // Bootstrap Laravel Application
-/** @var Application $app */
-$app = require_once $corePath.'/bootstrap/app.php';
+try {
+    /** @var Application $app */
+    $app = require_once $corePath.'/bootstrap/app.php';
 
-// Handle Incoming Web Request
-$app->handleRequest(Request::capture());
+    // Handle Incoming Web Request
+    $app->handleRequest(Request::capture());
+} catch (\Throwable $e) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "HS CREATIONS FATAL ERROR:\n";
+    echo $e->getMessage()."\n\n";
+    echo 'File: '.$e->getFile().':'.$e->getLine()."\n\n";
+    echo "Stack Trace:\n".$e->getTraceAsString()."\n";
+    exit(1);
+}
