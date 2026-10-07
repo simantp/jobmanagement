@@ -6,6 +6,7 @@ use App\Models\PushSubscription;
 use App\Services\WebPushService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class PushSubscriptionController extends Controller
 {
@@ -15,33 +16,51 @@ class PushSubscriptionController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'endpoint' => ['required', 'url'],
+            'endpoint' => ['required', 'string'],
             'keys.p256dh' => ['required', 'string'],
             'keys.auth' => ['required', 'string'],
-            'contentEncoding' => ['nullable', 'string', 'in:aesgcm,aes128gcm'],
+            'contentEncoding' => ['nullable', 'string'],
         ]);
 
         $user = $request->user();
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not authenticated.',
+            ], 401);
+        }
+
         $endpointHash = hash('sha256', $validated['endpoint']);
 
-        $subscription = PushSubscription::updateOrCreate(
-            [
-                'endpoint_hash' => $endpointHash,
-            ],
-            [
-                'user_id' => $user->id,
-                'endpoint' => $validated['endpoint'],
-                'public_key' => $validated['keys']['p256dh'],
-                'auth_token' => $validated['keys']['auth'],
-                'content_encoding' => $validated['contentEncoding'] ?? 'aesgcm',
-            ]
-        );
+        try {
+            $subscription = PushSubscription::updateOrCreate(
+                [
+                    'endpoint_hash' => $endpointHash,
+                ],
+                [
+                    'user_id' => $user->id,
+                    'endpoint' => $validated['endpoint'],
+                    'public_key' => $validated['keys']['p256dh'],
+                    'auth_token' => $validated['keys']['auth'],
+                    'content_encoding' => $validated['contentEncoding'] ?? 'aesgcm',
+                ]
+            );
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Push subscription saved successfully.',
-            'id' => $subscription->id,
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Push subscription saved successfully.',
+                'id' => $subscription->id,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Push subscription save failed: '.$e->getMessage(), [
+                'exception' => $e,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Database error: '.$e->getMessage(),
+            ], 500);
+        }
     }
 
     /**

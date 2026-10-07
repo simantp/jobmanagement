@@ -116,7 +116,16 @@ export async function subscribeToPushNotifications(): Promise<{
         });
 
         if (!saveResponse.ok) {
-            throw new Error('Failed to save push subscription on server.');
+            let errorDetail = 'Failed to save push subscription on server.';
+            try {
+                const errData = await saveResponse.json();
+                if (errData && errData.message) {
+                    errorDetail = errData.message;
+                }
+            } catch {
+                // Ignore json parsing error
+            }
+            throw new Error(errorDetail);
         }
 
         return { success: true, subscription };
