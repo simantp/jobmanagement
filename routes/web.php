@@ -80,6 +80,7 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/api/chat/channels/{channel}/members', [ChatController::class, 'members'])->name('chat.members');
     Route::post('/api/chat/channels/{channel}/members', [ChatController::class, 'addMember'])->name('chat.add-member');
     Route::delete('/api/chat/channels/{channel}/members/{targetUser}', [ChatController::class, 'removeMember'])->name('chat.remove-member');
+    Route::patch('/api/chat/channels/{channel}', [ChatController::class, 'updateChannel'])->name('chat.update-channel');
 
     // Client Search for Lead/Job creation autocompletion
     Route::get('/api/clients/search', [ClientController::class, 'search'])->name('clients.search');

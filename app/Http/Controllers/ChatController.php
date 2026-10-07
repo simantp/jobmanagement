@@ -190,7 +190,7 @@ class ChatController extends Controller
 
         $validated = $request->validate([
             'message' => 'nullable|string|max:5000',
-            'attachment' => 'nullable|file|mimes:jpeg,png,jpg,webp,pdf,docx|max:12288', // 12MB
+            'attachment' => 'nullable|file|max:25600|mimes:jpeg,png,jpg,webp,gif,svg,pdf,doc,docx,xls,xlsx,csv,txt,zip,rar,7z,ai,eps,psd',
         ]);
 
         if (empty(trim($validated['message'] ?? '')) && ! $request->hasFile('attachment')) {
@@ -414,5 +414,50 @@ class ChatController extends Controller
         ]);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Rename or update a chat channel / tab.
+     */
+    public function updateChannel(Request $request, ChatChannel $channel): JsonResponse
+    {
+        $user = $request->user();
+
+        // Must be member of channel or admin
+        if (! $channel->members()->where('users.id', $user->id)->exists() && $user->role !== 'admin') {
+            return response()->json(['error' => 'Unauthorized to update this channel'], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|min:1|max:100',
+            'description' => 'nullable|string|max:255',
+        ]);
+
+        $oldName = $channel->name;
+        $newName = trim($validated['name']);
+
+        if ($oldName !== $newName) {
+            $channel->update([
+                'name' => $newName,
+                'description' => $validated['description'] ?? $channel->description,
+            ]);
+
+            // Add an announcement note in the channel
+            ChatMessage::create([
+                'channel_id' => $channel->id,
+                'user_id' => $user->id,
+                'message' => "📢 {$user->name} renamed this chat from \"{$oldName}\" to \"{$newName}\".",
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'channel' => [
+                'id' => $channel->id,
+                'name' => $channel->name,
+                'type' => $channel->type,
+                'description' => $channel->description,
+            ],
+        ]);
     }
 }

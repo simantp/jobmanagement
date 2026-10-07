@@ -7,6 +7,8 @@ use App\Models\ChatMessage;
 use App\Models\JobTicket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class GroupChatTest extends TestCase
@@ -196,5 +198,71 @@ class GroupChatTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertFalse($channel->members()->where('users.id', $member2->id)->exists());
+    }
+
+    public function test_user_can_rename_chat_channel_tab(): void
+    {
+        $user = User::factory()->create(['name' => 'Alice Manager', 'role' => 'staff', 'is_active' => true]);
+
+        $channel = ChatChannel::create([
+            'name' => 'Original Room Name',
+            'slug' => 'original-room-name',
+            'type' => 'team',
+            'created_by' => $user->id,
+        ]);
+
+        $channel->members()->attach([$user->id], ['last_read_at' => now()]);
+
+        $response = $this->actingAs($user)->patchJson(route('chat.update-channel', $channel->id), [
+            'name' => 'Renamed Workshop Hub',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('channel.name', 'Renamed Workshop Hub');
+
+        $this->assertDatabaseHas('chat_channels', [
+            'id' => $channel->id,
+            'name' => 'Renamed Workshop Hub',
+        ]);
+
+        // Announcement message is recorded in the channel
+        $this->assertDatabaseHas('chat_messages', [
+            'channel_id' => $channel->id,
+            'message' => '📢 Alice Manager renamed this chat from "Original Room Name" to "Renamed Workshop Hub".',
+        ]);
+    }
+
+    public function test_user_can_send_message_with_file_attachment(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $channel = ChatChannel::create([
+            'name' => 'Project Files',
+            'slug' => 'project-files',
+            'type' => 'team',
+            'created_by' => $user->id,
+        ]);
+
+        $channel->members()->attach([$user->id], ['last_read_at' => now()]);
+
+        $file = UploadedFile::fake()->create('signage_spec.pdf', 500, 'application/pdf');
+
+        $response = $this->actingAs($user)->postJson(route('chat.send-message', $channel->id), [
+            'message' => 'Here are the engineering specs.',
+            'attachment' => $file,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message.attachment_name', 'signage_spec.pdf')
+            ->assertJsonPath('message.attachment_type', 'document');
+
+        $this->assertDatabaseHas('chat_messages', [
+            'channel_id' => $channel->id,
+            'attachment_name' => 'signage_spec.pdf',
+            'attachment_type' => 'document',
+        ]);
     }
 }

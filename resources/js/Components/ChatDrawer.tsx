@@ -22,6 +22,10 @@ import {
     UserMinus,
     ShieldCheck,
     Trash2,
+    Pencil,
+    FileText,
+    Download,
+    Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
@@ -64,9 +68,22 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
     const [selectedUserToAdd, setSelectedUserToAdd] = useState<string>('');
     const [memberActionLoading, setMemberActionLoading] = useState(false);
 
+    // Channel Rename Modal State
+    const [renameModalOpen, setRenameModalOpen] = useState(false);
+    const [renameChannelInput, setRenameChannelInput] = useState('');
+    const [renamingLoading, setRenamingLoading] = useState(false);
+
+    const messagesContainerRef = useRef<HTMLDivElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const docInputRef = useRef<HTMLInputElement>(null);
     const prevLatestMsgIdRef = useRef<number | null>(null);
+
+    const formatFileSize = (bytes: number) => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
 
     // Fetch members for channel
     const fetchChannelMembers = async () => {
@@ -250,12 +267,46 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         return () => clearInterval(interval);
     }, [selectedChannel, isOpen, fetchMessages, fetchChannels]);
 
-    // Scroll to bottom on new messages
+    const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+        if (messagesContainerRef.current) {
+            const container = messagesContainerRef.current;
+            container.scrollTo({
+                top: container.scrollHeight + 1000,
+                behavior,
+            });
+        }
+        if (messagesEndRef.current) {
+            messagesEndRef.current.scrollIntoView({
+                behavior,
+                block: 'end',
+            });
+        }
+    }, []);
+
+    // When drawer is opened or channel changes, auto-scroll to the bottom immediately and progressively
+    useEffect(() => {
+        if (!isOpen) return;
+
+        scrollToBottom('auto');
+        const t1 = setTimeout(() => scrollToBottom('auto'), 80);
+        const t2 = setTimeout(() => scrollToBottom('smooth'), 250);
+        const t3 = setTimeout(() => scrollToBottom('smooth'), 450);
+
+        return () => {
+            clearTimeout(t1);
+            clearTimeout(t2);
+            clearTimeout(t3);
+        };
+    }, [isOpen, selectedChannel?.id, scrollToBottom]);
+
+    // Scroll to bottom on new messages or channel switch
     useEffect(() => {
         if (messages.length > 0) {
-            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+            scrollToBottom('auto');
+            const timer = setTimeout(() => scrollToBottom('smooth'), 50);
+            return () => clearTimeout(timer);
         }
-    }, [messages.length]);
+    }, [messages, scrollToBottom]);
 
     // File attachment handler
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -276,6 +327,51 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         setAttachment(null);
         setAttachmentPreview(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
+        if (docInputRef.current) docInputRef.current.value = '';
+    };
+
+    // Rename Channel Tab Handler
+    const handleStartRename = (channel: ChatChannel) => {
+        setRenameChannelInput(channel.name);
+        setRenameModalOpen(true);
+    };
+
+    const handleSaveRename = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedChannel || !renameChannelInput.trim() || renamingLoading) return;
+        const newName = renameChannelInput.trim();
+        if (newName === selectedChannel.name) {
+            setRenameModalOpen(false);
+            return;
+        }
+
+        setRenamingLoading(true);
+        const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content;
+
+        try {
+            const res = await fetch(route('chat.update-channel', selectedChannel.id), {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken || '',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({ name: newName }),
+            });
+
+            if (res.ok) {
+                setChannels((prev) =>
+                    prev.map((c) => (c.id === selectedChannel.id ? { ...c, name: newName } : c))
+                );
+                setSelectedChannel((prev) => (prev ? { ...prev, name: newName } : null));
+                setRenameModalOpen(false);
+                fetchMessages(selectedChannel.id, true);
+            }
+        } catch {
+            // Error
+        } finally {
+            setRenamingLoading(false);
+        }
     };
 
     // Send Message
@@ -309,6 +405,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                 if (data.message) {
                     setMessages((prev) => [...prev, data.message]);
                     prevLatestMsgIdRef.current = data.message.id;
+                    setTimeout(() => scrollToBottom('smooth'), 50);
                 }
                 setInputText('');
                 clearAttachment();
@@ -357,16 +454,17 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: '100%', opacity: 0 }}
                     transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+                    onAnimationComplete={() => scrollToBottom('auto')}
                     onClick={(e) => e.stopPropagation()}
                     className="relative w-full sm:w-[460px] md:w-[490px] h-full sm:h-[95vh] sm:my-auto sm:mr-4 rounded-none sm:rounded-3xl bg-card border-l sm:border border-border/80 shadow-2xl flex flex-col overflow-hidden z-50"
                 >
                     {/* Header in Distinct Navy Theme */}
                     <div className="px-4 py-3.5 bg-[#1F3345] text-[#F0EDE5] border-b border-[#14222E] flex items-center justify-between shrink-0 shadow-md">
                         <div className="flex items-center gap-3">
-                            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#B54745] to-[#C78F57] text-white flex items-center justify-center shadow-md font-bold">
+                            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#B54745] to-[#C78F57] text-white flex items-center justify-center shadow-md font-bold shrink-0">
                                 <MessageSquare className="h-5 w-5" />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                     <h3 className="text-sm font-black text-white tracking-tight">
                                         HS Team Chat
@@ -376,13 +474,38 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                         Live
                                     </span>
                                 </div>
-                                <p className="text-[11px] text-[#F0EDE5]/70 truncate max-w-[200px]">
-                                    {selectedChannel ? `#${selectedChannel.name}` : 'Company Coordination'}
-                                </p>
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                    <p className="text-[11px] text-[#F0EDE5]/70 truncate max-w-[170px] sm:max-w-[200px]">
+                                        {selectedChannel ? `#${selectedChannel.name}` : 'Company Coordination'}
+                                    </p>
+                                    {selectedChannel && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStartRename(selectedChannel)}
+                                            className="text-[#85ABAB] hover:text-white p-0.5 rounded hover:bg-white/10 transition-colors shrink-0"
+                                            title="Rename this chat tab"
+                                        >
+                                            <Pencil className="h-3 w-3" />
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
                         <div className="flex items-center gap-1.5">
+                            {/* Rename Tab Button */}
+                            {selectedChannel && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleStartRename(selectedChannel)}
+                                    className="px-2 py-1 rounded-lg text-xs font-bold text-[#F0EDE5] bg-white/10 hover:bg-white/20 transition-colors flex items-center gap-1 shrink-0"
+                                    title="Rename this chat tab"
+                                >
+                                    <Pencil className="h-3.5 w-3.5 text-[#C78F57]" />
+                                    <span className="hidden sm:inline">Rename</span>
+                                </button>
+                            )}
+
                             {/* Manage Members Button */}
                             {selectedChannel && (
                                 <button
@@ -447,7 +570,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                     </div>
 
                     {/* Messages Scroll Area */}
-                    <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-background/50">
+                    <div ref={messagesContainerRef} className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-background/50">
                         {loadingMessages ? (
                             <div className="flex items-center justify-center h-48 text-muted-foreground text-xs font-medium">
                                 Loading conversation...
@@ -486,7 +609,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                         )}
 
                                         <div
-                                            className={`max-w-[78%] rounded-2xl p-3 shadow-xs space-y-1 ${
+                                            className={`max-w-[82%] sm:max-w-[78%] rounded-2xl p-3 shadow-xs space-y-1 ${
                                                 isMe
                                                     ? 'bg-[#B54745] text-white rounded-br-xs'
                                                     : 'bg-card border border-border/80 text-foreground rounded-bl-xs'
@@ -505,7 +628,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
 
                                             {/* Photo Attachment if present */}
                                             {msg.attachment_url && msg.attachment_type === 'image' && (
-                                                <div className="rounded-xl overflow-hidden my-1 max-h-48">
+                                                <div className="rounded-xl overflow-hidden my-1 max-h-56">
                                                     <a href={msg.attachment_url} target="_blank" rel="noopener noreferrer">
                                                         <img
                                                             src={msg.attachment_url}
@@ -516,17 +639,33 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                                 </div>
                                             )}
 
-                                            {/* File link if not image */}
+                                            {/* File link if document / other file */}
                                             {msg.attachment_url && msg.attachment_type !== 'image' && (
-                                                <a
-                                                    href={msg.attachment_url}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="flex items-center gap-2 p-2 rounded-xl bg-black/10 text-xs font-semibold underline"
-                                                >
-                                                    <Paperclip className="h-3.5 w-3.5 shrink-0" />
-                                                    <span className="truncate">{msg.attachment_name || 'Download File'}</span>
-                                                </a>
+                                                <div className="my-1.5">
+                                                    <a
+                                                        href={msg.attachment_url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        download={msg.attachment_name || true}
+                                                        className={`flex items-center gap-2.5 p-2.5 rounded-xl text-xs font-semibold transition-all group ${
+                                                            isMe
+                                                                ? 'bg-black/25 hover:bg-black/35 text-white'
+                                                                : 'bg-muted/80 hover:bg-muted border border-border/80 text-foreground'
+                                                        }`}
+                                                    >
+                                                        <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                                            isMe ? 'bg-white/20 text-white' : 'bg-primary/10 text-primary'
+                                                        }`}>
+                                                            <FileText className="h-4 w-4" />
+                                                        </div>
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate font-bold text-xs">{msg.attachment_name || 'Attached File'}</p>
+                                                            <p className={`text-[10px] ${isMe ? 'text-white/80' : 'text-muted-foreground'} flex items-center gap-1`}>
+                                                                <Download className="h-3 w-3" /> Click to download
+                                                            </p>
+                                                        </div>
+                                                    </a>
+                                                </div>
                                             )}
 
                                             {/* Message text */}
@@ -550,22 +689,31 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                     </div>
 
                     {/* Attachment preview row */}
-                    {attachmentPreview && (
-                        <div className="px-4 py-2 border-t border-border/80 bg-accent/20 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <img
-                                    src={attachmentPreview}
-                                    alt="Preview"
-                                    className="h-10 w-10 rounded-lg object-cover ring-1 ring-border"
-                                />
-                                <div className="text-xs">
-                                    <p className="font-semibold text-foreground truncate max-w-[200px]">
-                                        {attachment?.name}
+                    {attachment && (
+                        <div className="px-4 py-2 border-t border-border/80 bg-accent/30 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                {attachmentPreview ? (
+                                    <img
+                                        src={attachmentPreview}
+                                        alt="Preview"
+                                        className="h-10 w-10 rounded-lg object-cover ring-1 ring-border shrink-0"
+                                    />
+                                ) : (
+                                    <div className="h-10 w-10 rounded-lg bg-[#1F3345] text-[#85ABAB] flex items-center justify-center shrink-0">
+                                        <FileText className="h-5 w-5" />
+                                    </div>
+                                )}
+                                <div className="text-xs min-w-0">
+                                    <p className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-[260px]">
+                                        {attachment.name}
                                     </p>
-                                    <p className="text-[10px] text-muted-foreground">Ready to send</p>
+                                    <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+                                        <span>{formatFileSize(attachment.size)}</span>
+                                        <span>• Ready to send</span>
+                                    </p>
                                 </div>
                             </div>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 rounded-lg" onClick={clearAttachment}>
+                            <Button size="icon" variant="ghost" className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground" onClick={clearAttachment}>
                                 <X className="h-4 w-4" />
                             </Button>
                         </div>
@@ -574,22 +722,43 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                     {/* Composer Bottom Input */}
                     <form
                         onSubmit={handleSendMessage}
-                        className="p-3 border-t border-border/80 bg-card flex items-center gap-2 shrink-0"
+                        className="p-3 border-t border-border/80 bg-card flex items-center gap-1.5 shrink-0"
                     >
+                        {/* Hidden Photo input */}
                         <input
                             type="file"
                             ref={fileInputRef}
                             onChange={handleFileChange}
-                            accept="image/*,.pdf,.docx"
+                            accept="image/*"
                             className="hidden"
                         />
+                        {/* Hidden Document / File input */}
+                        <input
+                            type="file"
+                            ref={docInputRef}
+                            onChange={handleFileChange}
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar,.7z,.ai,.eps,.psd,image/*"
+                            className="hidden"
+                        />
+
+                        {/* Attach File Button */}
+                        <button
+                            type="button"
+                            onClick={() => docInputRef.current?.click()}
+                            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                            title="Upload File (PDF, DOCX, XLSX, ZIP, etc.)"
+                        >
+                            <Paperclip className="h-5 w-5 text-[#85ABAB]" />
+                        </button>
+
+                        {/* Attach Photo Button */}
                         <button
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
-                            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-                            title="Attach Photo or Document"
+                            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                            title="Upload Photo or Image"
                         >
-                            <ImageIcon className="h-5 w-5 text-[#85ABAB]" />
+                            <ImageIcon className="h-5 w-5 text-[#C78F57]" />
                         </button>
 
                         <input
@@ -727,6 +896,82 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                             );
                                         })
                                     )}
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    {/* Rename Tab Modal */}
+                    <AnimatePresence>
+                        {renameModalOpen && (
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="absolute inset-0 bg-background/95 backdrop-blur-md z-60 p-5 flex flex-col justify-center items-center"
+                            >
+                                <div className="w-full max-w-sm bg-card border border-border p-5 rounded-2xl shadow-2xl space-y-4">
+                                    <div className="flex items-center justify-between border-b border-border pb-3">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-8 w-8 rounded-xl bg-[#1F3345] text-[#C78F57] flex items-center justify-center font-bold shrink-0">
+                                                <Pencil className="h-4 w-4" />
+                                            </div>
+                                            <div>
+                                                <h4 className="text-sm font-bold text-foreground">
+                                                    Rename Chat Tab
+                                                </h4>
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    Update room title for all team members
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setRenameModalOpen(false)}
+                                            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent"
+                                        >
+                                            <X className="h-4 w-4" />
+                                        </button>
+                                    </div>
+
+                                    <form onSubmit={handleSaveRename} className="space-y-3.5">
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-semibold text-foreground">
+                                                Chat Tab Name
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={renameChannelInput}
+                                                onChange={(e) => setRenameChannelInput(e.target.value)}
+                                                placeholder="Enter chat tab name..."
+                                                autoFocus
+                                                maxLength={100}
+                                                required
+                                                className="w-full h-10 px-3.5 rounded-xl border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#C78F57]"
+                                            />
+                                        </div>
+
+                                        <div className="flex items-center justify-end gap-2 pt-1">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => setRenameModalOpen(false)}
+                                                disabled={renamingLoading}
+                                            >
+                                                Cancel
+                                            </Button>
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={!renameChannelInput.trim() || renamingLoading}
+                                                className="bg-[#B54745] hover:bg-[#A03B39] text-white font-bold gap-1.5"
+                                            >
+                                                {renamingLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                                <span>Save Name</span>
+                                            </Button>
+                                        </div>
+                                    </form>
                                 </div>
                             </motion.div>
                         )}

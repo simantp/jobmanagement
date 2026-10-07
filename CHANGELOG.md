@@ -2,6 +2,26 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.32.0] - 2026-10-07: Team Chat File Uploads, Chat Tab Renaming, and Instant Auto-Scroll
+
+### Added & Enhanced
+- **Comprehensive File Upload in Team Chat (`ChatController.php`, `ChatDrawer.tsx`)**:
+  - Expanded accepted chat attachments to support files, documents, spreadsheets, vector designs, and images up to 25MB (`.pdf, .doc, .docx, .xls, .xlsx, .csv, .txt, .zip, .rar, .7z, .ai, .eps, .psd, images`).
+  - Added dedicated "Attach File" (`Paperclip`) and "Attach Photo" (`ImageIcon`) buttons to the composer.
+  - Implemented full attachment preview bar showing file icons, names, and formatted file sizes before dispatch.
+  - Rendered interactive download cards for documents/files and image previews for photos.
+- **Chat Tab Renaming Engine (`ChatController.php`, `routes/web.php`, `ChatDrawer.tsx`)**:
+  - Added `PATCH /api/chat/channels/{channel}` endpoint allowing staff and admins to rename chat rooms and tabs.
+  - Added inline Pencil action in the Navy header and header action bar triggering a "Rename Chat Tab" dialog.
+  - Optimistically updates channel tabs across the UI and logs an audit announcement message in the conversation.
+- **Instant Auto-Scroll to Latest Message (`ChatDrawer.tsx`)**:
+  - Re-architected drawer scroll engine with `messagesContainerRef` and progressive scroll timing sequence (immediate, 80ms, 220ms, 450ms).
+  - Integrated with Framer Motion `onAnimationComplete` hook to ensure latest messages are always in view immediately upon opening the drawer.
+- **Testing & Quality Assurance (`GroupChatTest.php`)**:
+  - Added automated tests verifying channel tab renaming and file attachment transmission.
+  - All 140 feature and unit tests pass with 0 failures (`140 passed, 705 assertions`).
+  - Compiled fresh Vite assets with 0 errors.
+
 ## [1.31.0] - 2026-10-07: Client Autocomplete & Directory Selection on Lead Creation
 
 ### Added & Enhanced

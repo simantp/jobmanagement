@@ -562,3 +562,62 @@ Searches active client records for autocompletion and dropdown selection during 
 
 
 
+
+
+---
+
+## 15. Real-Time Group & Team Chat Endpoints
+
+### `GET /api/chat/channels`
+Retrieves all accessible chat channels for the authenticated user (General Announcements, Team squad channels, and Job-specific chat rooms) along with unread counters and latest message preview.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK`
+
+### `GET /api/chat/channels/{channel}/messages`
+Fetches conversation history for the specified channel and immediately marks messages as read for the current user.
+- **Access**: Authenticated (`auth` - channel member or admin)
+- **Responses**: `200 OK`
+
+### `POST /api/chat/channels/{channel}/messages`
+Posts a new text message and/or file attachment to the channel. Automatically dispatches lock-screen push notifications to other members.
+- **Access**: Authenticated (`auth` - channel member or admin)
+- **Content-Type**: `multipart/form-data`
+- **Payload Parameters**:
+  - `message` (string, optional, max:5000): Message text.
+  - `attachment` (file, optional, max:25MB): Supported formats include images (`jpeg, png, jpg, webp, gif, svg`) and files/documents (`pdf, doc, docx, xls, xlsx, csv, txt, zip, rar, 7z, ai, eps, psd`).
+- **Responses**: `200 OK`
+
+### `PATCH /api/chat/channels/{channel}`
+Renames the chat tab / channel title for all members. Automatically records an audit announcement in the conversation.
+- **Access**: Authenticated (`auth` - channel member or admin)
+- **Payload Parameters**:
+  - `name` (string, required, min:1, max:100): New channel/tab title.
+  - `description` (string, optional, max:255): Channel purpose description.
+- **Responses**: `200 OK`
+
+### `POST /api/chat/channels/{channel}/read`
+Explicitly marks all messages in the channel as read.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK`
+
+### `POST /api/chat/jobs/{job}/room`
+Creates or retrieves a dedicated, on-the-fly collaboration room for a specific job ticket.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK`
+
+### `GET /api/chat/channels/{channel}/members`
+Lists all members in the channel along with all active staff eligible to be added.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK`
+
+### `POST /api/chat/channels/{channel}/members`
+Adds a staff member to the channel.
+- **Access**: Admin or channel creator
+- **Payload**:
+  - `user_id` (integer, required, exists:users,id)
+- **Responses**: `200 OK`
+
+### `DELETE /api/chat/channels/{channel}/members/{targetUser}`
+Removes a staff member from the channel or allows a member to leave.
+- **Access**: Admin, channel creator, or target user leaving
+- **Responses**: `200 OK`
