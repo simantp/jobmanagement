@@ -9,6 +9,7 @@ use App\Models\JobAttachment;
 use App\Models\JobNote;
 use App\Models\JobTicket;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 class NotificationService
 {
@@ -77,7 +78,7 @@ class NotificationService
         $jobType = $job->status === 'lead' ? 'Lead' : 'Job';
         $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
         $actionUrl = route($route, $job->id).'#note-'.$note->id;
-        $snippet = mb_strimwidth($note->content, 0, 90, '...');
+        $snippet = Str::limit($note->content, 90, '...');
 
         foreach ($taggedUsers as $taggedUser) {
             if ($taggedUser->id === $actor->id) {
@@ -112,7 +113,7 @@ class NotificationService
         $route = $job->status === 'lead' ? 'leads.show' : 'jobs.show';
         $actionUrl = route($route, $job->id).'#note-'.$note->id;
 
-        $snippet = mb_strimwidth($note->content, 0, 80, '...');
+        $snippet = Str::limit($note->content, 80, '...');
 
         self::notifyJobEvent(
             job: $job,
@@ -235,7 +236,7 @@ class NotificationService
     public static function notifyQuoteChangesRequested(JobTicket $job, string $clientName, string $comment): void
     {
         $actionUrl = route('jobs.show', $job->id);
-        $snippet = mb_strimwidth($comment, 0, 80, '...');
+        $snippet = Str::limit($comment, 80, '...');
 
         self::notifyJobEvent(
             job: $job,
@@ -334,7 +335,7 @@ class NotificationService
             ->wherePivot('is_muted', false)
             ->get();
 
-        $snippet = mb_strimwidth($message->message, 0, 90, '...');
+        $snippet = Str::limit($message->message, 90, '...');
         $channelTitle = $channel->name;
 
         foreach ($recipients as $recipient) {
