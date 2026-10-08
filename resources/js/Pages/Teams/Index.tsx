@@ -345,7 +345,7 @@ export default function TeamsIndex({
                     </Link>
                     <Link
                         href={route('teams.index')}
-                        className="px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-[#EA580C] text-white shadow-sm"
+                        className="px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 bg-[#22396F] text-[#FCF1D0] shadow-sm"
                     >
                         <Briefcase className="h-4 w-4" />
                         <span>Teams & Crews</span>
@@ -436,7 +436,7 @@ export default function TeamsIndex({
                 {/* Teams Grid / Empty State */}
                 {teams.data.length === 0 ? (
                     <div className="text-center py-16 px-4 rounded-2xl border border-dashed border-border/80 bg-card/40">
-                        <div className="mx-auto w-14 h-14 rounded-2xl bg-orange-500/10 text-[#EA580C] flex items-center justify-center mb-3">
+                        <div className="mx-auto w-14 h-14 rounded-2xl bg-[#22396F]/10 text-[#22396F] dark:text-[#FCF1D0] flex items-center justify-center mb-3">
                             <Briefcase className="h-7 w-7" />
                         </div>
                         <h3 className="text-base font-bold text-foreground">
@@ -573,7 +573,7 @@ export default function TeamsIndex({
                                         <div className="p-2.5 rounded-xl bg-secondary/50 border border-border/60 mb-3 flex items-center justify-between">
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <Avatar className="h-7 w-7 text-[10px] ring-1 ring-border">
-                                                    <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold">
+                                                    <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
                                                         {getInitials(team.leader?.name)}
                                                     </AvatarFallback>
                                                 </Avatar>
@@ -686,7 +686,7 @@ export default function TeamsIndex({
                 <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-lg font-black">
-                            <span className="p-2 rounded-xl bg-orange-500/10 text-[#EA580C]">
+                            <span className="p-2 rounded-xl bg-[#22396F]/10 text-[#22396F] dark:text-[#FCF1D0]">
                                 <Briefcase className="h-5 w-5" />
                             </span>
                             Create New Team / Squad

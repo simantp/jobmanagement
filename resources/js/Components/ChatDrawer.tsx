@@ -13,24 +13,36 @@ import {
     VolumeX,
     Check,
     CheckCheck,
-    Minimize2,
-    Maximize2,
     Paperclip,
-    AlertCircle,
-    ChevronDown,
+    ChevronRight,
+    Search,
     UserPlus,
     UserMinus,
-    ShieldCheck,
-    Trash2,
     Pencil,
     FileText,
     Download,
     Loader2,
+    Palette,
+    Menu,
+    Plus,
+    Hash,
+    Building2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/ui/button';
 import { formatTimeAgo } from '@/lib/utils';
+import { usePanelTheme } from '@/lib/panelTheme';
+import { PanelThemeModal } from '@/Components/PanelThemeModal';
+
+interface ActiveJobItem {
+    id: number;
+    job_number: string;
+    title: string;
+    client_name: string;
+    stage_name: string;
+    stage_color: string;
+}
 
 interface ChatDrawerProps {
     isOpen: boolean;
@@ -43,6 +55,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
     const currentUser = auth.user;
 
     const [channels, setChannels] = useState<ChatChannel[]>([]);
+    const [activeJobs, setActiveJobs] = useState<ActiveJobItem[]>([]);
     const [selectedChannel, setSelectedChannel] = useState<ChatChannel | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [loadingChannels, setLoadingChannels] = useState(false);
@@ -53,7 +66,15 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
     const [sending, setSending] = useState(false);
     const [totalUnread, setTotalUnread] = useState(0);
 
+    // Sidebar states
+    const [sidebarSearch, setSidebarSearch] = useState('');
     const [filterTab, setFilterTab] = useState<'all' | 'general' | 'team' | 'job'>('all');
+    const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+    // Theme Customizer Modal State
+    const { themeConfig } = usePanelTheme();
+    const [themeModalOpen, setThemeModalOpen] = useState(false);
+
     const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
         if (typeof window === 'undefined') return true;
         return localStorage.getItem('hs_chat_sound') !== 'false';
@@ -72,6 +93,11 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
     const [renameModalOpen, setRenameModalOpen] = useState(false);
     const [renameChannelInput, setRenameChannelInput] = useState('');
     const [renamingLoading, setRenamingLoading] = useState(false);
+
+    // Message Inline Editing State
+    const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
+    const [editMessageInput, setEditMessageInput] = useState('');
+    const [savingEditLoading, setSavingEditLoading] = useState(false);
 
     const messagesContainerRef = useRef<HTMLDivElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -161,7 +187,6 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
 
     // Audio chime & mobile vibration feedback
     const notifyNewMessage = useCallback(() => {
-        // 1. Mobile Vibration (Haptic feedback)
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             try {
                 navigator.vibrate([100, 50, 100]);
@@ -170,7 +195,6 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
             }
         }
 
-        // 2. Audible Sound
         if (!soundEnabled) return;
         try {
             const AudioCtx =
@@ -183,30 +207,31 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = 'sine';
-            osc.frequency.setValueAtTime(987.77, now); // B5 tone
+            osc.frequency.setValueAtTime(659.25, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
             gain.gain.setValueAtTime(0.12, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
             osc.connect(gain);
             gain.connect(ctx.destination);
             osc.start(now);
-            osc.stop(now + 0.3);
+            osc.stop(now + 0.28);
         } catch {
-            // Audio context restricted
+            // Audio policy
         }
     }, [soundEnabled]);
 
-    // Fetch Channels
+    // Fetch channels & active jobs
     const fetchChannels = useCallback(async () => {
         try {
             const res = await fetch(route('chat.channels'), {
-                headers: { 'Accept': 'application/json' },
+                headers: { Accept: 'application/json' },
             });
             if (res.ok) {
                 const data = await res.json();
                 setChannels(data.channels || []);
+                setActiveJobs(data.active_jobs || []);
                 setTotalUnread(data.total_unread || 0);
 
-                // Auto-select initial channel or default general
                 if (!selectedChannel && data.channels?.length > 0) {
                     const match = initialChannelId
                         ? data.channels.find((c: ChatChannel) => c.id === initialChannelId)
@@ -224,7 +249,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         if (!silent) setLoadingMessages(true);
         try {
             const res = await fetch(route('chat.messages', channelId), {
-                headers: { 'Accept': 'application/json' },
+                headers: { Accept: 'application/json' },
             });
             if (res.ok) {
                 const data = await res.json();
@@ -232,7 +257,12 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
 
                 setMessages((prev) => {
                     const latest = newMessages[newMessages.length - 1];
-                    if (latest && prevLatestMsgIdRef.current && latest.id > prevLatestMsgIdRef.current && latest.user.id !== currentUser.id) {
+                    if (
+                        latest &&
+                        prevLatestMsgIdRef.current &&
+                        latest.id > prevLatestMsgIdRef.current &&
+                        latest.user.id !== currentUser.id
+                    ) {
                         notifyNewMessage();
                     }
                     if (latest) {
@@ -248,6 +278,38 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         }
     }, [currentUser.id, notifyNewMessage]);
 
+    // Select or create job-specific room
+    const handleSelectJobRoom = async (job: ActiveJobItem) => {
+        const existing = channels.find((c) => c.job_ticket?.id === job.id);
+        if (existing) {
+            setSelectedChannel(existing);
+            setMobileSidebarOpen(false);
+            return;
+        }
+
+        try {
+            const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content;
+            const res = await fetch(route('chat.job-room', job.id), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken || '',
+                    Accept: 'application/json',
+                },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.channel) {
+                    await fetchChannels();
+                    setSelectedChannel(data.channel);
+                    setMobileSidebarOpen(false);
+                }
+            }
+        } catch {
+            // Ignore
+        }
+    };
+
     // Initial load & Polling
     useEffect(() => {
         if (!isOpen) return;
@@ -258,14 +320,12 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         if (!selectedChannel || !isOpen) return;
         fetchMessages(selectedChannel.id);
 
-        // Real-Time Polling every 3.5 seconds when chat is open
         const interval = setInterval(() => {
             fetchMessages(selectedChannel.id, true);
-            fetchChannels();
-        }, 3500);
+        }, 5000);
 
         return () => clearInterval(interval);
-    }, [selectedChannel, isOpen, fetchMessages, fetchChannels]);
+    }, [selectedChannel, isOpen, fetchMessages]);
 
     const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
         if (messagesContainerRef.current) {
@@ -283,10 +343,8 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         }
     }, []);
 
-    // When drawer is opened or channel changes, auto-scroll to the bottom immediately and progressively
     useEffect(() => {
         if (!isOpen) return;
-
         scrollToBottom('auto');
         const t1 = setTimeout(() => scrollToBottom('auto'), 80);
         const t2 = setTimeout(() => scrollToBottom('smooth'), 250);
@@ -299,7 +357,6 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         };
     }, [isOpen, selectedChannel?.id, scrollToBottom]);
 
-    // Scroll to bottom on new messages or channel switch
     useEffect(() => {
         if (messages.length > 0) {
             scrollToBottom('auto');
@@ -354,7 +411,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': csrfToken || '',
-                    'Accept': 'application/json',
+                    Accept: 'application/json',
                 },
                 body: JSON.stringify({ name: newName }),
             });
@@ -371,6 +428,50 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
             // Error
         } finally {
             setRenamingLoading(false);
+        }
+    };
+
+    // Message Editing Handlers
+    const handleStartEditMessage = (msg: ChatMessage) => {
+        setEditingMessageId(msg.id);
+        setEditMessageInput(msg.message);
+    };
+
+    const handleCancelEditMessage = () => {
+        setEditingMessageId(null);
+        setEditMessageInput('');
+    };
+
+    const handleSaveEditMessage = async (msgId: number) => {
+        if (!selectedChannel || !editMessageInput.trim() || savingEditLoading) return;
+        setSavingEditLoading(true);
+        const csrfToken = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content;
+
+        try {
+            const res = await fetch(route('chat.update-message', [selectedChannel.id, msgId]), {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken || '',
+                    Accept: 'application/json',
+                },
+                body: JSON.stringify({ message: editMessageInput.trim() }),
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                if (data.message) {
+                    setMessages((prev) =>
+                        prev.map((m) => (m.id === msgId ? { ...m, message: data.message.message, updated_at: data.message.updated_at } : m))
+                    );
+                }
+                setEditingMessageId(null);
+                setEditMessageInput('');
+            }
+        } catch {
+            // Error
+        } finally {
+            setSavingEditLoading(false);
         }
     };
 
@@ -395,7 +496,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                 method: 'POST',
                 headers: {
                     'X-CSRF-TOKEN': csrfToken || '',
-                    'Accept': 'application/json',
+                    Accept: 'application/json',
                 },
                 body: formData,
             });
@@ -425,10 +526,31 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         });
     };
 
+    // Filter channels & jobs
+    const query = sidebarSearch.toLowerCase().trim();
+
     const filteredChannels = channels.filter((c) => {
-        if (filterTab === 'general') return c.type === 'general';
-        if (filterTab === 'team') return c.type === 'team';
-        if (filterTab === 'job') return c.type === 'job';
+        if (filterTab === 'general' && c.type !== 'general') return false;
+        if (filterTab === 'team' && c.type !== 'team') return false;
+        if (filterTab === 'job' && c.type !== 'job') return false;
+
+        if (query) {
+            const matchName = c.name.toLowerCase().includes(query);
+            const matchDesc = c.description?.toLowerCase().includes(query);
+            const matchJob = c.job_ticket?.job_number.toLowerCase().includes(query);
+            return matchName || matchDesc || matchJob;
+        }
+        return true;
+    });
+
+    const filteredActiveJobs = activeJobs.filter((j) => {
+        if (filterTab === 'general' || filterTab === 'team') return false;
+        if (query) {
+            const matchNum = j.job_number.toLowerCase().includes(query);
+            const matchTitle = j.title?.toLowerCase().includes(query);
+            const matchClient = j.client_name?.toLowerCase().includes(query);
+            return matchNum || matchTitle || matchClient;
+        }
         return true;
     });
 
@@ -437,18 +559,18 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
     return (
         <AnimatePresence>
             <div className="fixed inset-0 z-50 flex justify-end">
-                {/* Click outside backdrop: Works on both desktop and mobile */}
+                {/* Backdrop Overlay */}
                 <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.2 }}
                     onClick={onClose}
-                    className="fixed inset-0 bg-black/45 backdrop-blur-xs z-50 cursor-pointer"
+                    className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 cursor-pointer"
                     title="Click outside to close chat"
                 />
 
-                {/* Chat Panel Window */}
+                {/* Main Split Chat Window (Wider for Inside Sidebar) */}
                 <motion.aside
                     initial={{ x: '100%', opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
@@ -456,341 +578,609 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                     transition={{ type: 'spring', damping: 28, stiffness: 280 }}
                     onAnimationComplete={() => scrollToBottom('auto')}
                     onClick={(e) => e.stopPropagation()}
-                    className="relative w-full sm:w-[460px] md:w-[490px] h-full sm:h-[95vh] sm:my-auto sm:mr-4 rounded-none sm:rounded-3xl bg-card border-l sm:border border-border/80 shadow-2xl flex flex-col overflow-hidden z-50"
+                    className="relative w-full sm:w-[760px] md:w-[860px] lg:w-[940px] max-w-full h-full sm:h-[94vh] sm:my-auto sm:mr-4 rounded-none sm:rounded-3xl bg-card border-l sm:border border-border/80 shadow-2xl flex flex-col md:flex-row overflow-hidden z-50"
                 >
-                    {/* Header in Distinct Navy Theme */}
-                    <div className="px-4 py-3.5 bg-[#1F3345] text-[#F0EDE5] border-b border-[#14222E] flex items-center justify-between shrink-0 shadow-md">
-                        <div className="flex items-center gap-3">
-                            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#B54745] to-[#C78F57] text-white flex items-center justify-center shadow-md font-bold shrink-0">
-                                <MessageSquare className="h-5 w-5" />
-                            </div>
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2">
-                                    <h3 className="text-sm font-black text-white tracking-tight">
-                                        HS Team Chat
-                                    </h3>
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#85ABAB]/20 text-[#85ABAB] border border-[#85ABAB]/30">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-[#85ABAB] animate-ping" />
-                                        Live
+                    {/* INSIDE SIDEBAR: Channel & Job Picker */}
+                    <div
+                        className={`w-full md:w-72 lg:w-80 shrink-0 border-r border-border/70 flex flex-col bg-card/95 z-20 ${
+                            mobileSidebarOpen ? 'flex h-full absolute inset-0 md:relative' : 'hidden md:flex'
+                        }`}
+                    >
+                        {/* Sidebar Header */}
+                        <div
+                            className="p-3.5 border-b flex items-center justify-between shrink-0"
+                            style={{
+                                backgroundColor: themeConfig.headerBg,
+                                borderColor: themeConfig.headerBorder,
+                                color: themeConfig.headerText,
+                            }}
+                        >
+                            <div className="flex items-center gap-2.5">
+                                <div
+                                    className="h-8 w-8 rounded-xl flex items-center justify-center font-bold shadow-xs shrink-0"
+                                    style={{
+                                        backgroundColor: themeConfig.accentColor,
+                                        color: themeConfig.accentText,
+                                    }}
+                                >
+                                    <MessageSquare className="h-4 w-4" />
+                                </div>
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-wider" style={{ color: themeConfig.headerText }}>
+                                        Conversations
+                                    </h4>
+                                    <span className="text-[10px]" style={{ color: themeConfig.headerSubtext }}>
+                                        Main channels & Job rooms
                                     </span>
                                 </div>
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                    <p className="text-[11px] text-[#F0EDE5]/70 truncate max-w-[170px] sm:max-w-[200px]">
-                                        {selectedChannel ? `#${selectedChannel.name}` : 'Company Coordination'}
-                                    </p>
-                                    {selectedChannel && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleStartRename(selectedChannel)}
-                                            className="text-[#85ABAB] hover:text-white p-0.5 rounded hover:bg-white/10 transition-colors shrink-0"
-                                            title="Rename this chat tab"
-                                        >
-                                            <Pencil className="h-3 w-3" />
-                                        </button>
-                                    )}
-                                </div>
+                            </div>
+
+                            {/* Mobile Close Sidebar Button */}
+                            <button
+                                type="button"
+                                onClick={() => setMobileSidebarOpen(false)}
+                                className="md:hidden p-1.5 rounded-lg hover:bg-white/10"
+                                style={{ color: themeConfig.headerText }}
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        {/* Search Toolbar */}
+                        <div className="p-3 border-b border-border/60 bg-accent/20 space-y-2 shrink-0">
+                            <div className="relative">
+                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                                <input
+                                    type="text"
+                                    value={sidebarSearch}
+                                    onChange={(e) => setSidebarSearch(e.target.value)}
+                                    placeholder="Search chats or job #..."
+                                    className="w-full h-8 pl-8 pr-7 rounded-xl border border-border/70 bg-background/90 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary"
+                                />
+                                {sidebarSearch && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSidebarSearch('')}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
+                                    >
+                                        <X className="h-3 w-3" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Category Filter Pills */}
+                            <div className="grid grid-cols-4 gap-1 p-0.5 rounded-xl bg-background/60 border border-border/60 text-[10px] font-bold">
+                                {(
+                                    [
+                                        { id: 'all', label: 'All' },
+                                        { id: 'general', label: 'Main' },
+                                        { id: 'team', label: 'Squads' },
+                                        { id: 'job', label: 'Jobs' },
+                                    ] as const
+                                ).map((tab) => (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setFilterTab(tab.id)}
+                                        className={`py-1 rounded-lg transition-all ${
+                                            filterTab === tab.id
+                                                ? 'bg-card text-foreground font-black shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
-                            {/* Rename Tab Button */}
-                            {selectedChannel && (
-                                <button
-                                    type="button"
-                                    onClick={() => handleStartRename(selectedChannel)}
-                                    className="px-2 py-1 rounded-lg text-xs font-bold text-[#F0EDE5] bg-white/10 hover:bg-white/20 transition-colors flex items-center gap-1 shrink-0"
-                                    title="Rename this chat tab"
-                                >
-                                    <Pencil className="h-3.5 w-3.5 text-[#C78F57]" />
-                                    <span className="hidden sm:inline">Rename</span>
-                                </button>
-                            )}
+                        {/* Scrollable Channels & Jobs List */}
+                        <div className="flex-1 overflow-y-auto divide-y divide-border/40 p-2 space-y-1">
+                            {/* Active Channels List */}
+                            <div className="space-y-1">
+                                <div className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                                    <span>Chat Rooms ({filteredChannels.length})</span>
+                                </div>
 
-                            {/* Manage Members Button */}
-                            {selectedChannel && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        fetchChannelMembers();
-                                        setMembersModalOpen(true);
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg text-xs font-bold text-[#F0EDE5] bg-white/10 hover:bg-white/20 transition-colors flex items-center gap-1.5"
-                                    title="View & manage group members"
-                                >
-                                    <Users className="h-3.5 w-3.5 text-[#85ABAB]" />
-                                    <span>Staff</span>
-                                </button>
-                            )}
+                                {filteredChannels.length === 0 ? (
+                                    <div className="py-4 text-center text-xs text-muted-foreground">
+                                        No chat channels found.
+                                    </div>
+                                ) : (
+                                    filteredChannels.map((ch) => {
+                                        const isSelected = selectedChannel?.id === ch.id;
+                                        return (
+                                            <button
+                                                key={ch.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedChannel(ch);
+                                                    setMobileSidebarOpen(false);
+                                                }}
+                                                className={`w-full p-2.5 rounded-xl text-left transition-all flex items-start gap-2.5 relative ${
+                                                    isSelected
+                                                        ? 'bg-accent/60 border-l-4 shadow-xs'
+                                                        : 'hover:bg-accent/25 border-l-4 border-transparent'
+                                                }`}
+                                                style={isSelected ? { borderLeftColor: themeConfig.unreadAccent } : {}}
+                                            >
+                                                <div
+                                                    className="h-8 w-8 rounded-xl flex items-center justify-center shrink-0 border text-xs font-bold"
+                                                    style={{
+                                                        backgroundColor: isSelected ? themeConfig.accentColor : 'rgba(100, 116, 139, 0.12)',
+                                                        borderColor: isSelected ? themeConfig.accentColor : 'rgba(100, 116, 139, 0.2)',
+                                                        color: isSelected ? themeConfig.accentText : 'currentColor',
+                                                    }}
+                                                >
+                                                    {ch.type === 'general' && <Sparkles className="h-4 w-4" />}
+                                                    {ch.type === 'team' && <Users className="h-4 w-4" />}
+                                                    {ch.type === 'job' && <Briefcase className="h-4 w-4" />}
+                                                </div>
 
-                            <button
-                                type="button"
-                                onClick={toggleSound}
-                                className="p-1.5 rounded-lg text-[#F0EDE5]/80 hover:text-white hover:bg-white/10 transition-colors"
-                                title={soundEnabled ? 'Mute notification sound' : 'Enable notification sound'}
-                            >
-                                {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-[#B54745]" />}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                className="p-1.5 rounded-lg text-[#F0EDE5]/80 hover:text-white hover:bg-white/10 transition-colors"
-                            >
-                                <X className="h-5 w-5" />
-                            </button>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <span className="text-xs font-bold text-foreground truncate">
+                                                            {ch.name}
+                                                        </span>
+                                                        {ch.unread_count > 0 && (
+                                                            <span
+                                                                className="h-4 min-w-[16px] px-1 rounded-full text-[9px] font-black flex items-center justify-center shrink-0 animate-pulse"
+                                                                style={{
+                                                                    backgroundColor: themeConfig.accentColor,
+                                                                    color: themeConfig.accentText,
+                                                                }}
+                                                            >
+                                                                {ch.unread_count}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                                                        {ch.latest_message
+                                                            ? `${ch.latest_message.sender_name}: ${ch.latest_message.message}`
+                                                            : ch.description || 'No messages yet'}
+                                                    </p>
+                                                </div>
+                                            </button>
+                                        );
+                                    })
+                                )}
+                            </div>
                         </div>
                     </div>
 
-                    {/* Channel Selector Chips Bar */}
-                    <div className="p-2 border-b border-border/80 bg-accent/20 flex items-center gap-1.5 overflow-x-auto shrink-0">
-                        {channels.map((ch) => {
-                            const isSelected = selectedChannel?.id === ch.id;
-                            return (
+                    {/* MAIN CONVERSATION PANE */}
+                    <div className="flex-1 flex flex-col h-full overflow-hidden bg-background/50">
+                        {/* Conversation Header */}
+                        <div
+                            className="px-4 py-3.5 border-b flex items-center justify-between shrink-0 shadow-md"
+                            style={{
+                                backgroundColor: themeConfig.headerBg,
+                                borderColor: themeConfig.headerBorder,
+                                color: themeConfig.headerText,
+                            }}
+                        >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                {/* Mobile Sidebar Drawer Toggle */}
                                 <button
-                                    key={ch.id}
                                     type="button"
-                                    onClick={() => setSelectedChannel(ch)}
-                                    className={`relative px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
-                                        isSelected
-                                            ? 'bg-[#1F3345] text-white shadow-xs'
-                                            : 'bg-background/80 text-muted-foreground hover:text-foreground border border-border/60'
-                                    }`}
+                                    onClick={() => setMobileSidebarOpen(true)}
+                                    className="md:hidden p-1.5 rounded-lg hover:bg-white/10 shrink-0 relative"
+                                    style={{ color: themeConfig.headerText }}
+                                    title="Choose Chat Room"
                                 >
-                                    {ch.type === 'general' && <Sparkles className={`h-3 w-3 ${isSelected ? 'text-[#C78F57]' : 'text-muted-foreground'}`} />}
-                                    {ch.type === 'team' && <Users className={`h-3 w-3 ${isSelected ? 'text-[#85ABAB]' : 'text-muted-foreground'}`} />}
-                                    {ch.type === 'job' && <Briefcase className={`h-3 w-3 ${isSelected ? 'text-[#B54745]' : 'text-muted-foreground'}`} />}
-                                    <span className="truncate max-w-[130px]">{ch.name}</span>
-                                    {ch.unread_count > 0 && (
-                                        <span className="h-4 min-w-[16px] px-1 rounded-full bg-[#B54745] text-[9px] font-black text-white flex items-center justify-center">
-                                            {ch.unread_count}
+                                    <Menu className="h-5 w-5" />
+                                    {totalUnread > 0 && (
+                                        <span className="absolute top-0.5 right-0.5 flex h-2.5 w-2.5">
+                                            <span
+                                                className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
+                                                style={{ backgroundColor: themeConfig.accentColor }}
+                                            />
+                                            <span
+                                                className="relative inline-flex rounded-full h-2.5 w-2.5 animate-pulse"
+                                                style={{ backgroundColor: themeConfig.accentColor }}
+                                            />
                                         </span>
                                     )}
                                 </button>
-                            );
-                        })}
-                    </div>
 
-                    {/* Messages Scroll Area */}
-                    <div ref={messagesContainerRef} className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-background/50">
-                        {loadingMessages ? (
-                            <div className="flex items-center justify-center h-48 text-muted-foreground text-xs font-medium">
-                                Loading conversation...
-                            </div>
-                        ) : messages.length === 0 ? (
-                            <div className="text-center py-12 px-4 space-y-2">
-                                <div className="h-12 w-12 rounded-2xl bg-secondary mx-auto flex items-center justify-center text-muted-foreground">
-                                    <MessageSquare className="h-6 w-6" />
+                                <div
+                                    className="h-9 w-9 rounded-xl flex items-center justify-center shadow-md font-bold shrink-0"
+                                    style={{
+                                        backgroundColor: themeConfig.accentColor,
+                                        color: themeConfig.accentText,
+                                    }}
+                                >
+                                    {selectedChannel?.type === 'general' && <Sparkles className="h-5 w-5" />}
+                                    {selectedChannel?.type === 'team' && <Users className="h-5 w-5" />}
+                                    {selectedChannel?.type === 'job' && <Briefcase className="h-5 w-5" />}
+                                    {!selectedChannel && <MessageSquare className="h-5 w-5" />}
                                 </div>
-                                <h4 className="text-sm font-bold text-foreground">No messages yet</h4>
-                                <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                                    Start the conversation in #{selectedChannel?.name || 'this channel'}. All team members in this group will receive instant alerts.
-                                </p>
-                            </div>
-                        ) : (
-                            messages.map((msg, index) => {
-                                const isMe = msg.user.id === currentUser.id;
-                                const showAvatar =
-                                    index === 0 || messages[index - 1]?.user.id !== msg.user.id;
 
-                                return (
-                                    <div
-                                        key={msg.id}
-                                        className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'}`}
-                                    >
-                                        {!isMe && (
-                                            <div className="w-7 shrink-0">
-                                                {showAvatar && (
-                                                    <Avatar className="h-7 w-7 ring-1 ring-border">
-                                                        <AvatarFallback className="bg-gradient-to-tr from-[#1F3345] to-[#85ABAB] text-white text-[10px] font-bold">
-                                                            {msg.user.name.charAt(0)}
-                                                        </AvatarFallback>
-                                                    </Avatar>
-                                                )}
-                                            </div>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                        <h3 className="text-sm font-black tracking-tight truncate" style={{ color: themeConfig.headerText }}>
+                                            {selectedChannel ? `#${selectedChannel.name}` : 'HS Team Chat'}
+                                        </h3>
+                                        {selectedChannel && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleStartRename(selectedChannel)}
+                                                className="p-1 rounded hover:bg-white/10 transition-colors shrink-0"
+                                                style={{ color: themeConfig.headerSubtext }}
+                                                title="Rename chat tab"
+                                            >
+                                                <Pencil className="h-3 w-3" />
+                                            </button>
                                         )}
+                                    </div>
+                                    <p className="text-[11px] truncate max-w-[200px] sm:max-w-[320px]" style={{ color: themeConfig.headerSubtext }}>
+                                        {selectedChannel?.description || 'Company-wide coordination & work order discussions'}
+                                    </p>
+                                </div>
+                            </div>
 
+                            <div className="flex items-center gap-1 shrink-0">
+                                {/* Manage Members Button */}
+                                {selectedChannel && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            fetchChannelMembers();
+                                            setMembersModalOpen(true);
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-bold hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                                        style={{ color: themeConfig.headerText }}
+                                        title="View & manage group members"
+                                    >
+                                        <Users className="h-3.5 w-3.5" />
+                                        <span className="hidden sm:inline">Staff</span>
+                                    </button>
+                                )}
+
+                                {/* Theme Customizer Button */}
+                                <button
+                                    type="button"
+                                    onClick={() => setThemeModalOpen(true)}
+                                    className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                                    style={{ color: themeConfig.headerText }}
+                                    title="Choose Notification Center & Chat Theme"
+                                >
+                                    <Palette className="h-4 w-4" />
+                                </button>
+
+                                {/* Sound Toggle */}
+                                <button
+                                    type="button"
+                                    onClick={toggleSound}
+                                    className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                                    style={{ color: themeConfig.headerText }}
+                                    title={soundEnabled ? 'Mute notification sound' : 'Enable notification sound'}
+                                >
+                                    {soundEnabled ? (
+                                        <Volume2 className="h-4 w-4" />
+                                    ) : (
+                                        <VolumeX className="h-4 w-4 text-rose-400" />
+                                    )}
+                                </button>
+
+                                {/* Close Button */}
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                                    style={{ color: themeConfig.headerText }}
+                                >
+                                    <X className="h-5 w-5" />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Messages Scroll Area */}
+                        <div ref={messagesContainerRef} className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-background/40">
+                            {loadingMessages ? (
+                                <div className="flex items-center justify-center h-48 text-muted-foreground text-xs font-medium">
+                                    Loading conversation...
+                                </div>
+                            ) : messages.length === 0 ? (
+                                <div className="text-center py-16 px-4 space-y-2">
+                                    <div className="h-12 w-12 rounded-2xl bg-secondary mx-auto flex items-center justify-center text-muted-foreground">
+                                        <MessageSquare className="h-6 w-6" />
+                                    </div>
+                                    <h4 className="text-sm font-bold text-foreground">No messages yet</h4>
+                                    <p className="text-xs text-muted-foreground max-w-xs mx-auto">
+                                        Start the conversation in #{selectedChannel?.name || 'this channel'}. All assigned team members will receive instant alerts.
+                                    </p>
+                                </div>
+                            ) : (
+                                messages.map((msg, index) => {
+                                    const isMe = msg.user.id === currentUser.id;
+                                    const showAvatar =
+                                        index === 0 || messages[index - 1]?.user.id !== msg.user.id;
+
+                                    return (
                                         <div
-                                            className={`max-w-[82%] sm:max-w-[78%] rounded-2xl p-3 shadow-xs space-y-1 ${
-                                                isMe
-                                                    ? 'bg-[#B54745] text-white rounded-br-xs'
-                                                    : 'bg-card border border-border/80 text-foreground rounded-bl-xs'
-                                            }`}
+                                            key={msg.id}
+                                            className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'}`}
                                         >
-                                            {!isMe && showAvatar && (
-                                                <div className="flex items-center gap-1.5 mb-1">
-                                                    <span className="text-[11px] font-extrabold text-[#C78F57] dark:text-[#D8A46E]">
-                                                        {msg.user.name}
-                                                    </span>
-                                                    <span className="text-[9px] uppercase px-1 rounded bg-muted text-muted-foreground font-bold">
-                                                        {msg.user.role}
-                                                    </span>
+                                            {!isMe && (
+                                                <div className="w-7 shrink-0">
+                                                    {showAvatar && (
+                                                        <Avatar className="h-7 w-7 ring-1 ring-border">
+                                                            <AvatarFallback
+                                                                className="text-[10px] font-bold"
+                                                                style={{
+                                                                    backgroundColor: themeConfig.accentColor,
+                                                                    color: themeConfig.accentText,
+                                                                }}
+                                                            >
+                                                                {msg.user.name.charAt(0)}
+                                                            </AvatarFallback>
+                                                        </Avatar>
+                                                    )}
                                                 </div>
                                             )}
-
-                                            {/* Photo Attachment if present */}
-                                            {msg.attachment_url && msg.attachment_type === 'image' && (
-                                                <div className="rounded-xl overflow-hidden my-1 max-h-56">
-                                                    <a href={msg.attachment_url} target="_blank" rel="noopener noreferrer">
-                                                        <img
-                                                            src={msg.attachment_url}
-                                                            alt={msg.attachment_name || 'Attached photo'}
-                                                            className="w-full h-auto object-cover hover:opacity-90 transition-opacity"
-                                                        />
-                                                    </a>
-                                                </div>
-                                            )}
-
-                                            {/* File link if document / other file */}
-                                            {msg.attachment_url && msg.attachment_type !== 'image' && (
-                                                <div className="my-1.5">
-                                                    <a
-                                                        href={msg.attachment_url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        download={msg.attachment_name || true}
-                                                        className={`flex items-center gap-2.5 p-2.5 rounded-xl text-xs font-semibold transition-all group ${
-                                                            isMe
-                                                                ? 'bg-black/25 hover:bg-black/35 text-white'
-                                                                : 'bg-muted/80 hover:bg-muted border border-border/80 text-foreground'
-                                                        }`}
-                                                    >
-                                                        <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                                            isMe ? 'bg-white/20 text-white' : 'bg-primary/10 text-primary'
-                                                        }`}>
-                                                            <FileText className="h-4 w-4" />
-                                                        </div>
-                                                        <div className="min-w-0 flex-1">
-                                                            <p className="truncate font-bold text-xs">{msg.attachment_name || 'Attached File'}</p>
-                                                            <p className={`text-[10px] ${isMe ? 'text-white/80' : 'text-muted-foreground'} flex items-center gap-1`}>
-                                                                <Download className="h-3 w-3" /> Click to download
-                                                            </p>
-                                                        </div>
-                                                    </a>
-                                                </div>
-                                            )}
-
-                                            {/* Message text */}
-                                            <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">
-                                                {msg.message}
-                                            </p>
 
                                             <div
-                                                className={`text-[9px] text-right ${
-                                                    isMe ? 'text-white/70' : 'text-muted-foreground'
+                                                className={`max-w-[82%] sm:max-w-[76%] rounded-2xl p-3 shadow-xs space-y-1 ${
+                                                    isMe
+                                                        ? 'rounded-br-xs'
+                                                        : 'rounded-bl-xs border border-border/80'
                                                 }`}
+                                                style={
+                                                    isMe
+                                                        ? {
+                                                              backgroundColor: themeConfig.bubbleMeBg,
+                                                              color: themeConfig.bubbleMeText,
+                                                          }
+                                                        : {
+                                                              backgroundColor: themeConfig.bubbleOtherBg,
+                                                              color: themeConfig.bubbleOtherText,
+                                                          }
+                                                }
                                             >
-                                                {formatTimeAgo(msg.created_at)}
+                                                {!isMe && showAvatar && (
+                                                    <div className="flex items-center gap-1.5 mb-1">
+                                                        <span className="text-[11px] font-extrabold truncate">
+                                                            {msg.user.name}
+                                                        </span>
+                                                        <span className="text-[9px] uppercase px-1 rounded bg-black/20 font-bold">
+                                                            {msg.user.role}
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                {/* Image Attachment */}
+                                                {msg.attachment_url && msg.attachment_type === 'image' && (
+                                                    <div className="rounded-xl overflow-hidden my-1 max-h-56">
+                                                        <a href={msg.attachment_url} target="_blank" rel="noopener noreferrer">
+                                                            <img
+                                                                src={msg.attachment_url}
+                                                                alt={msg.attachment_name || 'Attached photo'}
+                                                                className="w-full h-auto object-cover hover:opacity-90 transition-opacity"
+                                                            />
+                                                        </a>
+                                                    </div>
+                                                )}
+
+                                                {/* Document / File Attachment */}
+                                                {msg.attachment_url && msg.attachment_type !== 'image' && (
+                                                    <div className="my-1.5">
+                                                        <a
+                                                            href={msg.attachment_url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            download={msg.attachment_name || true}
+                                                            className="flex items-center gap-2.5 p-2.5 rounded-xl text-xs font-semibold transition-all bg-black/20 hover:bg-black/30"
+                                                        >
+                                                            <div className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-white/20">
+                                                                <FileText className="h-4 w-4" />
+                                                            </div>
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="truncate font-bold text-xs">{msg.attachment_name || 'Attached File'}</p>
+                                                                <p className="text-[10px] opacity-80 flex items-center gap-1">
+                                                                    <Download className="h-3 w-3" /> Click to download
+                                                                </p>
+                                                            </div>
+                                                        </a>
+                                                    </div>
+                                                )}
+
+                                                {/* Text message or Inline Editor */}
+                                                {editingMessageId === msg.id ? (
+                                                    <div className="space-y-2 py-1">
+                                                        <textarea
+                                                            value={editMessageInput}
+                                                            onChange={(e) => setEditMessageInput(e.target.value)}
+                                                            rows={2}
+                                                            className="w-full p-2 rounded-xl text-xs bg-black/25 text-inherit border border-white/20 focus:outline-none focus:ring-1 focus:ring-white resize-none"
+                                                            placeholder="Edit your message..."
+                                                            autoFocus
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter' && !e.shiftKey) {
+                                                                    e.preventDefault();
+                                                                    handleSaveEditMessage(msg.id);
+                                                                } else if (e.key === 'Escape') {
+                                                                    handleCancelEditMessage();
+                                                                }
+                                                            }}
+                                                        />
+                                                        <div className="flex items-center justify-end gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={handleCancelEditMessage}
+                                                                disabled={savingEditLoading}
+                                                                className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white/10 hover:bg-white/20 transition-colors"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSaveEditMessage(msg.id)}
+                                                                disabled={!editMessageInput.trim() || savingEditLoading}
+                                                                className="px-2.5 py-1 rounded-lg text-[10px] font-black shadow-xs transition-opacity disabled:opacity-50 flex items-center gap-1"
+                                                                style={{
+                                                                    backgroundColor: themeConfig.accentColor,
+                                                                    color: themeConfig.accentText,
+                                                                }}
+                                                            >
+                                                                {savingEditLoading && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
+                                                                <span>Save</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="group/msg relative">
+                                                        <p className="text-xs leading-relaxed whitespace-pre-wrap break-words">
+                                                            {msg.message}
+                                                        </p>
+
+                                                        {/* Edit action button for user's own message */}
+                                                        {isMe && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleStartEditMessage(msg)}
+                                                                className="opacity-0 group-hover/msg:opacity-100 transition-opacity absolute -top-1 -right-1 p-1 rounded-md bg-black/40 hover:bg-black/60 text-white cursor-pointer"
+                                                                title="Edit message"
+                                                            >
+                                                                <Pencil className="h-2.5 w-2.5" />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                <div className="text-[9px] text-right opacity-70 flex items-center justify-end gap-1.5">
+                                                    {msg.updated_at && msg.updated_at !== msg.created_at && (
+                                                        <span className="italic opacity-80">(edited)</span>
+                                                    )}
+                                                    <span>{formatTimeAgo(msg.created_at)}</span>
+                                                </div>
                                             </div>
                                         </div>
+                                    );
+                                })
+                            )}
+                            <div ref={messagesEndRef} />
+                        </div>
+
+                        {/* Attachment Preview Bar */}
+                        {attachment && (
+                            <div className="px-4 py-2 border-t border-border/80 bg-accent/30 flex items-center justify-between">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    {attachmentPreview ? (
+                                        <img
+                                            src={attachmentPreview}
+                                            alt="Preview"
+                                            className="h-10 w-10 rounded-lg object-cover ring-1 ring-border shrink-0"
+                                        />
+                                    ) : (
+                                        <div
+                                            className="h-10 w-10 rounded-lg flex items-center justify-center shrink-0"
+                                            style={{
+                                                backgroundColor: themeConfig.accentColor,
+                                                color: themeConfig.accentText,
+                                            }}
+                                        >
+                                            <FileText className="h-5 w-5" />
+                                        </div>
+                                    )}
+                                    <div className="text-xs min-w-0">
+                                        <p className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-[260px]">
+                                            {attachment.name}
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+                                            <span>{formatFileSize(attachment.size)}</span>
+                                            <span>• Ready to send</span>
+                                        </p>
                                     </div>
-                                );
-                            })
+                                </div>
+                                <Button size="icon" variant="ghost" className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground" onClick={clearAttachment}>
+                                    <X className="h-4 w-4" />
+                                </Button>
+                            </div>
                         )}
-                        <div ref={messagesEndRef} />
+
+                        {/* Input Composer Form */}
+                        <form
+                            onSubmit={handleSendMessage}
+                            className="p-3 border-t border-border/80 bg-card flex items-center gap-1.5 shrink-0"
+                        >
+                            <input
+                                type="file"
+                                ref={fileInputRef}
+                                onChange={handleFileChange}
+                                accept="image/*"
+                                className="hidden"
+                            />
+                            <input
+                                type="file"
+                                ref={docInputRef}
+                                onChange={handleFileChange}
+                                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar,.7z,.ai,.eps,.psd,image/*"
+                                className="hidden"
+                            />
+
+                            {/* Attach File Button */}
+                            <button
+                                type="button"
+                                onClick={() => docInputRef.current?.click()}
+                                className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                                title="Upload File (PDF, DOCX, XLSX, ZIP, AI, etc.)"
+                            >
+                                <Paperclip className="h-5 w-5" style={{ color: themeConfig.accentColor }} />
+                            </button>
+
+                            {/* Attach Photo Button */}
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
+                                title="Upload Photo or Image"
+                            >
+                                <ImageIcon className="h-5 w-5" style={{ color: themeConfig.accentColor }} />
+                            </button>
+
+                            <input
+                                type="text"
+                                value={inputText}
+                                onChange={(e) => setInputText(e.target.value)}
+                                placeholder={`Message #${selectedChannel?.name || 'team'}...`}
+                                className="flex-1 h-10 px-3.5 rounded-xl border border-border/80 bg-background text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary text-foreground"
+                            />
+
+                            <Button
+                                type="submit"
+                                size="icon"
+                                disabled={(!inputText.trim() && !attachment) || sending}
+                                className="h-10 w-10 rounded-xl shrink-0 disabled:opacity-40"
+                                style={{
+                                    backgroundColor: themeConfig.accentColor,
+                                    color: themeConfig.accentText,
+                                }}
+                            >
+                                <Send className="h-4 w-4" />
+                            </Button>
+                        </form>
                     </div>
 
-                    {/* Attachment preview row */}
-                    {attachment && (
-                        <div className="px-4 py-2 border-t border-border/80 bg-accent/30 flex items-center justify-between">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                {attachmentPreview ? (
-                                    <img
-                                        src={attachmentPreview}
-                                        alt="Preview"
-                                        className="h-10 w-10 rounded-lg object-cover ring-1 ring-border shrink-0"
-                                    />
-                                ) : (
-                                    <div className="h-10 w-10 rounded-lg bg-[#1F3345] text-[#85ABAB] flex items-center justify-center shrink-0">
-                                        <FileText className="h-5 w-5" />
-                                    </div>
-                                )}
-                                <div className="text-xs min-w-0">
-                                    <p className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-[260px]">
-                                        {attachment.name}
-                                    </p>
-                                    <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
-                                        <span>{formatFileSize(attachment.size)}</span>
-                                        <span>• Ready to send</span>
-                                    </p>
-                                </div>
-                            </div>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground" onClick={clearAttachment}>
-                                <X className="h-4 w-4" />
-                            </Button>
-                        </div>
-                    )}
-
-                    {/* Composer Bottom Input */}
-                    <form
-                        onSubmit={handleSendMessage}
-                        className="p-3 border-t border-border/80 bg-card flex items-center gap-1.5 shrink-0"
-                    >
-                        {/* Hidden Photo input */}
-                        <input
-                            type="file"
-                            ref={fileInputRef}
-                            onChange={handleFileChange}
-                            accept="image/*"
-                            className="hidden"
-                        />
-                        {/* Hidden Document / File input */}
-                        <input
-                            type="file"
-                            ref={docInputRef}
-                            onChange={handleFileChange}
-                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip,.rar,.7z,.ai,.eps,.psd,image/*"
-                            className="hidden"
-                        />
-
-                        {/* Attach File Button */}
-                        <button
-                            type="button"
-                            onClick={() => docInputRef.current?.click()}
-                            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
-                            title="Upload File (PDF, DOCX, XLSX, ZIP, etc.)"
-                        >
-                            <Paperclip className="h-5 w-5 text-[#85ABAB]" />
-                        </button>
-
-                        {/* Attach Photo Button */}
-                        <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors shrink-0"
-                            title="Upload Photo or Image"
-                        >
-                            <ImageIcon className="h-5 w-5 text-[#C78F57]" />
-                        </button>
-
-                        <input
-                            type="text"
-                            value={inputText}
-                            onChange={(e) => setInputText(e.target.value)}
-                            placeholder={`Message #${selectedChannel?.name || 'team'}...`}
-                            className="flex-1 h-10 px-3.5 rounded-xl border border-border/80 bg-background text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#C78F57] text-foreground"
-                        />
-
-                        <Button
-                            type="submit"
-                            size="icon"
-                            disabled={(!inputText.trim() && !attachment) || sending}
-                            className="h-10 w-10 rounded-xl bg-[#B54745] hover:bg-[#A03B39] text-white shrink-0 disabled:opacity-40"
-                        >
-                            <Send className="h-4 w-4" />
-                        </Button>
-                    </form>
-
-                    {/* Channel Members Management Dialog */}
+                    {/* Members Modal */}
                     <AnimatePresence>
                         {membersModalOpen && (
                             <motion.div
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 bg-background/95 backdrop-blur-md z-60 p-4 flex flex-col"
+                                className="absolute inset-0 bg-background/98 backdrop-blur-md z-[80] p-4 sm:p-5 flex flex-col"
                             >
                                 <div className="flex items-center justify-between pb-3 border-b border-border">
                                     <div className="flex items-center gap-2">
-                                        <div className="h-8 w-8 rounded-xl bg-[#1F3345] text-[#C78F57] flex items-center justify-center font-bold">
+                                        <div
+                                            className="h-8 w-8 rounded-xl flex items-center justify-center font-bold"
+                                            style={{
+                                                backgroundColor: themeConfig.accentColor,
+                                                color: themeConfig.accentText,
+                                            }}
+                                        >
                                             <Users className="h-4 w-4" />
                                         </div>
                                         <div>
@@ -811,13 +1201,12 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                     </button>
                                 </div>
 
-                                {/* Add Member Form (Admins / Channel Creators) */}
                                 {canManageMembers && (
                                     <form onSubmit={handleAddMember} className="py-3 border-b border-border/80 flex items-center gap-2">
                                         <select
                                             value={selectedUserToAdd}
                                             onChange={(e) => setSelectedUserToAdd(e.target.value)}
-                                            className="flex-1 h-9 px-3 rounded-xl border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-[#C78F57]"
+                                            className="flex-1 h-9 px-3 rounded-xl border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                                         >
                                             <option value="">Select staff member to add...</option>
                                             {availableUsers
@@ -832,7 +1221,11 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                             type="submit"
                                             size="sm"
                                             disabled={!selectedUserToAdd || memberActionLoading}
-                                            className="h-9 px-3 rounded-xl bg-[#B54745] hover:bg-[#A03B39] text-white text-xs font-bold gap-1 shrink-0"
+                                            className="h-9 px-3 rounded-xl text-xs font-bold gap-1 shrink-0"
+                                            style={{
+                                                backgroundColor: themeConfig.accentColor,
+                                                color: themeConfig.accentText,
+                                            }}
                                         >
                                             <UserPlus className="h-3.5 w-3.5" />
                                             <span>Add</span>
@@ -840,7 +1233,6 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                     </form>
                                 )}
 
-                                {/* Members List */}
                                 <div className="flex-1 overflow-y-auto divide-y divide-border/60 py-2 space-y-1">
                                     {loadingMembers ? (
                                         <div className="text-center py-10 text-xs text-muted-foreground">
@@ -857,7 +1249,13 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                                 <div key={member.id} className="py-2.5 flex items-center justify-between gap-2">
                                                     <div className="flex items-center gap-2.5 min-w-0">
                                                         <Avatar className="h-8 w-8 ring-1 ring-border shrink-0">
-                                                            <AvatarFallback className="bg-gradient-to-tr from-[#1F3345] to-[#85ABAB] text-white text-[10px] font-bold">
+                                                            <AvatarFallback
+                                                                className="text-[10px] font-bold"
+                                                                style={{
+                                                                    backgroundColor: themeConfig.accentColor,
+                                                                    color: themeConfig.accentText,
+                                                                }}
+                                                            >
                                                                 {member.name.charAt(0)}
                                                             </AvatarFallback>
                                                         </Avatar>
@@ -866,7 +1264,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                                                 <p className="text-xs font-bold text-foreground truncate">
                                                                     {member.name} {isSelf && '(You)'}
                                                                 </p>
-                                                                <span className="text-[9px] px-1.5 py-0.2 rounded font-black uppercase bg-[#1F3345]/10 text-[#1F3345] dark:bg-[#1F3345]/40 dark:text-[#85ABAB]">
+                                                                <span className="text-[9px] px-1.5 py-0.2 rounded font-black uppercase bg-accent text-foreground">
                                                                     {member.role}
                                                                 </span>
                                                             </div>
@@ -878,7 +1276,6 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                                         </div>
                                                     </div>
 
-                                                    {/* Remove Button */}
                                                     {(canManageMembers || isSelf) && (
                                                         <Button
                                                             size="sm"
@@ -908,12 +1305,18 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                 initial={{ opacity: 0 }}
                                 animate={{ opacity: 1 }}
                                 exit={{ opacity: 0 }}
-                                className="absolute inset-0 bg-background/95 backdrop-blur-md z-60 p-5 flex flex-col justify-center items-center"
+                                className="absolute inset-0 bg-background/98 backdrop-blur-md z-[80] p-5 flex flex-col justify-center items-center"
                             >
                                 <div className="w-full max-w-sm bg-card border border-border p-5 rounded-2xl shadow-2xl space-y-4">
                                     <div className="flex items-center justify-between border-b border-border pb-3">
                                         <div className="flex items-center gap-2">
-                                            <div className="h-8 w-8 rounded-xl bg-[#1F3345] text-[#C78F57] flex items-center justify-center font-bold shrink-0">
+                                            <div
+                                                className="h-8 w-8 rounded-xl flex items-center justify-center font-bold shrink-0"
+                                                style={{
+                                                    backgroundColor: themeConfig.accentColor,
+                                                    color: themeConfig.accentText,
+                                                }}
+                                            >
                                                 <Pencil className="h-4 w-4" />
                                             </div>
                                             <div>
@@ -947,7 +1350,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                                 autoFocus
                                                 maxLength={100}
                                                 required
-                                                className="w-full h-10 px-3.5 rounded-xl border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-[#C78F57]"
+                                                className="w-full h-10 px-3.5 rounded-xl border border-input bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                                             />
                                         </div>
 
@@ -965,7 +1368,11 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                                 type="submit"
                                                 size="sm"
                                                 disabled={!renameChannelInput.trim() || renamingLoading}
-                                                className="bg-[#B54745] hover:bg-[#A03B39] text-white font-bold gap-1.5"
+                                                className="font-bold gap-1.5"
+                                                style={{
+                                                    backgroundColor: themeConfig.accentColor,
+                                                    color: themeConfig.accentText,
+                                                }}
                                             >
                                                 {renamingLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                                                 <span>Save Name</span>
@@ -976,6 +1383,12 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                             </motion.div>
                         )}
                     </AnimatePresence>
+
+                    {/* Interactive Theme Customizer Dialog */}
+                    <PanelThemeModal
+                        open={themeModalOpen}
+                        onOpenChange={setThemeModalOpen}
+                    />
                 </motion.aside>
             </div>
         </AnimatePresence>

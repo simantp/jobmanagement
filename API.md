@@ -199,7 +199,7 @@ Browses, searches, and filters on-site photos and work order snapshots across al
 
 ### `POST /jobs/{job}/quotes`
 Generates an itemized quotation for the job order.
-- **Access**: Authenticated (`auth`)
+- **Access**: Authenticated with `quotes.manage` permission (or `admin` role)
 - **Payload**:
   - `title` (string, optional)
   - `valid_until` (date, optional)
@@ -209,31 +209,41 @@ Generates an itemized quotation for the job order.
   - `items` (array, required): Line items with `description`, `quantity`, `unit`, `unit_price`.
 - **Responses**:
   - `302 Redirect` with success flash and action logged in `job_notes`.
+  - `403 Forbidden` if unauthorized.
 
 ### `PATCH /jobs/{job}/quotes/{quote}`
 Updates quote details, re-computes subtotal, tax and grand total, and updates line items.
-- **Access**: Authenticated (`auth`)
+- **Access**: Authenticated with `quotes.manage` permission (or `admin` role)
 - **Payload**: Same as `POST /jobs/{job}/quotes` + `status` (`'draft' | 'sent' | 'approved' | 'changes_requested' | 'rejected'`).
+- **Responses**:
+  - `302 Redirect` on success.
+  - `403 Forbidden` if unauthorized.
 
 ### `POST /jobs/{job}/quotes/{quote}/send-email`
 Sends quotation email to customer with custom subject and editable body, records transmission log in `job_quote_emails`, updates status to `sent`, and logs action in `job_notes`.
-- **Access**: Authenticated (`auth`)
+- **Access**: Authenticated with `quotes.manage` permission (or `admin` role)
 - **Payload**:
   - `recipient_email` (string, required): Customer email address.
   - `recipient_name` (string, optional): Customer contact name.
   - `subject` (string, required): Email subject line.
   - `message_body` (string, required): Customized email content.
+- **Responses**:
+  - `302 Redirect` on success.
+  - `403 Forbidden` if unauthorized.
 
 ### `PATCH /jobs/{job}/quotes/{quote}/admin-approve`
-Manually marks quote as approved by administrator (verbal/in-person confirmation).
-- **Access**: Authenticated (`auth`)
+Manually marks quote as approved by administrator or authorized quote manager (verbal/in-person confirmation).
+- **Access**: Authenticated with `quotes.approve` permission (or `admin` role)
 - **Payload**:
   - `approved_by_name` (string, optional)
   - `notes` (string, optional)
+- **Responses**:
+  - `302 Redirect` on success.
+  - `403 Forbidden` if unauthorized.
 
 ### `DELETE /jobs/{job}/quotes/{quote}`
 Soft-deletes quotation and logs action in `job_notes`.
-- **Access**: Admin only (`role:admin`)
+- **Access**: Admin only (`role:admin`) or staff with `quotes.manage` permission
 
 ---
 

@@ -1,4 +1,5 @@
 <?php
+
 /**
  * HS Creations - Shared Hosting File Permissions Fixer
  * Upload this file to your public_html/ or public_html/jobs/ folder and run it in browser:
@@ -9,12 +10,11 @@
  * - All files to 0644
  * - storage/ and bootstrap/cache/ to 0775
  */
-
 header('Content-Type: text/plain; charset=utf-8');
 
 $candidatePaths = [
-    __DIR__ . '/../hscreations_core',
-    __DIR__ . '/../../hscreations_core',
+    __DIR__.'/../hscreations_core',
+    __DIR__.'/../../hscreations_core',
     '/home7/hscreati/public_html/hscreations_core',
     '/home7/hscreati/hscreations_core',
 ];
@@ -27,9 +27,9 @@ foreach ($candidatePaths as $path) {
     }
 }
 
-if (!$targetCore) {
+if (! $targetCore) {
     echo "ERROR: Could not locate 'hscreations_core' directory.\n";
-    echo "Checked:\n" . implode("\n", $candidatePaths) . "\n";
+    echo "Checked:\n".implode("\n", $candidatePaths)."\n";
     exit(1);
 }
 
@@ -66,14 +66,14 @@ foreach ($iterator as $item) {
 
 // Special permissions for storage and bootstrap/cache
 $writableDirs = [
-    $targetCore . '/storage',
-    $targetCore . '/storage/app',
-    $targetCore . '/storage/framework',
-    $targetCore . '/storage/framework/cache',
-    $targetCore . '/storage/framework/sessions',
-    $targetCore . '/storage/framework/views',
-    $targetCore . '/storage/logs',
-    $targetCore . '/bootstrap/cache',
+    $targetCore.'/storage',
+    $targetCore.'/storage/app',
+    $targetCore.'/storage/framework',
+    $targetCore.'/storage/framework/cache',
+    $targetCore.'/storage/framework/sessions',
+    $targetCore.'/storage/framework/views',
+    $targetCore.'/storage/logs',
+    $targetCore.'/bootstrap/cache',
 ];
 
 foreach ($writableDirs as $wDir) {

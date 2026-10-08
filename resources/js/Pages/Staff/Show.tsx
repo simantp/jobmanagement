@@ -301,15 +301,15 @@ export default function StaffShow({
                         <Avatar
                             className={`h-16 w-16 text-lg font-black ring-2 shrink-0 ${
                                 form.data.role === 'admin'
-                                    ? 'ring-[#B91C1C]/40 text-white'
-                                    : 'ring-[#EA580C]/40 text-white'
+                                    ? 'ring-[#010736]/40 text-[#FCF1D0]'
+                                    : 'ring-[#22396F]/40 text-[#FCF1D0]'
                             }`}
                         >
                             <AvatarFallback
                                 className={
                                     form.data.role === 'admin'
-                                        ? 'bg-gradient-to-tr from-[#991B1B] to-[#DC2626] text-white font-black'
-                                        : 'bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-black'
+                                        ? 'bg-[#010736] text-[#FCF1D0] font-black'
+                                        : 'bg-[#22396F] text-[#FCF1D0] font-black'
                                 }
                             >
                                 {initials}
@@ -403,11 +403,11 @@ export default function StaffShow({
                                 onClick={() => form.setData('role', 'admin')}
                                 className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
                                     form.data.role === 'admin'
-                                        ? 'border-[#B91C1C] bg-[#B91C1C]/10 text-foreground ring-1 ring-[#B91C1C]'
+                                        ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
                                         : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
                                 }`}
                             >
-                                <div className="p-2 rounded-lg bg-red-500/10 text-red-600 dark:text-red-400">
+                                <div className="p-2 rounded-lg bg-[#010736]/10 text-[#010736] dark:text-[#FCF1D0]">
                                     <Shield className="h-5 w-5" />
                                 </div>
                                 <div>
@@ -423,11 +423,11 @@ export default function StaffShow({
                                 onClick={() => form.setData('role', 'staff')}
                                 className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
                                     form.data.role === 'staff'
-                                        ? 'border-[#EA580C] bg-[#EA580C]/10 text-foreground ring-1 ring-[#EA580C]'
+                                        ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
                                         : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
                                 }`}
                             >
-                                <div className="p-2 rounded-lg bg-orange-500/10 text-orange-600 dark:text-orange-400">
+                                <div className="p-2 rounded-lg bg-[#22396F]/10 text-[#22396F] dark:text-[#FCF1D0]">
                                     <UserCheck className="h-5 w-5" />
                                 </div>
                                 <div>

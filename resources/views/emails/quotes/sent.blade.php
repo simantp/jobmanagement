@@ -23,9 +23,9 @@
             border: 1px solid #e2e8f0;
         }
         .header {
-            background: linear-gradient(135deg, #B91C1C 0%, #EA580C 100%);
+            background-color: #010736;
             padding: 32px 28px;
-            color: #ffffff;
+            color: #FCF1D0;
             text-align: left;
         }
         .brand-title {
@@ -33,20 +33,22 @@
             font-weight: 800;
             letter-spacing: -0.5px;
             margin: 0;
+            color: #FCF1D0;
         }
         .brand-sub {
             font-size: 13px;
             opacity: 0.9;
             margin-top: 4px;
+            color: #FCF1D0;
         }
         .body-content {
             padding: 32px 28px;
         }
         .quote-badge {
             display: inline-block;
-            background-color: #fef2f2;
-            color: #b91c1c;
-            border: 1px solid #fecaca;
+            background-color: #0D1C42;
+            color: #FCF1D0;
+            border: 1px solid #22396F;
             font-size: 12px;
             font-weight: 700;
             padding: 4px 10px;
@@ -57,7 +59,7 @@
         }
         .custom-message {
             background-color: #f8fafc;
-            border-left: 4px solid #EA580C;
+            border-left: 4px solid #22396F;
             padding: 16px 20px;
             border-radius: 0 8px 8px 0;
             margin-bottom: 24px;
@@ -89,15 +91,15 @@
         .btn-cta {
             display: block;
             text-align: center;
-            background: linear-gradient(135deg, #B91C1C 0%, #EA580C 100%);
-            color: #ffffff !important;
+            background-color: #22396F;
+            color: #FCF1D0 !important;
             text-decoration: none;
             font-weight: 700;
             font-size: 16px;
             padding: 16px 24px;
             border-radius: 10px;
             margin: 24px 0 16px 0;
-            box-shadow: 0 4px 10px rgba(234, 88, 12, 0.25);
+            box-shadow: 0 4px 10px rgba(13, 28, 66, 0.25);
         }
         .footer {
             background-color: #f1f5f9;

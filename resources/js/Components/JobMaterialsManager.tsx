@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { router, useForm } from '@inertiajs/react';
-import { JobMaterial, JobTicket } from '@/types';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { JobMaterial, JobTicket, PageProps } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -19,8 +19,10 @@ import {
     Edit2,
     Trash2,
     CheckCircle2,
+    Lock,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { hasPermission } from '@/lib/permissions';
 
 interface JobMaterialsManagerProps {
     job: JobTicket;
@@ -30,6 +32,9 @@ interface JobMaterialsManagerProps {
 const UNITS = ['pcs', 'sheet', 'meters', 'sqm', 'rolls', 'unit', 'box', 'kg'];
 
 export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManagerProps) {
+    const { auth } = usePage<PageProps>().props;
+    const canManage = isAdmin || hasPermission(auth.user, 'materials.manage');
+
     const materials = job.materials || [];
 
     const [modalOpen, setModalOpen] = useState(false);
@@ -125,16 +130,23 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
                     </div>
                 </div>
 
-                <Button
-                    type="button"
-                    variant="glow"
-                    size="sm"
-                    onClick={openAddModal}
-                    className="gap-1.5 text-xs font-bold shrink-0 self-start sm:self-auto shadow-sm"
-                >
-                    <Plus className="h-4 w-4" />
-                    <span>Add Material</span>
-                </Button>
+                {canManage ? (
+                    <Button
+                        type="button"
+                        variant="glow"
+                        size="sm"
+                        onClick={openAddModal}
+                        className="gap-1.5 text-xs font-bold shrink-0 self-start sm:self-auto shadow-sm"
+                    >
+                        <Plus className="h-4 w-4" />
+                        <span>Add Material</span>
+                    </Button>
+                ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-muted/60 text-muted-foreground border border-border/60">
+                        <Lock className="h-3 w-3" />
+                        <span>View Only</span>
+                    </span>
+                )}
             </div>
 
             {/* Quick Summary strip */}
@@ -168,19 +180,23 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
                     <div>
                         <p className="text-sm font-bold text-foreground">No materials recorded yet</p>
                         <p className="text-xs text-muted-foreground max-w-sm mx-auto mt-1">
-                            Keep track of acrylic sheets, vinyl rolls, LED modules, and fixings consumed or required for this work order.
+                            {canManage
+                                ? 'Keep track of acrylic sheets, vinyl rolls, LED modules, and fixings consumed or required for this work order.'
+                                : 'No materials recorded for this work order yet. Recording materials requires inventory management permissions.'}
                         </p>
                     </div>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={openAddModal}
-                        className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/10"
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Log First Material</span>
-                    </Button>
+                    {canManage && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={openAddModal}
+                            className="gap-1.5 text-xs text-primary border-primary/30 hover:bg-primary/10"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Log First Material</span>
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div className="space-y-2.5">
@@ -222,29 +238,31 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
                                 )}
                             </div>
 
-                            <div className="flex items-center justify-end gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40">
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => openEditModal(item)}
-                                    className="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg"
-                                    title="Edit Material"
-                                >
-                                    <Edit2 className="h-3.5 w-3.5" />
-                                </Button>
+                            {canManage && (
+                                <div className="flex items-center justify-end gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => openEditModal(item)}
+                                        className="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg"
+                                        title="Edit Material"
+                                    >
+                                        <Edit2 className="h-3.5 w-3.5" />
+                                    </Button>
 
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => handleDelete(item)}
-                                    className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10 rounded-lg"
-                                    title="Delete Material"
-                                >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                            </div>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => handleDelete(item)}
+                                        className="h-8 w-8 text-destructive/80 hover:text-destructive hover:bg-destructive/10 rounded-lg"
+                                        title="Delete Material"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     ))}
                 </div>

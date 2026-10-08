@@ -43,43 +43,43 @@ export function StatusBadge({ status }: { status: JobStatus }) {
     switch (status) {
         case 'lead':
             return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#1F3345]/10 text-[#1F3345] dark:bg-[#1F3345]/40 dark:text-[#85ABAB] border border-[#1F3345]/20">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#C78F57] animate-ping" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0D1C42]/10 text-[#010736] dark:bg-[#0D1C42] dark:text-[#FCF1D0] border border-[#22396F]/30">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#22396F] animate-ping" />
                     New Lead
                 </span>
             );
         case 'pending':
             return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#C78F57]/15 text-[#C78F57] dark:text-[#D8A46E] border border-[#C78F57]/30">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#C78F57] animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FCF1D0] text-[#010736] dark:bg-[#0D1C42] dark:text-[#FCF1D0] border border-[#22396F]/40">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#22396F] animate-pulse" />
                     Pending
                 </span>
             );
         case 'in_progress':
             return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#1F3345]/15 text-[#1F3345] dark:text-[#85ABAB] border border-[#1F3345]/30">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#85ABAB] animate-pulse" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#22396F]/15 text-[#22396F] dark:bg-[#22396F]/40 dark:text-[#FCF1D0] border border-[#22396F]/40">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#22396F] animate-pulse" />
                     In Progress
                 </span>
             );
         case 'completed':
             return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#85ABAB]/20 text-[#2C5252] dark:text-[#85ABAB] border border-[#85ABAB]/40">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#85ABAB]" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#22396F] text-[#FCF1D0] border border-[#22396F]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#FCF1D0]" />
                     Completed
                 </span>
             );
         case 'on_hold':
             return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#C78F57]/20 text-[#855325] dark:text-[#D8A46E] border border-[#C78F57]/40">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#C78F57]" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#0D1C42]/20 text-[#010736] dark:bg-[#010736] dark:text-[#FCF1D0] border border-[#0D1C42]/40">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#FCF1D0]" />
                     On Hold
                 </span>
             );
         case 'cancelled':
             return (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#B54745]/15 text-[#B54745] dark:text-[#C75B59] border border-[#B54745]/30">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#B54745]" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
                     Cancelled
                 </span>
             );
@@ -92,25 +92,25 @@ export function PriorityBadge({ priority }: { priority: JobPriority }) {
     switch (priority) {
         case 'urgent':
             return (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase bg-[#B54745] text-white shadow-sm shadow-[#B54745]/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase bg-[#010736] text-[#FCF1D0] dark:bg-[#22396F] dark:text-[#FCF1D0] shadow-sm">
                     Urgent
                 </span>
             );
         case 'high':
             return (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B54745]/15 text-[#B54745] dark:text-[#C75B59] border border-[#B54745]/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#22396F]/20 text-[#22396F] dark:bg-[#22396F]/60 dark:text-[#FCF1D0] border border-[#22396F]/40">
                     High
                 </span>
             );
         case 'medium':
             return (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C78F57]/15 text-[#C78F57] dark:text-[#D8A46E] border border-[#C78F57]/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#0D1C42]/15 text-[#0D1C42] dark:bg-[#0D1C42]/60 dark:text-[#FCF1D0] border border-[#0D1C42]/30">
                     Medium
                 </span>
             );
         case 'low':
             return (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#85ABAB]/15 text-[#2C5252] dark:text-[#85ABAB] border border-[#85ABAB]/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FCF1D0] text-[#010736] border border-[#22396F]/30">
                     Low
                 </span>
             );

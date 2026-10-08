@@ -4,55 +4,59 @@
 
 @layer base {
     :root {
-        /* Light Theme using Beige #F0EDE5 as canvas, Navy #1F3345 as deep ink, Red #B54745 as primary, Gold #C78F57 as accent */
-        --background: 42 27% 95%;          /* #F5F3ED warm soft beige tint */
-        --foreground: 207 38% 19%;         /* #1F3345 deep rich navy */
-        --card: 0 0% 100%;                 /* clean crisp card surface */
-        --card-foreground: 207 38% 19%;    /* #1F3345 deep navy */
+        /* Default brand palette variables */
+        --brand-midnight: #010736;
+        --brand-navy: #0D1C42;
+        --brand-blue: #22396F;
+        --brand-cream: #FCF1D0;
+
+        /* Light Theme using clean crisp cool-slate canvas (#F8FAFC), Midnight #010736 ink, Royal Navy #22396F primary */
+        --background: 210 20% 98%;          /* #F8FAFC crisp clean modern canvas */
+        --foreground: 222 47% 11%;         /* #0F172A deep slate ink */
+        --card: 0 0% 100%;                 /* #FFFFFF pure crisp white card surface */
+        --card-foreground: 222 47% 11%;    /* #0F172A deep slate ink */
         --popover: 0 0% 100%;
-        --popover-foreground: 207 38% 19%;
-        /* Palette Red: #B54745 */
-        --primary: 1 45% 49%;
-        --primary-foreground: 42 27% 98%;
-        /* Palette Beige: #F0EDE5 / Navy Tint */
-        --secondary: 42 27% 92%;           /* #ECE7DC rich beige surface */
-        --secondary-foreground: 207 38% 19%;
-        --muted: 42 20% 90%;
-        --muted-foreground: 207 20% 42%;   /* elegant slate-navy text */
-        /* Palette Gold: #C78F57 */
-        --accent: 30 51% 92%;
-        --accent-foreground: 30 51% 35%;
-        /* Palette Red #B54745 */
-        --destructive: 1 45% 49%;
+        --popover-foreground: 222 47% 11%;
+        /* Palette Royal Navy Blue: #22396F */
+        --primary: 222 53% 28%;
+        --primary-foreground: 45 88% 90%;  /* #FCF1D0 warm cream text on primary */
+        /* Palette Warm Cream: #FCF1D0 / Slate Accent */
+        --secondary: 210 25% 93%;          /* #EDF2F7 soft slate surface */
+        --secondary-foreground: 222 47% 11%;
+        --muted: 210 20% 95%;              /* #F1F5F9 */
+        --muted-foreground: 215 16% 47%;   /* #64748B clean slate-muted text */
+        --accent: 210 25% 93%;
+        --accent-foreground: 222 47% 11%;
+        --destructive: 0 75% 55%;
         --destructive-foreground: 0 0% 100%;
-        --border: 42 18% 85%;              /* warm beige-stone border */
-        --input: 42 18% 85%;
-        --ring: 1 45% 49%;                 /* #B54745 */
+        --border: 214 25% 88%;              /* #CBD5E1 clean crisp border */
+        --input: 214 25% 88%;
+        --ring: 222 53% 28%;               /* #22396F */
         --radius: 0.85rem;
     }
 
     .dark {
-        /* Dark Theme using Pure Black #000000 / Deep Navy #14222E canvas, Red #B54745, Gold #C78F57, Sea Green #85ABAB */
-        --background: 207 42% 8%;          /* #0C151C midnight navy-black */
-        --foreground: 42 27% 94%;          /* #F0EDE5 crisp soft beige text */
-        --card: 207 38% 13%;               /* #142330 elevated dark navy surface */
-        --card-foreground: 42 27% 94%;
-        --popover: 207 38% 12%;
-        --popover-foreground: 42 27% 94%;
-        /* Palette Red: #B54745 with vivid lift for dark backgrounds */
-        --primary: 1 50% 55%;              /* #C75B59 vibrant palette red */
-        --primary-foreground: 0 0% 100%;
-        --secondary: 207 35% 18%;          /* #1E3142 navy tier */
-        --secondary-foreground: 42 27% 94%;
-        --muted: 207 32% 17%;
-        --muted-foreground: 180 18% 68%;   /* sea green soft contrast text */
-        --accent: 207 35% 20%;
-        --accent-foreground: 30 51% 65%;   /* gold highlight */
-        --destructive: 1 50% 55%;
+        /* Dark Theme using Deepest Midnight #010736 canvas, Deep Navy #0D1C42 cards, Royal Blue #22396F primary, Warm Cream #FCF1D0 text */
+        --background: 233 96% 11%;         /* #010736 obsidian midnight navy */
+        --foreground: 45 88% 90%;          /* #FCF1D0 warm cream text */
+        --card: 223 67% 15%;               /* #0D1C42 deep navy elevated card */
+        --card-foreground: 45 88% 90%;     /* #FCF1D0 warm cream text */
+        --popover: 223 67% 15%;            /* #0D1C42 */
+        --popover-foreground: 45 88% 90%;
+        /* Palette Royal Navy Blue: #22396F */
+        --primary: 222 53% 28%;
+        --primary-foreground: 45 88% 90%;  /* #FCF1D0 warm cream text */
+        --secondary: 223 45% 20%;          /* #122452 navy tier */
+        --secondary-foreground: 45 88% 90%;
+        --muted: 223 50% 18%;
+        --muted-foreground: 45 30% 70%;    /* soft cream/slate contrast text */
+        --accent: 222 45% 22%;
+        --accent-foreground: 45 88% 90%;   /* cream highlight */
+        --destructive: 0 70% 50%;
         --destructive-foreground: 0 0% 100%;
-        --border: 207 30% 21%;             /* deep navy border */
-        --input: 207 30% 21%;
-        --ring: 1 50% 55%;
+        --border: 222 40% 24%;             /* deep navy border */
+        --input: 222 40% 24%;
+        --ring: 222 53% 35%;
     }
 }
 
@@ -71,15 +75,15 @@
     }
 }
 
-/* Glassmorphism with Palette Navy & Warm Beige hue */
+/* Glassmorphism with Palette Navy & Warm Cream hue (Solid backdrops, NO gradients) */
 .glass-panel {
-    background: rgba(240, 237, 229, 0.75);
+    background: rgba(252, 241, 208, 0.85);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
 }
 
 .dark .glass-panel {
-    background: rgba(20, 35, 48, 0.75);
+    background: rgba(13, 28, 66, 0.85);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
 }

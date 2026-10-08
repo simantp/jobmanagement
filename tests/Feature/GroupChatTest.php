@@ -265,4 +265,70 @@ class GroupChatTest extends TestCase
             'attachment_type' => 'document',
         ]);
     }
+
+    public function test_user_can_edit_own_message(): void
+    {
+        $user = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $channel = ChatChannel::create([
+            'name' => 'Editable Channel',
+            'slug' => 'editable-channel',
+            'type' => 'team',
+            'created_by' => $user->id,
+        ]);
+        $channel->members()->attach([$user->id], ['last_read_at' => now()]);
+
+        $message = ChatMessage::create([
+            'channel_id' => $channel->id,
+            'user_id' => $user->id,
+            'message' => 'Typo in original message',
+        ]);
+
+        $response = $this->actingAs($user)->patchJson(route('chat.update-message', [$channel->id, $message->id]), [
+            'message' => 'Corrected message content',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message.message', 'Corrected message content');
+
+        $this->assertDatabaseHas('chat_messages', [
+            'id' => $message->id,
+            'message' => 'Corrected message content',
+        ]);
+    }
+
+    public function test_user_cannot_edit_another_users_message_unless_admin(): void
+    {
+        $author = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $otherStaff = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+
+        $channel = ChatChannel::create([
+            'name' => 'General Chat',
+            'slug' => 'general-chat',
+            'type' => 'general',
+            'created_by' => $admin->id,
+        ]);
+        $channel->members()->attach([$author->id, $otherStaff->id, $admin->id], ['last_read_at' => now()]);
+
+        $message = ChatMessage::create([
+            'channel_id' => $channel->id,
+            'user_id' => $author->id,
+            'message' => 'Author original content',
+        ]);
+
+        // Other staff cannot edit author's message
+        $response = $this->actingAs($otherStaff)->patchJson(route('chat.update-message', [$channel->id, $message->id]), [
+            'message' => 'Attempted hijack',
+        ]);
+        $response->assertStatus(403);
+
+        // Admin can edit or moderate message
+        $adminResponse = $this->actingAs($admin)->patchJson(route('chat.update-message', [$channel->id, $message->id]), [
+            'message' => 'Admin moderated content',
+        ]);
+        $adminResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message.message', 'Admin moderated content');
+    }
 }

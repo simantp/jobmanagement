@@ -382,7 +382,7 @@ export default function StaffIndex({
                                 onClick={() => handleRoleChange('admin')}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
                                     currentRole === 'admin'
-                                        ? 'bg-card text-[#B91C1C] dark:text-red-400 shadow-xs'
+                                        ? 'bg-[#010736] text-[#FCF1D0] shadow-xs'
                                         : 'text-muted-foreground hover:text-foreground'
                                 }`}
                             >
@@ -394,7 +394,7 @@ export default function StaffIndex({
                                 onClick={() => handleRoleChange('staff')}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
                                     currentRole === 'staff'
-                                        ? 'bg-card text-[#EA580C] dark:text-orange-400 shadow-xs'
+                                        ? 'bg-[#22396F] text-[#FCF1D0] shadow-xs'
                                         : 'text-muted-foreground hover:text-foreground'
                                 }`}
                             >
@@ -525,15 +525,15 @@ export default function StaffIndex({
                                             <Avatar
                                                 className={`h-11 w-11 text-xs font-bold ring-2 shrink-0 ${
                                                     isAdminRole
-                                                        ? 'ring-[#B91C1C]/40 text-white'
-                                                        : 'ring-[#EA580C]/40 text-white'
+                                                        ? 'ring-[#010736]/40 text-[#FCF1D0]'
+                                                        : 'ring-[#22396F]/40 text-[#FCF1D0]'
                                                 }`}
                                             >
                                                 <AvatarFallback
                                                     className={
                                                         isAdminRole
-                                                            ? 'bg-gradient-to-tr from-[#991B1B] to-[#DC2626] text-white font-bold'
-                                                            : 'bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold'
+                                                            ? 'bg-[#010736] text-[#FCF1D0] font-bold'
+                                                            : 'bg-[#22396F] text-[#FCF1D0] font-bold'
                                                     }
                                                 >
                                                     {initials}
@@ -772,11 +772,11 @@ export default function StaffIndex({
                                     onClick={() => addForm.setData('role', 'admin')}
                                     className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
                                         addForm.data.role === 'admin'
-                                            ? 'border-[#B91C1C] bg-[#B91C1C]/10 text-foreground ring-1 ring-[#B91C1C]'
+                                            ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
                                             : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
                                     }`}
                                 >
-                                    <Shield className="h-4 w-4 text-[#B91C1C]" />
+                                    <Shield className="h-4 w-4 text-[#010736] dark:text-[#FCF1D0]" />
                                     <div>
                                         <p className="text-xs font-bold leading-tight">Administrator</p>
                                         <p className="text-[10px] text-muted-foreground">Full access</p>
@@ -788,11 +788,11 @@ export default function StaffIndex({
                                     onClick={() => addForm.setData('role', 'staff')}
                                     className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
                                         addForm.data.role === 'staff'
-                                            ? 'border-[#EA580C] bg-[#EA580C]/10 text-foreground ring-1 ring-[#EA580C]'
+                                            ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
                                             : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
                                     }`}
                                 >
-                                    <UserCheck className="h-4 w-4 text-[#EA580C]" />
+                                    <UserCheck className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />
                                     <div>
                                         <p className="text-xs font-bold leading-tight">Staff Specialist</p>
                                         <p className="text-[10px] text-muted-foreground">Field technician</p>
@@ -1029,11 +1029,11 @@ export default function StaffIndex({
                                     onClick={() => editForm.setData('role', 'admin')}
                                     className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
                                         editForm.data.role === 'admin'
-                                            ? 'border-[#B91C1C] bg-[#B91C1C]/10 text-foreground ring-1 ring-[#B91C1C]'
+                                            ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
                                             : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
                                     }`}
                                 >
-                                    <Shield className="h-4 w-4 text-[#B91C1C]" />
+                                    <Shield className="h-4 w-4 text-[#010736] dark:text-[#FCF1D0]" />
                                     <div>
                                         <p className="text-xs font-bold leading-tight">Administrator</p>
                                         <p className="text-[10px] text-muted-foreground">Full access</p>
@@ -1045,11 +1045,11 @@ export default function StaffIndex({
                                     onClick={() => editForm.setData('role', 'staff')}
                                     className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
                                         editForm.data.role === 'staff'
-                                            ? 'border-[#EA580C] bg-[#EA580C]/10 text-foreground ring-1 ring-[#EA580C]'
+                                            ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
                                             : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
                                     }`}
                                 >
-                                    <UserCheck className="h-4 w-4 text-[#EA580C]" />
+                                    <UserCheck className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />
                                     <div>
                                         <p className="text-xs font-bold leading-tight">Staff Specialist</p>
                                         <p className="text-[10px] text-muted-foreground">Field technician</p>
@@ -1307,15 +1307,15 @@ export default function StaffIndex({
                                             <Avatar
                                                 className={`h-14 w-14 text-sm font-bold ring-2 shrink-0 ${
                                                     isAdminRole
-                                                        ? 'ring-[#B91C1C]/40 text-white'
-                                                        : 'ring-[#EA580C]/40 text-white'
+                                                        ? 'ring-[#010736]/40 text-[#FCF1D0]'
+                                                        : 'ring-[#22396F]/40 text-[#FCF1D0]'
                                                 }`}
                                             >
                                                 <AvatarFallback
                                                     className={
                                                         isAdminRole
-                                                            ? 'bg-gradient-to-tr from-[#991B1B] to-[#DC2626] text-white font-black text-base'
-                                                            : 'bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-black text-base'
+                                                            ? 'bg-[#010736] text-[#FCF1D0] font-black text-base'
+                                                            : 'bg-[#22396F] text-[#FCF1D0] font-black text-base'
                                                     }
                                                 >
                                                     {initials}

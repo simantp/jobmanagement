@@ -65,6 +65,7 @@ import {
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate, formatTimeAgo } from '@/lib/utils';
+import { hasPermission } from '@/lib/permissions';
 import confetti from 'canvas-confetti';
 
 interface JobShowProps {
@@ -78,6 +79,10 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const { auth } = usePage<PageProps>().props;
     const user = auth.user;
     const isAdmin = user.role === 'admin';
+    const canEditJob = isAdmin || hasPermission(user, 'jobs.edit');
+    const canArchiveJob = isAdmin || hasPermission(user, 'jobs.archive');
+    const canCreateNotes = isAdmin || hasPermission(user, 'notes.create');
+    const canUploadPhotos = isAdmin || hasPermission(user, 'photos.upload');
 
     const [activeLightboxPhoto, setActiveLightboxPhoto] = useState<JobAttachment | null>(null);
     const [highlightedPhotoId, setHighlightedPhotoId] = useState<number | null>(null);
@@ -401,7 +406,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                         </Button>
 
                         {job.is_archived ? (
-                            isAdmin && (
+                            canArchiveJob && (
                                 <Button
                                     onClick={handleUnarchiveJob}
                                     className="h-10 gap-2 text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
@@ -412,17 +417,19 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             )
                         ) : (
                             <>
-                                <Button
-                                    variant="secondary"
-                                    onClick={() => setEditModalOpen(true)}
-                                    className="h-10 gap-1.5 text-xs sm:text-sm"
-                                    title="Edit Job Information"
-                                >
-                                    <Edit3 className="h-4 w-4" />
-                                    <span>Edit</span>
-                                </Button>
+                                {canEditJob && (
+                                    <Button
+                                        variant="secondary"
+                                        onClick={() => setEditModalOpen(true)}
+                                        className="h-10 gap-1.5 text-xs sm:text-sm"
+                                        title="Edit Job Information"
+                                    >
+                                        <Edit3 className="h-4 w-4" />
+                                        <span>Edit</span>
+                                    </Button>
+                                )}
 
-                                {isAdmin && (
+                                {canArchiveJob && (
                                     <Button
                                         variant="outline"
                                         onClick={() => setArchiveModalOpen(true)}
@@ -457,7 +464,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             </p>
                         </div>
                     </div>
-                    {isAdmin && (
+                    {canArchiveJob && (
                         <Button
                             onClick={handleUnarchiveJob}
                             className="shrink-0 bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2 text-xs sm:text-sm shadow-sm"
@@ -613,22 +620,24 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 <Calendar className="h-4 w-4 text-primary" />
                                 Assignment, Schedule & Budget
                             </h3>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setEditModalOpen(true)}
-                                className="h-7 text-xs text-primary hover:text-primary"
-                            >
-                                <Edit3 className="h-3.5 w-3.5 mr-1" />
-                                Adjust
-                            </Button>
+                            {canEditJob && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setEditModalOpen(true)}
+                                    className="h-7 text-xs text-primary hover:text-primary"
+                                >
+                                    <Edit3 className="h-3.5 w-3.5 mr-1" />
+                                    Adjust
+                                </Button>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                             {/* Assigned Technician */}
                             <div className="flex items-center gap-3">
                                 <Avatar className="h-10 w-10 ring-1 ring-border">
-                                    <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold">
+                                    <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
                                         {getInitials(job.assigned_user?.name)}
                                     </AvatarFallback>
                                 </Avatar>
@@ -656,7 +665,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
                                         <span className="text-muted-foreground block text-[11px] font-medium">Assigned Team / Crew</span>
-                                        {isAdmin && (
+                                        {canEditJob && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -763,174 +772,187 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                         </div>
 
                         {/* Post New Update / Note Composer with @ Tagging */}
-                        <form onSubmit={handleAddNote} className="space-y-3 pt-1">
-                            <div className="space-y-2">
-                                <StaffMentionInput
-                                    rows={2}
-                                    value={noteForm.data.content}
-                                    onChange={(newVal) => {
-                                        noteForm.setData('content', newVal);
-                                        // Synchronize tagged_user_ids if names were removed from text
-                                        setTaggedUsers((prev) => {
-                                            const stillPresent = prev.filter((u) => newVal.includes(`@${u.name}`));
-                                            noteForm.setData((f) => ({
-                                                ...f,
-                                                content: newVal,
-                                                tagged_user_ids: stillPresent.map((u) => u.id),
-                                            }));
-                                            return stillPresent;
-                                        });
-                                    }}
-                                    candidates={mentionCandidates}
-                                    onMentionTagged={handleMentionTagged}
-                                    placeholder={
-                                        isAdmin
-                                            ? "Add on-site update, dimensions, materials note... Type @ to tag any staff member"
-                                            : "Add on-site update... Type @ to tag assigned squad, team lead, or department head"
-                                    }
-                                    className="text-xs sm:text-sm"
-                                />
+                        {canCreateNotes || canUploadPhotos ? (
+                            <form onSubmit={handleAddNote} className="space-y-3 pt-1">
+                                <div className="space-y-2">
+                                    <StaffMentionInput
+                                        rows={2}
+                                        value={noteForm.data.content}
+                                        onChange={(newVal) => {
+                                            noteForm.setData('content', newVal);
+                                            // Synchronize tagged_user_ids if names were removed from text
+                                            setTaggedUsers((prev) => {
+                                                const stillPresent = prev.filter((u) => newVal.includes(`@${u.name}`));
+                                                noteForm.setData((f) => ({
+                                                    ...f,
+                                                    content: newVal,
+                                                    tagged_user_ids: stillPresent.map((u) => u.id),
+                                                }));
+                                                return stillPresent;
+                                            });
+                                        }}
+                                        candidates={mentionCandidates}
+                                        onMentionTagged={handleMentionTagged}
+                                        placeholder={
+                                            isAdmin
+                                                ? "Add on-site update, dimensions, materials note... Type @ to tag any staff member"
+                                                : "Add on-site update... Type @ to tag assigned squad, team lead, or department head"
+                                        }
+                                        className="text-xs sm:text-sm"
+                                    />
 
-                                {/* Tagged Staff Chips Preview & Tagging Shortcut */}
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                                            <AtSign className="h-3 w-3 text-primary" />
-                                            <span>Tagged:</span>
-                                        </span>
-                                        {taggedUsers.length === 0 ? (
-                                            <span className="text-[11px] text-muted-foreground/70 italic">
-                                                Type <kbd className="px-1 py-0.2 rounded bg-muted text-[10px] font-mono">@</kbd> to mention and notify staff
+                                    {/* Tagged Staff Chips Preview & Tagging Shortcut */}
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
+                                                <AtSign className="h-3 w-3 text-primary" />
+                                                <span>Tagged:</span>
                                             </span>
-                                        ) : (
-                                            taggedUsers.map((tu) => (
-                                                <span
-                                                    key={tu.id}
-                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20"
-                                                >
-                                                    <span>@{tu.name}</span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const newContent = noteForm.data.content.replace(new RegExp(`@${tu.name}\\s*`, 'g'), '');
-                                                            noteForm.setData({
-                                                                ...noteForm.data,
-                                                                content: newContent,
-                                                                tagged_user_ids: noteForm.data.tagged_user_ids.filter((id) => id !== tu.id),
-                                                            });
-                                                            setTaggedUsers((prev) => prev.filter((u) => u.id !== tu.id));
-                                                        }}
-                                                        className="hover:text-destructive p-0.5 rounded-full"
-                                                        title="Remove tag"
-                                                    >
-                                                        <X className="h-2.5 w-2.5" />
-                                                    </button>
+                                            {taggedUsers.length === 0 ? (
+                                                <span className="text-[11px] text-muted-foreground/70 italic">
+                                                    Type <kbd className="px-1 py-0.2 rounded bg-muted text-[10px] font-mono">@</kbd> to mention and notify staff
                                                 </span>
-                                            ))
+                                            ) : (
+                                                taggedUsers.map((tu) => (
+                                                    <span
+                                                        key={tu.id}
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20"
+                                                    >
+                                                        <span>@{tu.name}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const newContent = noteForm.data.content.replace(new RegExp(`@${tu.name}\\s*`, 'g'), '');
+                                                                noteForm.setData({
+                                                                    ...noteForm.data,
+                                                                    content: newContent,
+                                                                    tagged_user_ids: noteForm.data.tagged_user_ids.filter((id) => id !== tu.id),
+                                                                });
+                                                                setTaggedUsers((prev) => prev.filter((u) => u.id !== tu.id));
+                                                            }}
+                                                            className="hover:text-destructive p-0.5 rounded-full"
+                                                            title="Remove tag"
+                                                        >
+                                                            <X className="h-2.5 w-2.5" />
+                                                        </button>
+                                                    </span>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {noteForm.errors.content && (
+                                        <p className="text-xs text-destructive font-medium">{noteForm.errors.content}</p>
+                                    )}
+                                    {noteForm.errors.photos && (
+                                        <p className="text-xs text-destructive font-medium">{noteForm.errors.photos}</p>
+                                    )}
+                                </div>
+
+                                {/* Photo Previews */}
+                                {notePhotoPreviews.length > 0 && (
+                                    <div className="flex items-center gap-2 overflow-x-auto py-1">
+                                        {notePhotoPreviews.map((src, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="relative h-14 w-14 rounded-lg overflow-hidden border border-border shrink-0 shadow-sm"
+                                            >
+                                                <img
+                                                    src={src}
+                                                    alt={`Preview ${idx + 1}`}
+                                                    className="h-full w-full object-cover"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeNotePhoto(idx)}
+                                                    className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/70 text-white flex items-center justify-center text-[10px]"
+                                                >
+                                                    <X className="h-2.5 w-2.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Hidden Inputs for Camera and Gallery */}
+                                {canUploadPhotos && (
+                                    <>
+                                        <input
+                                            type="file"
+                                            ref={noteCameraRef}
+                                            accept="image/*"
+                                            capture="environment"
+                                            className="hidden"
+                                            onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                                        />
+                                        <input
+                                            type="file"
+                                            ref={noteGalleryRef}
+                                            accept="image/*"
+                                            multiple
+                                            className="hidden"
+                                            onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                                        />
+                                    </>
+                                )}
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                    <div className="flex items-center gap-1.5">
+                                        {canUploadPhotos && (
+                                            <>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => noteCameraRef.current?.click()}
+                                                    className="h-8 gap-1.5 text-xs text-[#22396F] dark:text-[#FCF1D0] border-[#22396F]/30 hover:bg-[#22396F]/10"
+                                                    title="Take photo directly from phone camera"
+                                                >
+                                                    <Camera className="h-3.5 w-3.5" />
+                                                    <span>Camera</span>
+                                                </Button>
+
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => noteGalleryRef.current?.click()}
+                                                    className="h-8 gap-1.5 text-xs"
+                                                    title="Upload photos from gallery"
+                                                >
+                                                    <ImageIcon className="h-3.5 w-3.5" />
+                                                    <span>Photos</span>
+                                                </Button>
+                                            </>
                                         )}
                                     </div>
-                                </div>
-
-                                {noteForm.errors.content && (
-                                    <p className="text-xs text-destructive font-medium">{noteForm.errors.content}</p>
-                                )}
-                                {noteForm.errors.photos && (
-                                    <p className="text-xs text-destructive font-medium">{noteForm.errors.photos}</p>
-                                )}
-                            </div>
-
-                            {/* Photo Previews */}
-                            {notePhotoPreviews.length > 0 && (
-                                <div className="flex items-center gap-2 overflow-x-auto py-1">
-                                    {notePhotoPreviews.map((src, idx) => (
-                                        <div
-                                            key={idx}
-                                            className="relative h-14 w-14 rounded-lg overflow-hidden border border-border shrink-0 shadow-sm"
-                                        >
-                                            <img
-                                                src={src}
-                                                alt={`Preview ${idx + 1}`}
-                                                className="h-full w-full object-cover"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => removeNotePhoto(idx)}
-                                                className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/70 text-white flex items-center justify-center text-[10px]"
-                                            >
-                                                <X className="h-2.5 w-2.5" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {/* Hidden Inputs for Camera and Gallery */}
-                            <input
-                                type="file"
-                                ref={noteCameraRef}
-                                accept="image/*"
-                                capture="environment"
-                                className="hidden"
-                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
-                            />
-                            <input
-                                type="file"
-                                ref={noteGalleryRef}
-                                accept="image/*"
-                                multiple
-                                className="hidden"
-                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
-                            />
-
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <div className="flex items-center gap-1.5">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => noteCameraRef.current?.click()}
-                                        className="h-8 gap-1.5 text-xs text-[#EA580C] border-[#EA580C]/30 hover:bg-[#EA580C]/10"
-                                        title="Take photo directly from phone camera"
-                                    >
-                                        <Camera className="h-3.5 w-3.5" />
-                                        <span>Camera</span>
-                                    </Button>
 
                                     <Button
-                                        type="button"
-                                        variant="outline"
+                                        type="submit"
+                                        variant="glow"
                                         size="sm"
-                                        onClick={() => noteGalleryRef.current?.click()}
-                                        className="h-8 gap-1.5 text-xs"
-                                        title="Upload photos from gallery"
+                                        disabled={noteForm.processing || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
+                                        className="h-8 gap-1.5 text-xs font-bold"
                                     >
-                                        <ImageIcon className="h-3.5 w-3.5" />
-                                        <span>Photos</span>
+                                        {noteForm.processing ? (
+                                            <>
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                <span>Posting...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Send className="h-3.5 w-3.5" />
+                                                <span>Post Update</span>
+                                            </>
+                                        )}
                                     </Button>
-
                                 </div>
-
-                                <Button
-                                    type="submit"
-                                    variant="glow"
-                                    size="sm"
-                                    disabled={noteForm.processing || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
-                                    className="h-8 gap-1.5 text-xs font-bold"
-                                >
-                                    {noteForm.processing ? (
-                                        <>
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                            <span>Posting...</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Send className="h-3.5 w-3.5" />
-                                            <span>Post Update</span>
-                                        </>
-                                    )}
-                                </Button>
+                            </form>
+                        ) : (
+                            <div className="p-3 rounded-xl bg-muted/30 border border-border/60 text-xs text-muted-foreground italic text-center">
+                                Timeline updates and photo uploads are view-only based on your account permissions.
                             </div>
-                        </form>
+                        )}
 
                         {/* Chronological Vertical Activity Timeline Feed */}
                         <div className="pt-2 border-t border-border/60">
@@ -1313,7 +1335,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 font-black text-base">
-                            <span className="p-2 rounded-xl bg-orange-500/10 text-[#EA580C]">
+                            <span className="p-2 rounded-xl bg-[#22396F]/10 text-[#22396F] dark:text-[#FCF1D0]">
                                 <Briefcase className="h-5 w-5" />
                             </span>
                             Assign Team / Crew to {job.job_number}

@@ -135,7 +135,7 @@ erDiagram
         string role "admin | staff"
         string phone "nullable"
         string department "nullable"
-        json permissions "nullable, duty keys array e.g. ['jobs.view', 'photos.upload']"
+        json permissions "nullable, duty keys array e.g. ['jobs.view', 'photos.upload']. Admins receive all permissions; staff default excludes 'quotes.manage' and 'quotes.approve'."
         string avatar "nullable"
         boolean is_active "default true"
         timestamp email_verified_at "nullable"
@@ -300,3 +300,24 @@ erDiagram
 | `deleted_at` | `TIMESTAMP` | Yes | `NULL` | SoftDeletes archival timestamp (Zero Data Loss vault) |
 | `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
 
+---
+
+## 3. Performance Indexes
+
+To ensure sub-second response times on shared hosting environments with large ticket histories, the following composite indexes are deployed via migration `2026_10_08_080000_add_performance_indexes_to_key_tables`:
+
+- **`job_tickets`**:
+  - `idx_job_tickets_status_assigned_to` (`status`, `assigned_to`)
+  - `idx_job_tickets_status_created_at` (`status`, `created_at`)
+  - `idx_job_tickets_stage_status` (`current_stage_id`, `status`)
+  - `idx_job_tickets_priority_status` (`priority`, `status`)
+- **`app_notifications`**:
+  - `idx_notifications_user_read_type` (`user_id`, `read_at`, `type`)
+  - `idx_notifications_user_created` (`user_id`, `created_at`)
+- **`chat_messages`**:
+  - `idx_chat_messages_channel_created` (`channel_id`, `created_at`)
+  - `idx_chat_messages_user_created` (`user_id`, `created_at`)
+- **`job_notes`**:
+  - `idx_job_notes_ticket_created` (`job_ticket_id`, `created_at`)
+- **`job_attachments`**:
+  - `idx_job_attachments_ticket_type` (`job_ticket_id`, `file_type`)

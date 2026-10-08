@@ -45,8 +45,7 @@ graph TD
 - **Library**: React 18.3+ with TypeScript 5.7+
 - **Bundler & Dev Server**: Vite 6.4+
 - **Mobile Hardware Integration**: Direct mobile camera capture via `<input type="file" accept="image/*" capture="environment" />`
-- **Media Lightbox**: Full-screen interactive photo viewer modal with download actions
-- **Styling**: Tailwind CSS v3.4+ configured with custom HSL design tokens matching the **HS Creations** crimson (`#B91C1C`) and orange (`#EA580C`) branding
+- **Styling & Design System**: Tailwind CSS v3.4+ configured with custom HSL design tokens matching the **HS Creations** brand palette (`#010736`, `#0D1C42`, `#22396F`, `#FCF1D0`), modern SaaS shell with edge-to-edge top bar, light elevated sidebar with top user profile card, modular separated section cards, and strict zero-gradient enforcement.
 - **UI Components**: shadcn/ui component primitives built on Radix UI (`@radix-ui/react-*`)
 - **Animation Suite**: Framer Motion 12.x (spring animations, card hovers, layout transitions) + Canvas Confetti for task celebrations
 - **Iconography**: Lucide React 0.475+
@@ -65,11 +64,15 @@ The application enforces a dual-role access control model hardened with strong a
 ### Strong Authentication & Storage Hashing Architecture
 1. **Password Rule Enforcement (`Password::defaults()`)**: All user account passwords require a minimum of 8 characters, containing uppercase and lowercase letters, numbers, and symbols.
 2. **Cryptographic Storage Hashing**: Passwords stored in the database are hashed with Bcrypt using 12 algorithmic cost rounds (`config/hashing.php`). Automatic rehashing on login (`rehash_on_login => true`) guarantees transparent credential upgrades.
-3. **Simple Duty Permission Model**:
+3. **Simple Duty Permission Model & Strict Operational Enforcement**:
    - Rather than relying on heavyweight external ACL packages with many pivot tables, user duty permissions are stored as a clean JSON array in `users.permissions`.
-   - `User::hasPermission(string $permission)` provides straightforward permission checks:
+   - `User::hasPermission(string $permission)` provides straightforward, reliable permission checks:
      - Administrators automatically return `true` for all checks (unconditional all-access).
      - Staff specialists are validated against their allocated permissions array (or default staff duties if unassigned).
+     - Quotation capabilities (`quotes.manage`, `quotes.approve`) are strictly excluded from default staff permissions; staff members cannot create, edit, approve, or email quotes unless explicitly granted by an administrator.
+   - **Full-Stack Enforcement**:
+     - **Backend Gateways**: Every operational controller method (`JobQuoteController`, `JobMaterialController`, `JobTicketController`, `LeadController`) strictly verifies permissions via `abort_unless($user->hasPermission('...'), 403)`.
+     - **Frontend Gateways**: `HandleInertiaRequests` supplies `auth.user.permissions` computed by `effectivePermissions()`, and React components utilize `resources/js/lib/permissions.ts` to hide or disable actions when the user lacks authority.
    - Admin UI provides a clean checklist with tick marks grouped by operational domain, with "Select All", "Clear", and "Default" controls.
 
 ---

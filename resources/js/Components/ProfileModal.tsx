@@ -106,8 +106,8 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
             <DialogContent className="max-w-lg max-h-[92vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
                 <DialogHeader className="text-left space-y-3 pb-2 border-b border-border/60">
                     <div className="flex items-center gap-3">
-                        <Avatar className="h-12 w-12 ring-2 ring-primary/40 shrink-0 shadow-sm">
-                            <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold text-sm">
+                        <Avatar className="h-12 w-12 ring-2 ring-[#22396F]/40 shrink-0 shadow-sm">
+                            <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold text-sm">
                                 {getInitials(user?.name)}
                             </AvatarFallback>
                         </Avatar>

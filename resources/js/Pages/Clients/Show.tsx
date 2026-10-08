@@ -190,8 +190,8 @@ export default function ClientsShow({
 
                     <div className="p-4 rounded-2xl border border-border/80 bg-card shadow-xs">
                         <span className="text-xs text-muted-foreground font-semibold block">Active Jobs</span>
-                        <div className="text-2xl sm:text-3xl font-black text-orange-600 dark:text-orange-400 mt-1 flex items-center gap-2">
-                            <Clock className="h-6 w-6 text-[#EA580C]" />
+                        <div className="text-2xl sm:text-3xl font-black text-[#22396F] dark:text-[#FCF1D0] mt-1 flex items-center gap-2">
+                            <Clock className="h-6 w-6 text-[#22396F] dark:text-[#FCF1D0]" />
                             <span>{client.active_jobs ?? 0}</span>
                         </div>
                         <span className="text-[11px] text-muted-foreground mt-0.5 block">In production or dispatch</span>
@@ -274,7 +274,7 @@ export default function ClientsShow({
                                             href={`tel:${client.phone}`}
                                             className="font-medium text-foreground hover:text-primary mt-0.5 inline-flex items-center gap-1.5"
                                         >
-                                            <Phone className="h-3.5 w-3.5 text-[#EA580C]" />
+                                            <Phone className="h-3.5 w-3.5 text-[#22396F] dark:text-[#FCF1D0]" />
                                             <span>{client.phone}</span>
                                         </a>
                                     </div>

@@ -425,7 +425,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                     <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         <div className="flex items-center gap-3">
                             <Avatar className="h-10 w-10 ring-1 ring-border">
-                                <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold">
+                                <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
                                     {getInitials(lead.creator?.name)}
                                 </AvatarFallback>
                             </Avatar>
@@ -654,7 +654,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                 <DialogContent className="max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
                     <DialogHeader className="text-left">
                         <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-black">
-                            <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white flex items-center justify-center shadow-sm shrink-0">
+                            <div className="h-8 w-8 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-sm shrink-0">
                                 <CheckCircle2 className="h-4 w-4" />
                             </div>
                             <span>Confirm & Convert Lead to Job</span>

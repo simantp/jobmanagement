@@ -23,11 +23,14 @@ import {
     RotateCcw,
     AtSign,
     Smartphone,
+    Palette,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatTimeAgo } from '@/lib/utils';
 import { Input } from '@/Components/ui/input';
 import { Button } from '@/Components/ui/button';
+import { usePanelTheme } from '@/lib/panelTheme';
+import { PanelThemeModal } from '@/Components/PanelThemeModal';
 import {
     isPushNotificationSupported,
     getNotificationPermission,
@@ -44,12 +47,37 @@ interface ToastAlert {
     job_number?: string;
 }
 
-export function NotificationCenter() {
+interface NotificationCenterProps {
+    isOpen?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    hideFloatingTrigger?: boolean;
+    onUnreadCountChange?: (count: number) => void;
+}
+
+export function NotificationCenter({
+    isOpen: controlledIsOpen,
+    onOpenChange: controlledOnOpenChange,
+    hideFloatingTrigger = false,
+    onUnreadCountChange,
+}: NotificationCenterProps = {}) {
     const { unreadNotificationsCount = 0 } = usePage<PageProps>().props;
     const [unreadCount, setUnreadCount] = useState<number>(unreadNotificationsCount);
+
+    useEffect(() => {
+        onUnreadCountChange?.(unreadCount);
+    }, [unreadCount, onUnreadCountChange]);
     const [notifications, setNotifications] = useState<AppNotification[]>([]);
     const [loading, setLoading] = useState(false);
-    const [isOpen, setIsOpen] = useState(false);
+    const [internalIsOpen, setInternalIsOpen] = useState(false);
+    const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
+    const setIsOpen = (open: boolean | ((prev: boolean) => boolean)) => {
+        const nextValue = typeof open === 'function' ? open(isOpen) : open;
+        if (controlledOnOpenChange) {
+            controlledOnOpenChange(nextValue);
+        } else {
+            setInternalIsOpen(nextValue);
+        }
+    };
     const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
         if (typeof window === 'undefined') return true;
         return localStorage.getItem('hs_notifications_sound') !== 'false';
@@ -59,6 +87,10 @@ export function NotificationCenter() {
     const [pushPermission, setPushPermission] = useState<NotificationPermission>('default');
     const [pushLoading, setPushLoading] = useState(false);
     const [pushSuccessMsg, setPushSuccessMsg] = useState<string | null>(null);
+
+    // Dynamic Panel Theme State
+    const { themeConfig } = usePanelTheme();
+    const [themeModalOpen, setThemeModalOpen] = useState(false);
 
     // Check push support on mount
     useEffect(() => {
@@ -249,7 +281,8 @@ export function NotificationCenter() {
 
         let timer: NodeJS.Timeout;
         const scheduleNext = () => {
-            const delay = document.hidden ? 10000 : 4000;
+            // Adaptive polling: 10s when active (fast enough for alerts, low server overhead), 45s when backgrounded
+            const delay = document.hidden ? 45000 : 10000;
             timer = setTimeout(() => {
                 fetchUnread().finally(scheduleNext);
             }, delay);
@@ -376,7 +409,7 @@ export function NotificationCenter() {
             case 'note_added':
                 return <MessageSquare className="h-4 w-4 text-sky-500" />;
             case 'staff_mentioned':
-                return <AtSign className="h-4 w-4 text-[#EA580C]" />;
+                return <AtSign className="h-4 w-4 text-[#22396F]" />;
             case 'photo_uploaded':
                 return <Camera className="h-4 w-4 text-amber-500" />;
             case 'stage_changed':
@@ -390,7 +423,7 @@ export function NotificationCenter() {
             case 'job_assigned':
                 return <UserCheck className="h-4 w-4 text-blue-500" />;
             case 'lead_converted':
-                return <Sparkles className="h-4 w-4 text-[#EA580C]" />;
+                return <Sparkles className="h-4 w-4 text-[#22396F]" />;
             default:
                 return <Bell className="h-4 w-4 text-primary" />;
         }
@@ -438,39 +471,52 @@ export function NotificationCenter() {
 
     return (
         <>
-            {/* Action Button on Top Right of the Screen with Clear Text & High-Visibility Alert */}
-            <motion.button
-                type="button"
-                onClick={() => setIsOpen((prev) => !prev)}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                aria-label={`Notification Center (${unreadCount} unread)`}
-                title="Open Notification Center"
-                className="fixed top-3 right-16 md:top-4 md:right-8 z-40 h-10 sm:h-11 px-3 sm:px-4 rounded-full bg-gradient-to-r from-[#B54745] to-[#C78F57] text-white shadow-lg shadow-[#B54745]/30 hover:shadow-xl hover:shadow-[#B54745]/50 flex items-center gap-2 ring-2 ring-background/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C78F57] cursor-pointer transition-all border border-white/20"
-            >
-                <div className="relative flex items-center justify-center">
-                    <Bell className={`h-4.5 w-4.5 sm:h-4.5 sm:w-4.5 transition-transform ${unreadCount > 0 ? 'animate-bounce' : ''}`} />
-                    {unreadCount > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-90" />
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
-                        </span>
-                    )}
-                </div>
+            {/* Action Button on Top Right of the Screen with Clear Text & High-Visibility Alert (NO GRADIENTS) */}
+            {!hideFloatingTrigger && (
+                <motion.button
+                    type="button"
+                    onClick={() => setIsOpen((prev) => !prev)}
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    aria-label={`Notification Center (${unreadCount} unread)`}
+                    title="Open Notification Center"
+                    className="fixed top-3 right-16 md:top-4 md:right-8 z-40 h-10 sm:h-11 px-3 sm:px-4 rounded-full shadow-lg shadow-black/30 flex items-center gap-2 ring-2 ring-background/90 focus:outline-none focus-visible:ring-2 cursor-pointer transition-all border"
+                    style={{
+                        backgroundColor: themeConfig.headerBg,
+                        borderColor: themeConfig.headerBorder,
+                        color: themeConfig.headerText,
+                    }}
+                >
+                    <div className="relative flex items-center justify-center">
+                        <Bell className={`h-4.5 w-4.5 sm:h-4.5 sm:w-4.5 transition-transform ${unreadCount > 0 ? 'animate-bounce' : ''}`} style={{ color: themeConfig.headerText }} />
+                        {unreadCount > 0 && (
+                            <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-90" style={{ backgroundColor: themeConfig.accentColor }} />
+                                <span className="relative inline-flex rounded-full h-2 w-2" style={{ backgroundColor: themeConfig.accentColor }} />
+                            </span>
+                        )}
+                    </div>
 
-                <span className="text-xs sm:text-xs font-black tracking-wide uppercase">
-                    Alerts
-                </span>
-
-                {/* Highly Visible Unread Counter Pill */}
-                {unreadCount > 0 ? (
-                    <span className="px-1.5 py-0.5 rounded-full bg-white text-[#B54745] text-[10px] font-black shadow-md">
-                        {unreadCount > 99 ? '99+' : unreadCount}
+                    <span className="text-xs sm:text-xs font-black tracking-wide uppercase" style={{ color: themeConfig.headerText }}>
+                        Alerts
                     </span>
-                ) : (
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" title="All caught up" />
-                )}
-            </motion.button>
+
+                    {/* Highly Visible Unread Counter Pill */}
+                    {unreadCount > 0 ? (
+                        <span
+                            className="px-1.5 py-0.5 rounded-full text-[10px] font-black shadow-md animate-pulse"
+                            style={{
+                                backgroundColor: themeConfig.accentColor,
+                                color: themeConfig.accentText,
+                            }}
+                        >
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                        </span>
+                    ) : (
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" title="All caught up" />
+                    )}
+                </motion.button>
+            )}
 
             {/* Slide-In Drawer from the Right */}
             <AnimatePresence>
@@ -486,48 +532,79 @@ export function NotificationCenter() {
                             className="fixed inset-0 bg-black/45 backdrop-blur-xs z-50"
                         />
 
-                        {/* Slide-in Panel */}
+                        {/* Slide-in Panel: Solid Pure White Background (Zero Transparency) */}
                         <motion.aside
                             initial={{ x: '100%' }}
                             animate={{ x: 0 }}
                             exit={{ x: '100%' }}
                             transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-                            className="fixed top-0 right-0 bottom-0 w-full sm:w-[460px] md:w-[490px] max-w-full bg-card/98 backdrop-blur-2xl border-l border-border/80 shadow-2xl z-50 flex flex-col overflow-hidden"
+                            className="fixed top-0 right-0 bottom-0 w-full sm:w-[500px] md:w-[530px] max-w-full bg-white dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 shadow-2xl z-50 flex flex-col overflow-hidden"
                         >
-                            {/* Drawer Header */}
-                            <div className="p-4 sm:p-5 border-b border-[#1F3345]/20 bg-[#1F3345] text-[#F0EDE5] flex items-center justify-between gap-3 shrink-0">
+                            {/* Drawer Header (NO GRADIENTS) */}
+                            <div
+                                className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 shadow-xs"
+                                style={{
+                                    backgroundColor: themeConfig.headerBg,
+                                    borderColor: themeConfig.headerBorder,
+                                    color: themeConfig.headerText,
+                                }}
+                            >
                                 <div className="flex items-center gap-2.5">
-                                    <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#B54745] to-[#C78F57] text-white flex items-center justify-center shadow-md shadow-black/20">
+                                    <div
+                                        className="h-9 w-9 rounded-xl flex items-center justify-center shadow-xs font-bold shrink-0"
+                                        style={{
+                                            backgroundColor: themeConfig.accentColor,
+                                            color: themeConfig.accentText,
+                                        }}
+                                    >
                                         <Bell className="h-4.5 w-4.5" />
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2">
-                                            <h3 className="text-sm font-extrabold text-white tracking-tight">
+                                            <h3 className="text-sm font-extrabold tracking-tight" style={{ color: themeConfig.headerText }}>
                                                 Notification Center
                                             </h3>
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#85ABAB]/20 text-[#85ABAB] border border-[#85ABAB]/30">
-                                                <span className="h-1.5 w-1.5 rounded-full bg-[#85ABAB] animate-ping" />
+                                            <span
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
+                                                style={{
+                                                    backgroundColor: themeConfig.accentColor,
+                                                    color: themeConfig.accentText,
+                                                }}
+                                            >
+                                                <span className="h-1.5 w-1.5 rounded-full animate-ping" style={{ backgroundColor: themeConfig.accentText }} />
                                                 Live Sync
                                             </span>
                                         </div>
-                                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                                        <p className="text-[11px] mt-0.5" style={{ color: themeConfig.headerSubtext }}>
                                             Real-time activity across jobs & customer quotes
                                         </p>
                                     </div>
                                 </div>
 
                                 <div className="flex items-center gap-1.5">
+                                    {/* Theme Customizer Button */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setThemeModalOpen(true)}
+                                        title="Choose Notification Center & Chat Theme"
+                                        className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                                        style={{ color: themeConfig.headerText }}
+                                    >
+                                        <Palette className="h-4 w-4" />
+                                    </button>
+
                                     {/* Mute/Unmute Chime */}
                                     <button
                                         type="button"
                                         onClick={toggleSound}
                                         title={soundEnabled ? 'Mute alert sounds' : 'Enable alert sounds'}
-                                        className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+                                        className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                                        style={{ color: themeConfig.headerText }}
                                     >
                                         {soundEnabled ? (
-                                            <Volume2 className="h-4 w-4 text-muted-foreground" />
+                                            <Volume2 className="h-4 w-4" />
                                         ) : (
-                                            <VolumeX className="h-4 w-4 text-rose-500" />
+                                            <VolumeX className="h-4 w-4 text-rose-400" />
                                         )}
                                     </button>
 
@@ -536,7 +613,8 @@ export function NotificationCenter() {
                                         type="button"
                                         onClick={() => setIsOpen(false)}
                                         aria-label="Close Notification Center"
-                                        className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
+                                        className="p-2 rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
+                                        style={{ color: themeConfig.headerText }}
                                     >
                                         <X className="h-5 w-5" />
                                     </button>
@@ -545,22 +623,22 @@ export function NotificationCenter() {
 
                             {/* Mobile Push Notification Setup Banner */}
                             {pushSupported && (
-                                <div className="px-4 py-3 bg-primary/10 border-b border-primary/20 flex items-center justify-between gap-3 shrink-0">
+                                <div className="px-4 py-3 bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-900/60 flex items-center justify-between gap-3 shrink-0">
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="h-8 w-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0">
+                                        <div className="h-8 w-8 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-[#22396F] dark:text-blue-300 flex items-center justify-center shrink-0">
                                             {pushPermission === 'granted' ? (
                                                 <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                                             ) : (
-                                                <Smartphone className="h-4 w-4 text-primary" />
+                                                <Smartphone className="h-4 w-4 text-[#22396F] dark:text-blue-300" />
                                             )}
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-xs font-bold text-foreground truncate">
+                                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                                                 {pushPermission === 'granted'
                                                     ? 'Real-Time Mobile Push Active'
                                                     : 'Enable Mobile Push Alerts'}
                                             </p>
-                                            <p className="text-[10px] text-muted-foreground truncate">
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                                                 {pushPermission === 'granted'
                                                     ? 'Alerts & team chats sent to your lock screen'
                                                     : 'Receive instant alerts on Android & iOS'}
@@ -574,7 +652,7 @@ export function NotificationCenter() {
                                             size="sm"
                                             onClick={handleEnablePush}
                                             disabled={pushLoading}
-                                            className="h-7 text-xs font-bold bg-primary hover:bg-primary/90 text-white shrink-0 shadow-xs"
+                                            className="h-7 text-xs font-bold bg-[#22396F] hover:bg-[#0D1C42] text-white shrink-0 shadow-xs"
                                         >
                                             {pushLoading ? 'Enabling...' : 'Enable'}
                                         </Button>
@@ -585,7 +663,7 @@ export function NotificationCenter() {
                                             size="sm"
                                             onClick={handleTestPush}
                                             disabled={pushLoading}
-                                            className="h-7 text-[11px] font-semibold text-primary hover:text-primary hover:bg-primary/10 shrink-0"
+                                            className="h-7 text-[11px] font-semibold text-[#22396F] dark:text-blue-400 hover:bg-blue-100/60 dark:hover:bg-blue-900/40 shrink-0"
                                         >
                                             {pushLoading ? 'Sending...' : 'Test Push'}
                                         </Button>
@@ -600,18 +678,18 @@ export function NotificationCenter() {
                                 </div>
                             )}
 
-                            {/* Filters & Search Toolbar */}
-                            <div className="p-3 sm:p-4 border-b border-border/60 bg-card/60 space-y-2.5 shrink-0">
+                            {/* Filters & Search Toolbar: Solid Opaque Background */}
+                            <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3 shrink-0 shadow-2xs">
                                 <div className="flex items-center justify-between gap-2">
                                     {/* Status Tabs */}
-                                    <div className="flex items-center p-1 rounded-xl bg-accent/40 border border-border/60">
+                                    <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                                         <button
                                             type="button"
                                             onClick={() => setFilterTab('all')}
-                                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                                 filterTab === 'all'
-                                                    ? 'bg-card text-foreground shadow-xs'
-                                                    : 'text-muted-foreground hover:text-foreground'
+                                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                             }`}
                                         >
                                             All ({notifications.length})
@@ -619,15 +697,15 @@ export function NotificationCenter() {
                                         <button
                                             type="button"
                                             onClick={() => setFilterTab('unread')}
-                                            className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                                                 filterTab === 'unread'
-                                                    ? 'bg-card text-foreground shadow-xs'
-                                                    : 'text-muted-foreground hover:text-foreground'
+                                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                             }`}
                                         >
                                             <span>Unread</span>
                                             {unreadCount > 0 && (
-                                                <span className="h-4 min-w-[16px] px-1 rounded-full bg-primary text-[10px] font-black text-white flex items-center justify-center">
+                                                <span className="h-4 min-w-[16px] px-1.5 rounded-full bg-[#22396F] text-[10px] font-black text-[#FCF1D0] flex items-center justify-center animate-pulse">
                                                     {unreadCount}
                                                 </span>
                                             )}
@@ -640,7 +718,7 @@ export function NotificationCenter() {
                                             type="button"
                                             onClick={handleMarkAllAsRead}
                                             disabled={loading}
-                                            className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-primary hover:bg-primary/10 transition-colors flex items-center gap-1.5 cursor-pointer"
+                                            className="px-3 py-1.5 rounded-xl text-xs font-bold text-[#22396F] dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5 cursor-pointer"
                                         >
                                             <CheckCheck className="h-3.5 w-3.5" />
                                             <span>Mark all read</span>
@@ -651,18 +729,18 @@ export function NotificationCenter() {
                                 <div className="flex items-center gap-2">
                                     {/* Live Search */}
                                     <div className="relative flex-1">
-                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                                         <Input
                                             value={searchQuery}
                                             onChange={(e) => setSearchQuery(e.target.value)}
                                             placeholder="Search notifications..."
-                                            className="pl-8 text-xs rounded-xl h-8.5 bg-background/80"
+                                            className="pl-8 text-xs rounded-xl h-9 bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 font-medium"
                                         />
                                         {searchQuery && (
                                             <button
                                                 type="button"
                                                 onClick={() => setSearchQuery('')}
-                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                                             >
                                                 <X className="h-3.5 w-3.5" />
                                             </button>
@@ -673,7 +751,7 @@ export function NotificationCenter() {
                                     <select
                                         value={typeFilter}
                                         onChange={(e) => setTypeFilter(e.target.value)}
-                                        className="h-8.5 px-2.5 rounded-xl border border-input bg-background/80 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary max-w-[130px]"
+                                        className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#22396F] max-w-[140px]"
                                     >
                                         {typeOptions.map((opt) => (
                                             <option key={opt.value} value={opt.value}>
@@ -684,21 +762,21 @@ export function NotificationCenter() {
                                 </div>
                             </div>
 
-                            {/* Notifications Scrollable List */}
-                            <div className="flex-1 overflow-y-auto divide-y divide-border/50 p-2 sm:p-3 space-y-1">
+                            {/* Notifications Scrollable List: Crisp Canvas with Elevated Solid Cards */}
+                            <div className="flex-1 overflow-y-auto bg-[#F8FAFC] dark:bg-slate-900/60 p-3 sm:p-4 space-y-3">
                                 {filteredNotifications.length === 0 ? (
                                     <div className="py-16 px-4 text-center">
-                                        <div className="h-14 w-14 rounded-2xl bg-accent/40 text-muted-foreground/60 mx-auto flex items-center justify-center mb-3">
-                                            <Bell className="h-7 w-7" />
+                                        <div className="h-14 w-14 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 mx-auto flex items-center justify-center mb-3 shadow-2xs">
+                                            <Bell className="h-7 w-7 text-slate-500" />
                                         </div>
-                                        <h4 className="text-sm font-bold text-foreground">You are all caught up!</h4>
-                                        <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
+                                        <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">You are all caught up!</h4>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1 max-w-xs mx-auto">
                                             {searchQuery || typeFilter !== 'all' || filterTab !== 'all'
                                                 ? 'No notifications match your current filter criteria.'
                                                 : 'When new team notes, photo uploads, or customer quote approvals take place, they will stream in real time.'}
                                         </p>
                                         {(searchQuery || typeFilter !== 'all' || filterTab !== 'all') && (
-                                            <Button
+                                             <Button
                                                 variant="outline"
                                                 size="sm"
                                                 onClick={() => {
@@ -706,7 +784,7 @@ export function NotificationCenter() {
                                                     setTypeFilter('all');
                                                     setSearchQuery('');
                                                 }}
-                                                className="mt-4 rounded-xl text-xs gap-1.5"
+                                                className="mt-4 rounded-xl text-xs gap-1.5 font-bold"
                                             >
                                                 <RotateCcw className="h-3.5 w-3.5" />
                                                 <span>Reset Filters</span>
@@ -720,75 +798,85 @@ export function NotificationCenter() {
                                             <motion.div
                                                 key={notif.id}
                                                 layout
-                                                className={`group relative p-3 sm:p-3.5 rounded-2xl border transition-all text-left flex flex-col gap-2 hover:bg-[#85ABAB]/10 ${
+                                                className={`group relative p-4 rounded-2xl border transition-all text-left flex flex-col gap-2.5 bg-white dark:bg-slate-800 shadow-xs hover:shadow-md ${
                                                     isUnread
-                                                        ? 'bg-card border-l-4 border-l-[#B54745] border-t-border/80 border-r-border/80 border-b-border/80 shadow-md ring-1 ring-[#B54745]/20'
-                                                        : 'bg-card/75 border-border/70 opacity-90 hover:opacity-100'
+                                                        ? 'border-slate-200 dark:border-slate-700 ring-2 ring-[#22396F]/20 dark:ring-blue-500/20'
+                                                        : 'border-slate-200/90 dark:border-slate-700/80 hover:border-slate-300'
                                                 }`}
+                                                style={{
+                                                    borderLeftWidth: '5px',
+                                                    borderLeftColor: isUnread ? (themeConfig.unreadAccent || '#22396F') : '#CBD5E1',
+                                                }}
                                             >
                                                 <div className="flex items-start gap-3">
-                                                    {/* Type Icon Badge with Palette Distinct Styling */}
-                                                    <div className={`h-9 w-9 rounded-xl shrink-0 flex items-center justify-center border shadow-xs mt-0.5 ${
-                                                        isUnread
-                                                            ? 'bg-[#1F3345] text-[#C78F57] border-[#1F3345]'
-                                                            : 'bg-muted/70 text-foreground border-border/80'
-                                                    }`}>
+                                                    {/* Type Icon Badge */}
+                                                    <div
+                                                        className={`h-10 w-10 rounded-xl shrink-0 flex items-center justify-center border shadow-2xs mt-0.5 ${
+                                                            isUnread
+                                                                ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-900/60 text-[#22396F] dark:text-blue-300'
+                                                                : 'bg-slate-100 dark:bg-slate-700/60 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+                                                        }`}
+                                                    >
                                                         {getIconForType(notif.type)}
                                                     </div>
 
-                                                    {/* Notification Content */}
+                                                    {/* Notification Content with Nicely Visible Texts */}
                                                     <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center justify-between gap-1 mb-0.5">
+                                                        <div className="flex items-center justify-between gap-1 mb-1">
                                                             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                                                                <h5 className={`text-xs font-bold truncate ${isUnread ? 'text-foreground' : 'text-foreground/80'}`}>
+                                                                <h5 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 leading-snug truncate">
                                                                     {notif.title}
                                                                 </h5>
                                                                 {isUnread && (
-                                                                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase tracking-tight bg-[#B54745] text-white shrink-0">
+                                                                    <span
+                                                                        className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#22396F] text-[#FCF1D0] shadow-2xs shrink-0"
+                                                                    >
                                                                         New
                                                                     </span>
                                                                 )}
                                                                 {notif.job_ticket && (
-                                                                    <span className="text-[10px] px-1.5 py-0.2 rounded font-bold bg-[#1F3345]/10 text-[#1F3345] dark:bg-[#1F3345]/40 dark:text-[#85ABAB] border border-[#1F3345]/20">
+                                                                    <span
+                                                                        className="text-[11px] px-2 py-0.5 rounded-md font-bold bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-600 shrink-0"
+                                                                    >
                                                                         #{notif.job_ticket.job_number}
                                                                     </span>
                                                                 )}
                                                             </div>
 
-                                                            <span className="text-[10px] font-medium text-muted-foreground whitespace-nowrap shrink-0 flex items-center gap-0.5">
-                                                                <Clock className="h-2.5 w-2.5" />
+                                                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 flex items-center gap-1">
+                                                                <Clock className="h-3 w-3" />
                                                                 {formatTimestamp(notif.created_at)}
                                                             </span>
                                                         </div>
 
-                                                        <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+                                                        <p className="text-xs font-medium text-slate-700 dark:text-slate-300 leading-relaxed">
                                                             {notif.message}
                                                         </p>
 
                                                         {notif.actor && (
-                                                            <p className="text-[10px] text-muted-foreground/80 font-medium mt-1">
-                                                                by <span className="font-semibold text-foreground">{notif.actor.name}</span>
+                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1.5">
+                                                                by <span className="font-bold text-slate-900 dark:text-slate-100">{notif.actor.name}</span>
                                                             </p>
                                                         )}
                                                     </div>
                                                 </div>
 
                                                 {/* Card Footer Actions */}
-                                                <div className="flex items-center justify-between pt-1 border-t border-border/40 mt-1">
-                                                    <div className="flex items-center gap-1">
+                                                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700/60 mt-1">
+                                                    <div className="flex items-center gap-1.5">
                                                         {isUnread ? (
                                                             <button
                                                                 type="button"
                                                                 onClick={(e) => handleMarkAsReadOnly(notif, e)}
-                                                                className="px-2 py-1 rounded-lg text-[10px] font-bold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1"
+                                                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#22396F] dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
                                                                 title="Mark as read"
                                                             >
-                                                                <Check className="h-3 w-3 text-primary" />
+                                                                <Check className="h-3.5 w-3.5 text-[#22396F] dark:text-blue-400" />
                                                                 <span>Mark read</span>
                                                             </button>
                                                         ) : (
-                                                            <span className="text-[10px] text-muted-foreground/70 flex items-center gap-1 pl-1">
-                                                                <CheckCheck className="h-3 w-3 text-emerald-500" />
+                                                            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 pl-1">
+                                                                <CheckCheck className="h-3.5 w-3.5" />
                                                                 <span>Read</span>
                                                             </span>
                                                         )}
@@ -796,10 +884,10 @@ export function NotificationCenter() {
                                                         <button
                                                             type="button"
                                                             onClick={(e) => handleDeleteNotification(notif, e)}
-                                                            className="p-1 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                                                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                                                             title="Delete notification"
                                                         >
-                                                            <Trash2 className="h-3 w-3" />
+                                                            <Trash2 className="h-3.5 w-3.5" />
                                                         </button>
                                                     </div>
 
@@ -807,10 +895,10 @@ export function NotificationCenter() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleNotificationClick(notif)}
-                                                            className="px-2.5 py-1 rounded-xl text-[11px] font-bold text-primary bg-primary/10 hover:bg-primary hover:text-white transition-all flex items-center gap-1 cursor-pointer"
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-[#22396F] hover:bg-[#0D1C42] shadow-2xs transition-all cursor-pointer"
                                                         >
                                                             <span>Show in Job</span>
-                                                            <ExternalLink className="h-3 w-3" />
+                                                            <ExternalLink className="h-3.5 w-3.5" />
                                                         </button>
                                                     )}
                                                 </div>
@@ -820,9 +908,9 @@ export function NotificationCenter() {
                                 )}
                             </div>
 
-                            {/* Drawer Bottom Bar */}
-                            <div className="p-3 border-t border-border/80 bg-accent/20 flex items-center justify-between text-xs shrink-0">
-                                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            {/* Drawer Bottom Bar: Solid White */}
+                            <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-center justify-between text-xs shrink-0">
+                                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
                                     <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                                     <span>Real-time polling active (4s)</span>
                                 </div>
@@ -831,7 +919,7 @@ export function NotificationCenter() {
                                     size="sm"
                                     variant="ghost"
                                     onClick={() => setIsOpen(false)}
-                                    className="h-7 rounded-xl text-xs font-bold"
+                                    className="h-7 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                                 >
                                     Close
                                 </Button>
@@ -910,6 +998,12 @@ export function NotificationCenter() {
                         ))}
                 </AnimatePresence>
             </div>
+
+            {/* Interactive Theme Customizer Dialog */}
+            <PanelThemeModal
+                open={themeModalOpen}
+                onOpenChange={setThemeModalOpen}
+            />
         </>
     );
 }

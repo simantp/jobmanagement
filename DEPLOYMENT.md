@@ -192,3 +192,25 @@ When deploying on shared hosting (e.g. cPanel) where SSH or Terminal access is l
 3. **One-Time Web Setup Helper**:
    - Access `http://jobs.hscreations.com.au/shared-hosting-setup?key=YOUR_APP_KEY`.
    - The setup endpoint runs migrations directly through Laravel's core `Migrator` service without invoking Termwind or requiring the PHP `dom` extension.
+
+---
+
+## 9. Shared Hosting Performance Checklist (OPcache & Compression)
+
+To achieve near-instant localhost speeds on shared hosting / cPanel:
+
+1. **Enable PHP OPcache**:
+   - Go to cPanel -> **Select PHP Version** -> **Extensions**.
+   - Ensure `opcache` is checked.
+   - Recommended `php.ini` directives:
+     ```ini
+     opcache.enable=1
+     opcache.memory_consumption=128
+     opcache.interned_strings_buffer=8
+     opcache.max_accelerated_files=10000
+     opcache.revalidate_freq=2
+     ```
+2. **Verify Apache Compression & Caching (`.htaccess`)**:
+   - Both `public_html/.htaccess` and `public/.htaccess` include Gzip `mod_deflate` rules (~70% payload size reduction) and 1-year browser cache headers for Vite hashed bundles (`/build/assets/*`).
+3. **Database Indexing**:
+   - Run migrations or execute `2026_10_08_080000_add_performance_indexes_to_key_tables` to index `job_tickets`, `app_notifications`, `chat_messages`, and `job_notes`.

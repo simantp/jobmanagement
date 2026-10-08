@@ -7,6 +7,7 @@ use App\Models\ChatMessage;
 use App\Models\JobTicket;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\MediaStorageService;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -121,6 +122,7 @@ class ChatController extends Controller
 
         return response()->json([
             'channels' => $channels,
+            'active_jobs' => [],
             'total_unread' => $channels->sum('unread_count'),
         ]);
     }
@@ -156,6 +158,7 @@ class ChatController extends Controller
                 'attachment_type' => $msg->attachment_type,
                 'mentions' => $msg->mentions,
                 'created_at' => $msg->created_at->toISOString(),
+                'updated_at' => $msg->updated_at->toISOString(),
                 'user' => [
                     'id' => $msg->user->id,
                     'name' => $msg->user->name,
@@ -203,7 +206,7 @@ class ChatController extends Controller
 
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
-            $path = $file->store('chat_attachments', 'public');
+            $path = MediaStorageService::storePublicFile($file, 'chat_attachments');
             $attachmentUrl = '/storage/'.ltrim($path, '/');
             $attachmentName = $file->getClientOriginalName();
             $mime = $file->getClientMimeType();
@@ -237,6 +240,7 @@ class ChatController extends Controller
                 'attachment_name' => $message->attachment_name,
                 'attachment_type' => $message->attachment_type,
                 'created_at' => $message->created_at->toISOString(),
+                'updated_at' => $message->updated_at->toISOString(),
                 'user' => [
                     'id' => $user->id,
                     'name' => $user->name,
@@ -457,6 +461,54 @@ class ChatController extends Controller
                 'name' => $channel->name,
                 'type' => $channel->type,
                 'description' => $channel->description,
+            ],
+        ]);
+    }
+
+    /**
+     * Edit user's own message in a channel.
+     */
+    public function updateMessage(Request $request, ChatChannel $channel, ChatMessage $message): JsonResponse
+    {
+        $user = $request->user();
+
+        // Must belong to this channel
+        if ($message->channel_id !== $channel->id) {
+            return response()->json(['error' => 'Message does not belong to this channel'], 404);
+        }
+
+        // Only author (or admin) can edit their own message
+        if ($message->user_id !== $user->id && $user->role !== 'admin') {
+            return response()->json(['error' => 'Unauthorized to edit this message'], 403);
+        }
+
+        $validated = $request->validate([
+            'message' => 'required|string|min:1|max:5000',
+        ]);
+
+        $message->update([
+            'message' => trim($validated['message']),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => [
+                'id' => $message->id,
+                'channel_id' => $message->channel_id,
+                'message' => $message->message,
+                'attachment_url' => $message->attachment_url,
+                'attachment_name' => $message->attachment_name,
+                'attachment_type' => $message->attachment_type,
+                'mentions' => $message->mentions,
+                'created_at' => $message->created_at->toISOString(),
+                'updated_at' => $message->updated_at->toISOString(),
+                'user' => [
+                    'id' => $message->user->id,
+                    'name' => $message->user->name,
+                    'role' => $message->user->role,
+                    'avatar' => $message->user->avatar,
+                    'department' => $message->user->department,
+                ],
             ],
         ]);
     }

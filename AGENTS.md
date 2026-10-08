@@ -52,11 +52,12 @@ Before relying on a package's API, confirm its installed version:
 ## Project Brand Identity & Design System
 - **Brand Name**: HS Creations
 - **Logo Asset**: `public/images/logo.png`
-- **Color Palette**:
-  - Primary Brand Crimson Red: `#B91C1C` / `#C53030`
-  - Primary Brand Vivid Orange: `#EA580C` / `#F97316` / `#F58220`
-  - Accent Mosaic Colors: Amber (`#EAB308`), Sky Blue (`#0284C7`), Lime (`#84CC16`)
-  - Primary Gradient: `from-[#B91C1C] via-[#EA580C] to-[#F97316]`
+- **Color Palette (Strict 4 Colors - NO GRADIENTS)**:
+  - Obsidian / Midnight Navy: `#010736` (Primary deep dark base, sidebars, headers)
+  - Deep Slate Navy: `#0D1C42` (Surface elevation, cards, action bars)
+  - Royal Navy / Steel Blue: `#22396F` (Primary action blue, buttons, active tabs, avatars)
+  - Warm Cream / Ivory: `#FCF1D0` (High-contrast text, borders, accents, light canvas tint)
+- **Zero-Gradient Standard**: Do NOT use gradients anywhere in the application (`bg-gradient-*`, `linear-gradient`, etc. are strictly disallowed). Use clean, solid, high-contrast brand colors.
 - **Design Tokens**: Defined in `resources/css/app.css` and `tailwind.config.js` with dark & light mode support.
 
 ## Testing & Quality Assurance Rules

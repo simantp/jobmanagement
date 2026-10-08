@@ -15,6 +15,8 @@ class JobMaterialController extends Controller
      */
     public function store(Request $request, JobTicket $job): RedirectResponse
     {
+        abort_unless($request->user()->hasPermission('materials.manage'), 403, 'You do not have permission to manage materials.');
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
@@ -59,6 +61,7 @@ class JobMaterialController extends Controller
     public function update(Request $request, JobTicket $job, JobMaterial $material): RedirectResponse
     {
         abort_if($material->job_ticket_id !== $job->id, 404);
+        abort_unless($request->user()->hasPermission('materials.manage'), 403, 'You do not have permission to manage materials.');
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -95,6 +98,7 @@ class JobMaterialController extends Controller
     public function destroy(JobTicket $job, JobMaterial $material): RedirectResponse
     {
         abort_if($material->job_ticket_id !== $job->id, 404);
+        abort_unless(request()->user()->isAdmin() || request()->user()->hasPermission('materials.manage'), 403, 'You do not have permission to delete materials.');
 
         $materialName = $material->name;
         $material->delete();

@@ -337,6 +337,7 @@ export interface ChatMessage {
     attachment_type?: 'image' | 'document' | null;
     mentions?: number[] | null;
     created_at: string;
+    updated_at?: string;
     user: {
         id: number;
         name: string;
@@ -355,6 +356,12 @@ export type PageProps<
     leadsCount?: number;
     unreadNotificationsCount?: number;
     unreadChatCount?: number;
+    brandTheme?: {
+        midnight: string;
+        navy: string;
+        blue: string;
+        cream: string;
+    };
     flash: {
         success?: string | null;
         error?: string | null;

@@ -22,9 +22,11 @@ import {
     ShieldCheck,
     History,
     Check,
+    Lock,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import confetti from 'canvas-confetti';
+import { hasPermission } from '@/lib/permissions';
 
 interface WorkflowStageDropdownProps {
     job: JobTicket;
@@ -41,6 +43,7 @@ export function WorkflowStageDropdown({
 }: WorkflowStageDropdownProps) {
     const { auth } = usePage<PageProps>().props;
     const currentUser = auth.user;
+    const canChangeStage = auth.user?.role === 'admin' || hasPermission(auth.user, 'workflow.change_stage');
 
     const [confirmModalOpen, setConfirmModalOpen] = useState(false);
     const [sentEmailsModalOpen, setSentEmailsModalOpen] = useState(false);
@@ -161,13 +164,13 @@ export function WorkflowStageDropdown({
         <>
             {variant === 'prominent' ? (
                 <div
-                    className={`p-4 sm:p-5 rounded-2xl border-2 border-primary/30 bg-gradient-to-r from-primary/10 via-orange-500/5 to-card shadow-sm hover:border-primary/50 transition-all ${className}`}
+                    className={`p-4 sm:p-5 rounded-2xl border-2 border-[#22396F]/30 bg-card shadow-sm hover:border-[#22396F]/50 transition-all ${className}`}
                 >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-3.5">
                             <div
-                                className="h-12 w-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-md ring-2 ring-white/20"
-                                style={{ backgroundColor: currentStage?.color || '#EA580C' }}
+                                className="h-12 w-12 rounded-2xl flex items-center justify-center text-[#FCF1D0] shrink-0 shadow-md ring-2 ring-white/20"
+                                style={{ backgroundColor: currentStage?.color || '#22396F' }}
                             >
                                 <Layers className="h-6 w-6" />
                             </div>
@@ -205,10 +208,11 @@ export function WorkflowStageDropdown({
 
                             <div className="relative flex-1 sm:w-64">
                                 <select
+                                    disabled={!canChangeStage}
                                     value={currentStage?.id ?? ''}
                                     onChange={handleSelectChange}
-                                    className="w-full h-11 rounded-xl border-2 border-primary/40 hover:border-primary bg-background px-3.5 py-2 text-xs sm:text-sm font-bold text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer transition-colors"
-                                    title="Select to change workflow stage"
+                                    className={`w-full h-11 rounded-xl border-2 border-primary/40 bg-background px-3.5 py-2 text-xs sm:text-sm font-bold text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-primary transition-colors ${!canChangeStage ? 'opacity-60 cursor-not-allowed bg-muted/40' : 'hover:border-primary cursor-pointer'}`}
+                                    title={!canChangeStage ? "You do not have permission to change workflow stage" : "Select to change workflow stage"}
                                 >
                                     {workflowStages.map((stage, idx) => (
                                         <option key={stage.id} value={stage.id}>
@@ -223,10 +227,11 @@ export function WorkflowStageDropdown({
             ) : (
                 <div className={`relative inline-block ${className}`}>
                     <select
+                        disabled={!canChangeStage}
                         value={currentStage?.id ?? ''}
                         onChange={handleSelectChange}
-                        className="h-8 rounded-lg border border-border/80 bg-background px-2.5 py-1 text-xs font-semibold text-foreground shadow-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                        title="Change stage"
+                        className={`h-8 rounded-lg border border-border/80 bg-background px-2.5 py-1 text-xs font-semibold text-foreground shadow-xs focus:outline-none focus:ring-1 focus:ring-primary ${!canChangeStage ? 'opacity-60 cursor-not-allowed bg-muted/40' : 'cursor-pointer'}`}
+                        title={!canChangeStage ? "You do not have permission to change workflow stage" : "Change stage"}
                     >
                         {workflowStages.map((stage, idx) => (
                             <option key={stage.id} value={stage.id}>
@@ -430,7 +435,7 @@ export function WorkflowStageDropdown({
                                 <Button
                                     type="submit"
                                     disabled={isSubmitting || !confirmed}
-                                    className="h-10 sm:h-9 gap-1.5 font-bold rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white text-xs disabled:opacity-50"
+                                    className="h-10 sm:h-9 gap-1.5 font-bold rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] text-xs disabled:opacity-50"
                                 >
                                     <CheckCircle2 className="h-4 w-4" />
                                     <span>

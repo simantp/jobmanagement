@@ -3,6 +3,8 @@ import { Head, Link } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { JobTicket, JobStatus, User } from '@/types';
 import { JobCard } from '@/Components/JobCard';
+import { CreateJobModal } from '@/Components/CreateJobModal';
+import { Button } from '@/Components/ui/button';
 import {
     Briefcase,
     Clock,
@@ -80,39 +82,48 @@ export default function StaffDashboard({
     ];
 
     return (
-        <AppLayout
-            header={
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-2xl font-black tracking-tight text-foreground">
-                                <span className="text-[#B54745]">HS </span>
-                                <span className="text-[#C78F57]">Creations</span>
-                                <span className="ml-2 font-bold text-xl text-foreground">Field Operations</span>
-                            </h1>
-                            <span className="px-2 py-0.5 rounded-full bg-[#C78F57]/15 text-[#C78F57] dark:text-[#D8A46E] text-xs font-semibold border border-[#C78F57]/30">
-                                Staff Portal
-                            </span>
-                        </div>
-                        <p className="text-sm text-muted-foreground mt-0.5">
-                            Create leads on-site, upload field photos, and log work hours.
-                        </p>
-                    </div>
-                </div>
-            }
-        >
+        <AppLayout>
             <Head title="Staff Field Operations - HS Creations" />
 
-            <div className="space-y-8">
+            <div className="space-y-6 max-w-7xl mx-auto">
+                {/* 1. Top Greeting Ribbon matching WorkflowPro ("Hi, welcome back!") */}
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-5 sm:p-6 rounded-3xl bg-card border border-border shadow-xs">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
+                            <span>Hi, welcome back!</span>
+                        </h1>
+                        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                            Your active work orders, site assignments, and lead captures for today.
+                        </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 flex-wrap">
+                        {/* New Lead / Job quick create */}
+                        <CreateJobModal
+                            staffMembers={staffMembers}
+                            defaultStatus="lead"
+                            trigger={
+                                <button
+                                    type="button"
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold shadow-sm transition-all cursor-pointer"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    <span>New On-Site Lead</span>
+                                </button>
+                            }
+                        />
+                    </div>
+                </div>
+
                 {/* Urgent Warning Banner if any urgent jobs */}
                 {stats.urgent > 0 && (
                     <motion.div
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="flex items-center justify-between p-4 rounded-2xl bg-[#B54745]/10 border border-[#B54745]/30 text-[#B54745] dark:text-[#C75B59]"
+                        className="flex items-center justify-between p-4 rounded-2xl bg-destructive/10 border border-destructive/30 text-destructive"
                     >
                         <div className="flex items-center gap-3">
-                            <div className="h-9 w-9 rounded-xl bg-[#B54745] text-white flex items-center justify-center font-bold">
+                            <div className="h-9 w-9 rounded-xl bg-destructive text-white flex items-center justify-center font-bold">
                                 <AlertTriangle className="h-5 w-5" />
                             </div>
                             <div>
@@ -166,20 +177,20 @@ export default function StaffDashboard({
                     })}
                 </div>
 
-                {/* Job List with Filter Tabs */}
-                <div className="space-y-4">
+                {/* Job List with Filter Tabs inside Separated Card Container */}
+                <div className="space-y-4 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div>
-                            <h2 className="text-lg font-bold text-foreground">
+                            <h2 className="text-lg font-black tracking-tight text-foreground">
                                 Assigned Tasks & Leads
                             </h2>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-xs text-muted-foreground mt-0.5">
                                 Click any job to view details, timeline notes, and site photos
                             </p>
                         </div>
 
                         {/* Interactive Pill Tabs */}
-                        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-secondary/80 border border-border/60 self-start sm:self-auto">
+                        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-secondary/80 border border-border self-start sm:self-auto">
                             {(
                                 [
                                     { key: 'all', label: 'All Jobs' },
@@ -192,9 +203,9 @@ export default function StaffDashboard({
                                 <button
                                     key={tab.key}
                                     onClick={() => setSelectedTab(tab.key)}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
                                         selectedTab === tab.key
-                                            ? 'bg-card text-foreground shadow-sm'
+                                            ? 'bg-card text-foreground shadow-2xs font-bold'
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
@@ -205,7 +216,7 @@ export default function StaffDashboard({
                     </div>
 
                     {filteredJobs.length === 0 ? (
-                        <div className="rounded-2xl border border-dashed border-border p-12 text-center bg-card/30">
+                        <div className="rounded-2xl border border-dashed border-border p-12 text-center bg-secondary/30">
                             <div className="h-12 w-12 rounded-2xl bg-secondary mx-auto flex items-center justify-center text-muted-foreground mb-3">
                                 <Briefcase className="h-6 w-6" />
                             </div>

@@ -23,6 +23,7 @@ class JobQuoteController extends Controller
     public function store(Request $request, JobTicket $job): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user->hasPermission('quotes.manage'), 403, 'You do not have permission to create quotes.');
 
         $validated = $request->validate([
             'title' => 'nullable|string|max:255',
@@ -80,6 +81,7 @@ class JobQuoteController extends Controller
     public function update(Request $request, JobTicket $job, JobQuote $quote): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user->hasPermission('quotes.manage'), 403, 'You do not have permission to edit quotes.');
 
         $validated = $request->validate([
             'title' => 'nullable|string|max:255',
@@ -138,6 +140,7 @@ class JobQuoteController extends Controller
     public function sendEmail(Request $request, JobTicket $job, JobQuote $quote): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user->hasPermission('quotes.manage'), 403, 'You do not have permission to send quotes to customers.');
 
         $validated = $request->validate([
             'recipient_email' => 'required|email|max:255',
@@ -196,6 +199,7 @@ class JobQuoteController extends Controller
     public function adminApprove(Request $request, JobTicket $job, JobQuote $quote): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user->hasPermission('quotes.approve'), 403, 'You do not have permission to approve quotes.');
 
         $validated = $request->validate([
             'approved_by_name' => 'nullable|string|max:255',
@@ -238,6 +242,8 @@ class JobQuoteController extends Controller
     public function destroy(JobTicket $job, JobQuote $quote): RedirectResponse
     {
         $user = request()->user();
+        abort_unless($user->isAdmin() || $user->hasPermission('quotes.manage'), 403, 'You do not have permission to delete quotes.');
+
         $quoteNumber = $quote->quote_number;
 
         $quote->delete();

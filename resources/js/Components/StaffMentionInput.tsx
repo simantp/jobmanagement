@@ -203,8 +203,8 @@ export const StaffMentionInput = forwardRef<HTMLTextAreaElement, StaffMentionInp
                                                 <AvatarFallback
                                                     className={
                                                         isAdmin
-                                                            ? 'bg-gradient-to-tr from-[#991B1B] to-[#DC2626] text-white'
-                                                            : 'bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white'
+                                                            ? 'bg-[#010736] text-[#FCF1D0] font-bold'
+                                                            : 'bg-[#22396F] text-[#FCF1D0] font-bold'
                                                     }
                                                 >
                                                     {initials}

@@ -135,7 +135,7 @@ export default function NotificationsIndex({
             case 'note_added':
                 return <MessageSquare className="h-4 w-4 text-sky-500" />;
             case 'staff_mentioned':
-                return <AtSign className="h-4 w-4 text-[#EA580C]" />;
+                return <AtSign className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />;
             case 'photo_uploaded':
                 return <Camera className="h-4 w-4 text-amber-500" />;
             case 'stage_changed':
@@ -149,7 +149,7 @@ export default function NotificationsIndex({
             case 'job_assigned':
                 return <UserCheck className="h-4 w-4 text-blue-500" />;
             case 'lead_converted':
-                return <Sparkles className="h-4 w-4 text-[#EA580C]" />;
+                return <Sparkles className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />;
             default:
                 return <Bell className="h-4 w-4 text-primary" />;
         }
@@ -190,7 +190,7 @@ export default function NotificationsIndex({
                                 Notification Center
                             </h1>
                             {unreadCount > 0 && (
-                                <span className="px-2 py-0.5 rounded-full text-xs font-black bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white shadow-xs">
+                                <span className="px-2 py-0.5 rounded-full text-xs font-black bg-[#22396F] text-[#FCF1D0] shadow-xs">
                                     {unreadCount} unread
                                 </span>
                             )}

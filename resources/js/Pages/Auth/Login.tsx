@@ -58,8 +58,8 @@ export default function Login({
         <div className="min-h-screen relative flex items-center justify-center p-4 bg-background overflow-hidden selection:bg-primary/20 selection:text-primary">
             <Head title="Sign In - HS Creations" />
 
-            {/* Glowing background brand mesh matching crimson & orange */}
-            <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-gradient-to-tr from-[#B91C1C]/15 via-[#EA580C]/20 to-[#F59E0B]/10 rounded-full blur-3xl pointer-events-none -z-10 animate-pulse-slow" />
+            {/* Background brand glow matching navy without gradient */}
+            <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-[#22396F]/10 rounded-full blur-3xl pointer-events-none -z-10 animate-pulse-slow" />
             <div className="absolute top-4 right-4 z-20">
                 <ThemeToggle />
             </div>
@@ -76,7 +76,7 @@ export default function Login({
                         initial={{ scale: 0.9 }}
                         animate={{ scale: 1 }}
                         transition={{ type: 'spring', stiffness: 220, damping: 18 }}
-                        className="inline-block p-3 rounded-2xl bg-white dark:bg-card/90 border border-border/80 shadow-xl shadow-orange-500/10 mb-4"
+                        className="inline-block p-3 rounded-2xl bg-white dark:bg-[#0D1C42] border border-[#22396F]/40 shadow-xl mb-4"
                     >
                         <img
                             src="/images/logo.png"
@@ -85,8 +85,8 @@ export default function Login({
                         />
                     </motion.div>
                     <h1 className="text-2xl font-black tracking-tight text-foreground">
-                        <span className="text-[#B91C1C] dark:text-[#EF4444]">HS </span>
-                        <span className="text-[#EA580C] dark:text-[#F97316]">Creations</span>
+                        <span className="text-[#22396F] dark:text-[#FCF1D0]">HS </span>
+                        <span className="text-[#010736] dark:text-[#22396F]">Creations</span>
                     </h1>
                     <p className="text-xs text-muted-foreground font-medium mt-1 uppercase tracking-wider">
                         Job Management & Operations Portal
@@ -109,12 +109,12 @@ export default function Login({
                             onClick={() => handleQuickLogin('admin')}
                             className={`flex flex-col items-start p-2.5 rounded-xl border text-left transition-all duration-200 ${
                                 selectedRoleTab === 'admin' && data.email === 'admin@hscreations.com.au'
-                                    ? 'border-[#B91C1C] bg-[#B91C1C]/10 shadow-sm'
+                                    ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 dark:bg-[#22396F]/20 shadow-sm'
                                     : 'border-border/60 bg-card/40 hover:bg-accent/60'
                             }`}
                         >
                             <div className="flex items-center gap-1.5 font-bold text-xs text-foreground">
-                                <Shield className="h-3.5 w-3.5 text-[#B91C1C] dark:text-red-400" />
+                                <Shield className="h-3.5 w-3.5 text-[#010736] dark:text-[#FCF1D0]" />
                                 <span>System Administrator</span>
                             </div>
                             <span className="text-[11px] text-muted-foreground mt-0.5 truncate w-full">
@@ -127,12 +127,12 @@ export default function Login({
                             onClick={() => handleQuickLogin('staff')}
                             className={`flex flex-col items-start p-2.5 rounded-xl border text-left transition-all duration-200 ${
                                 selectedRoleTab === 'staff' && data.email === 'staff@jobpulse.com'
-                                    ? 'border-[#EA580C] bg-[#EA580C]/10 shadow-sm'
+                                    ? 'border-[#22396F] bg-[#22396F]/10 shadow-sm'
                                     : 'border-border/60 bg-card/40 hover:bg-accent/60'
                             }`}
                         >
                             <div className="flex items-center gap-1.5 font-bold text-xs text-foreground">
-                                <UserCheck className="h-3.5 w-3.5 text-[#EA580C] dark:text-orange-400" />
+                                <UserCheck className="h-3.5 w-3.5 text-[#22396F] dark:text-[#FCF1D0]" />
                                 <span>Staff Specialist</span>
                             </div>
                             <span className="text-[11px] text-muted-foreground mt-0.5 truncate w-full">

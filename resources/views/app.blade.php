@@ -8,7 +8,7 @@
         <link rel="manifest" href="/manifest.json">
 
         <!-- PWA & Mobile Web App Capabilities -->
-        <meta name="theme-color" content="#B91C1C">
+        <meta name="theme-color" content="#010736">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="application-name" content="HS Creations">
         <meta name="apple-mobile-web-app-capable" content="yes">
@@ -21,6 +21,24 @@
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+        @php
+            $activeTheme = \Illuminate\Support\Facades\Cache::get('hs_company_theme', \App\Http\Controllers\SettingsController::DEFAULT_THEME);
+            $midnight = $activeTheme['midnight'] ?? '#010736';
+            $navy = $activeTheme['navy'] ?? '#0D1C42';
+            $blue = $activeTheme['blue'] ?? '#22396F';
+            $cream = $activeTheme['cream'] ?? '#FCF1D0';
+        @endphp
+
+        <!-- Dynamic Brand Theme Variables -->
+        <style id="dynamic-brand-theme">
+            :root {
+                --brand-midnight: {{ $midnight }};
+                --brand-navy: {{ $navy }};
+                --brand-blue: {{ $blue }};
+                --brand-cream: {{ $cream }};
+            }
+        </style>
 
         <script>
             // Theme initialization

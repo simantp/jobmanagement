@@ -140,11 +140,24 @@ class User extends Authenticatable
         'jobs.edit',
         'leads.manage',
         'workflow.change_stage',
-        'quotes.manage',
         'photos.upload',
         'materials.manage',
         'notes.create',
     ];
+
+    /**
+     * Get the effective permissions list for this user.
+     *
+     * @return list<string>
+     */
+    public function effectivePermissions(): array
+    {
+        if ($this->isAdmin()) {
+            return array_keys(self::PERMISSIONS_LIST);
+        }
+
+        return is_array($this->permissions) ? array_values($this->permissions) : self::DEFAULT_STAFF_PERMISSIONS;
+    }
 
     public function hasPermission(string $permission): bool
     {
@@ -152,9 +165,7 @@ class User extends Authenticatable
             return true;
         }
 
-        $perms = $this->permissions ?? self::DEFAULT_STAFF_PERMISSIONS;
-
-        return in_array($permission, $perms, true);
+        return in_array($permission, $this->effectivePermissions(), true);
     }
 
     public function isAdmin(): bool
@@ -249,5 +260,28 @@ class User extends Authenticatable
         return $this->belongsToMany(ChatChannel::class, 'chat_channel_members', 'user_id', 'channel_id')
             ->withPivot('last_read_at', 'is_muted')
             ->withTimestamps();
+    }
+
+    /**
+     * Get the total unread chat message count across all channels this user is a member of.
+     */
+    public function unreadChatCount(): int
+    {
+        $channels = $this->chatChannels()->get(['chat_channels.id']);
+        if ($channels->isEmpty()) {
+            return 0;
+        }
+
+        $total = 0;
+        foreach ($channels as $channel) {
+            $lastReadAt = $channel->pivot->last_read_at;
+            $unread = $channel->messages()
+                ->when($lastReadAt, fn ($q) => $q->where('created_at', '>', $lastReadAt))
+                ->where('user_id', '!=', $this->id)
+                ->count();
+            $total += $unread;
+        }
+
+        return $total;
     }
 }

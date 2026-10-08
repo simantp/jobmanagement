@@ -38,10 +38,18 @@ class WebPushService
             return;
         }
 
+        $hasMbstring = extension_loaded('mbstring') || (function_exists('mb_strlen') && function_exists('mb_substr'));
+        if (! $hasMbstring) {
+            Log::warning('WebPushService: Neither PHP mbstring extension nor polyfill is available on this server.');
+
+            return;
+        }
+
         try {
-            $webPush = new WebPush([
-                'VAPID' => $vapid,
-            ]);
+            $webPush = new WebPush(
+                auth: ['VAPID' => $vapid],
+                logger: Log::getLogger(),
+            );
 
             $jsonPayload = json_encode([
                 'title' => $payload['title'] ?? 'HS Creations',
@@ -115,10 +123,34 @@ class WebPushService
             return ['sent' => 0, 'failed' => 0, 'error' => 'VAPID keys are missing from configuration.'];
         }
 
+        $mbstringLoaded = extension_loaded('mbstring');
+        $mbstringPolyfill = function_exists('mb_strlen') && function_exists('mb_substr');
+        $opensslLoaded = extension_loaded('openssl');
+        $curlLoaded = extension_loaded('curl');
+        $gmpLoaded = extension_loaded('gmp');
+
+        if (! $mbstringLoaded && ! $mbstringPolyfill) {
+            return [
+                'sent' => 0,
+                'failed' => $subscriptions->count(),
+                'error' => 'Neither PHP "mbstring" extension nor polyfill is available on this web server (PHP '.PHP_VERSION.'). Please enable mbstring in your cPanel PHP extensions.',
+                'diagnostic' => [
+                    'php_version' => PHP_VERSION,
+                    'sapi' => php_sapi_name(),
+                    'mbstring_native' => $mbstringLoaded,
+                    'mbstring_polyfill' => $mbstringPolyfill,
+                    'openssl' => $opensslLoaded,
+                    'curl' => $curlLoaded,
+                    'gmp' => $gmpLoaded,
+                ],
+            ];
+        }
+
         try {
-            $webPush = new WebPush([
-                'VAPID' => $vapid,
-            ]);
+            $webPush = new WebPush(
+                auth: ['VAPID' => $vapid],
+                logger: Log::getLogger(),
+            );
 
             $jsonPayload = json_encode([
                 'title' => $payload['title'] ?? 'HS Creations',
@@ -154,9 +186,32 @@ class WebPushService
                 }
             }
 
-            return ['sent' => $sent, 'failed' => $failed, 'error' => $errorMsg];
+            return [
+                'sent' => $sent,
+                'failed' => $failed,
+                'error' => $errorMsg,
+                'diagnostic' => [
+                    'php_version' => PHP_VERSION,
+                    'sapi' => php_sapi_name(),
+                    'mbstring_native' => $mbstringLoaded,
+                    'mbstring_polyfill' => $mbstringPolyfill,
+                    'openssl' => $opensslLoaded,
+                    'curl' => $curlLoaded,
+                    'gmp' => $gmpLoaded,
+                ],
+            ];
         } catch (Throwable $e) {
-            return ['sent' => 0, 'failed' => $subscriptions->count(), 'error' => $e->getMessage()];
+            return [
+                'sent' => 0,
+                'failed' => $subscriptions->count(),
+                'error' => $e->getMessage(),
+                'diagnostic' => [
+                    'php_version' => PHP_VERSION,
+                    'sapi' => php_sapi_name(),
+                    'mbstring_native' => $mbstringLoaded ?? false,
+                    'mbstring_polyfill' => $mbstringPolyfill ?? false,
+                ],
+            ];
         }
     }
 

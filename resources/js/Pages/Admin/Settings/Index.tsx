@@ -37,8 +37,13 @@ import {
     ArrowRight,
     ExternalLink,
     Check,
+    RotateCcw,
+    Paintbrush,
+    Bell,
+    MessageSquare,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { usePanelTheme } from '@/lib/panelTheme';
 
 const PRESET_COLORS = [
     { label: 'Brand Crimson', hex: '#B91C1C' },
@@ -51,6 +56,66 @@ const PRESET_COLORS = [
     { label: 'Violet', hex: '#8B5CF6' },
     { label: 'Rose Pink', hex: '#F43F5E' },
     { label: 'Slate Gray', hex: '#64748B' },
+];
+
+export interface BrandThemeTokens {
+    midnight: string;
+    navy: string;
+    blue: string;
+    cream: string;
+}
+
+const THEME_PRESETS: { name: string; description: string; colors: BrandThemeTokens }[] = [
+    {
+        name: 'HS Creations Official',
+        description: 'Standard brand midnight, slate, royal blue & warm cream',
+        colors: {
+            midnight: '#010736',
+            navy: '#0D1C42',
+            blue: '#22396F',
+            cream: '#FCF1D0',
+        },
+    },
+    {
+        name: 'Obsidian & Amber Gold',
+        description: 'Deep black base, slate charcoal, vivid amber & warm ivory',
+        colors: {
+            midnight: '#0B0F19',
+            navy: '#1F2937',
+            blue: '#D97706',
+            cream: '#FEF3C7',
+        },
+    },
+    {
+        name: 'Emerald & Forest Green',
+        description: 'Deep pine base, forest slate, vivid emerald & mint ivory',
+        colors: {
+            midnight: '#022C22',
+            navy: '#064E3B',
+            blue: '#059669',
+            cream: '#ECFDF5',
+        },
+    },
+    {
+        name: 'Nordic Slate & Sapphire',
+        description: 'Twilight slate, deep graphite, cobalt sapphire & frost white',
+        colors: {
+            midnight: '#0F172A',
+            navy: '#1E293B',
+            blue: '#2563EB',
+            cream: '#F1F5F9',
+        },
+    },
+    {
+        name: 'Imperial Wine & Velvet',
+        description: 'Deep maroon base, velvet burgundy, royal crimson & blush cream',
+        colors: {
+            midnight: '#1A0505',
+            navy: '#380D0D',
+            blue: '#9F1239',
+            cream: '#FFF1F2',
+        },
+    },
 ];
 
 interface CompanyInfo {
@@ -73,6 +138,7 @@ interface SettingsIndexProps {
         staff_count: number;
         active_count: number;
     };
+    theme?: BrandThemeTokens;
     defaultTab?: 'workflow' | 'company' | 'roles';
 }
 
@@ -98,6 +164,12 @@ export default function SettingsIndex({
     ],
     departmentCounts = {},
     roleStats = { admin_count: 0, staff_count: 0, active_count: 0 },
+    theme = {
+        midnight: '#010736',
+        navy: '#0D1C42',
+        blue: '#22396F',
+        cream: '#FCF1D0',
+    },
     defaultTab = 'workflow',
 }: SettingsIndexProps) {
     const [activeTab, setActiveTab] = useState<'workflow' | 'company' | 'roles'>(defaultTab);
@@ -107,6 +179,94 @@ export default function SettingsIndex({
     const [newDepartmentName, setNewDepartmentName] = useState('');
     const [isSavingDepartments, setIsSavingDepartments] = useState(false);
     const [deptFeedback, setDeptFeedback] = useState<string | null>(null);
+
+    // Company Branding & Theme Form
+    const brandingForm = useForm({
+        midnight: theme.midnight || '#010736',
+        navy: theme.navy || '#0D1C42',
+        blue: theme.blue || '#22396F',
+        cream: theme.cream || '#FCF1D0',
+    });
+
+    const [brandFeedback, setBrandFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+    // Alerts & Chat Panel Theme State
+    const { themeId: panelThemeId, setTheme: setPanelTheme, allThemes: allPanelThemes } = usePanelTheme();
+    const [panelThemeFeedback, setPanelThemeFeedback] = useState<string | null>(null);
+
+    const handleApplyPreset = (presetColors: BrandThemeTokens) => {
+        brandingForm.setData({
+            midnight: presetColors.midnight,
+            navy: presetColors.navy,
+            blue: presetColors.blue,
+            cream: presetColors.cream,
+        });
+        document.documentElement.style.setProperty('--brand-midnight', presetColors.midnight);
+        document.documentElement.style.setProperty('--brand-navy', presetColors.navy);
+        document.documentElement.style.setProperty('--brand-blue', presetColors.blue);
+        document.documentElement.style.setProperty('--brand-cream', presetColors.cream);
+    };
+
+    const handleColorChange = (key: keyof BrandThemeTokens, value: string) => {
+        brandingForm.setData(key, value);
+        document.documentElement.style.setProperty(`--brand-${key}`, value);
+    };
+
+    const handleSaveBranding = (e: React.FormEvent) => {
+        e.preventDefault();
+        brandingForm.patch(route('settings.branding.update'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                document.documentElement.style.setProperty('--brand-midnight', brandingForm.data.midnight);
+                document.documentElement.style.setProperty('--brand-navy', brandingForm.data.navy);
+                document.documentElement.style.setProperty('--brand-blue', brandingForm.data.blue);
+                document.documentElement.style.setProperty('--brand-cream', brandingForm.data.cream);
+                setBrandFeedback({
+                    type: 'success',
+                    message: 'Brand theme updated system-wide! All users will now see these colors.',
+                });
+                setTimeout(() => setBrandFeedback(null), 4000);
+            },
+            onError: (errs) => {
+                setBrandFeedback({
+                    type: 'error',
+                    message: Object.values(errs)[0] || 'Failed to update theme colors. Please check hex values.',
+                });
+            },
+        });
+    };
+
+    const handleResetBranding = () => {
+        if (!confirm('Reset the system company theme back to official HS Creations defaults (#010736, #0D1C42, #22396F, #FCF1D0)?')) {
+            return;
+        }
+
+        router.post(
+            route('settings.branding.reset'),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    const defaults: BrandThemeTokens = {
+                        midnight: '#010736',
+                        navy: '#0D1C42',
+                        blue: '#22396F',
+                        cream: '#FCF1D0',
+                    };
+                    brandingForm.setData(defaults);
+                    document.documentElement.style.setProperty('--brand-midnight', defaults.midnight);
+                    document.documentElement.style.setProperty('--brand-navy', defaults.navy);
+                    document.documentElement.style.setProperty('--brand-blue', defaults.blue);
+                    document.documentElement.style.setProperty('--brand-cream', defaults.cream);
+                    setBrandFeedback({
+                        type: 'success',
+                        message: 'Brand theme restored to official HS Creations defaults.',
+                    });
+                    setTimeout(() => setBrandFeedback(null), 4000);
+                },
+            }
+        );
+    };
 
     const handleAddDepartment = (e: React.FormEvent) => {
         e.preventDefault();
@@ -346,7 +506,7 @@ export default function SettingsIndex({
                 {activeTab === 'workflow' && (
                     <div className="space-y-6">
                         {/* Flexible Workflow Explanation Banner */}
-                        <div className="p-4 rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/5 via-accent/30 to-background flex items-start gap-3.5 shadow-sm">
+                        <div className="p-4 rounded-2xl border border-primary/20 bg-card flex items-start gap-3.5 shadow-sm">
                             <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
                                 <Info className="h-5 w-5" />
                             </div>
@@ -357,38 +517,6 @@ export default function SettingsIndex({
                                 <p className="text-muted-foreground mt-0.5 leading-relaxed text-xs sm:text-sm">
                                     Stages define the operational milestones for work orders and site leads. Stages are non-linear; technicians and managers can advance, repeat, or adjust stages as jobs evolve on site. Reorder stages using the arrows below to update their sequence.
                                 </p>
-                            </div>
-                        </div>
-
-                        {/* Stages Pipeline Flow Ribbon */}
-                        <div className="p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-3">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                                    <Sparkles className="h-3.5 w-3.5 text-primary" />
-                                    Pipeline Sequence Preview
-                                </span>
-                                <span className="text-xs font-mono text-muted-foreground">
-                                    {stages.filter((s) => s.is_active).length} Active Stages
-                                </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
-                                {stages
-                                    .filter((s) => s.is_active)
-                                    .map((stage, idx) => (
-                                        <React.Fragment key={stage.id}>
-                                            <div
-                                                className="px-3 py-1.5 rounded-xl text-xs font-bold text-white shadow-xs flex items-center gap-1.5"
-                                                style={{ backgroundColor: stage.color || '#EA580C' }}
-                                            >
-                                                <span className="font-mono text-[10px] opacity-75">{idx + 1}.</span>
-                                                <span>{stage.name}</span>
-                                            </div>
-                                            {idx < stages.filter((s) => s.is_active).length - 1 && (
-                                                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-                                            )}
-                                        </React.Fragment>
-                                    ))}
                             </div>
                         </div>
 
@@ -622,51 +750,526 @@ export default function SettingsIndex({
                             </div>
                         </div>
 
-                        {/* Brand Palette Card */}
-                        <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm space-y-4">
-                            <div className="flex items-center gap-2 pb-2 border-b border-border/60">
-                                <Palette className="h-4 w-4 text-primary" />
-                                <h3 className="text-base font-bold text-foreground">
-                                    HS Creations Brand Design System
-                                </h3>
+                        {/* System Brand Theme & Color Customizer */}
+                        <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm space-y-6">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/60">
+                                <div className="flex items-center gap-3">
+                                    <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                        <Palette className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <h3 className="text-base font-bold text-foreground">
+                                                Company Branding & Color Theme
+                                            </h3>
+                                            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                                                System-Wide
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Customize the 4 core brand colors applied globally across all layouts, sidebars, navigation, cards, and buttons.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 self-start sm:self-auto">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handleResetBranding}
+                                        className="gap-1.5 text-xs h-9 border-border/80 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <RotateCcw className="h-3.5 w-3.5" />
+                                        <span>Reset to Brand Defaults</span>
+                                    </Button>
+                                </div>
                             </div>
 
-                            <p className="text-xs text-muted-foreground">
-                                Standard brand color palette applied across the web portal, stage badges, and ticket visual themes.
-                            </p>
+                            {brandFeedback && (
+                                <div
+                                    className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                                        brandFeedback.type === 'success'
+                                            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                                            : 'bg-destructive/10 border-destructive/20 text-destructive'
+                                    }`}
+                                >
+                                    {brandFeedback.type === 'success' ? (
+                                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                    ) : (
+                                        <AlertCircle className="h-4 w-4 shrink-0" />
+                                    )}
+                                    <span className="font-medium">{brandFeedback.message}</span>
+                                </div>
+                            )}
 
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                                <div className="p-3 rounded-xl border border-border/60 space-y-2">
-                                    <div className="h-10 rounded-lg bg-[#B91C1C] shadow-inner" />
-                                    <div>
-                                        <span className="text-xs font-bold block text-foreground">Crimson Red</span>
-                                        <span className="text-[11px] font-mono text-muted-foreground">#B91C1C</span>
+                            {/* 1-Click Quick Theme Presets */}
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                                        <Sparkles className="h-3.5 w-3.5 text-primary" />
+                                        1-Click Curated Presets
+                                    </Label>
+                                    <span className="text-[11px] text-muted-foreground">
+                                        Strict Zero-Gradient High-Contrast Palettes
+                                    </span>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+                                    {THEME_PRESETS.map((preset) => {
+                                        const isCurrent =
+                                            brandingForm.data.midnight.toLowerCase() === preset.colors.midnight.toLowerCase() &&
+                                            brandingForm.data.navy.toLowerCase() === preset.colors.navy.toLowerCase() &&
+                                            brandingForm.data.blue.toLowerCase() === preset.colors.blue.toLowerCase() &&
+                                            brandingForm.data.cream.toLowerCase() === preset.colors.cream.toLowerCase();
+
+                                        return (
+                                            <button
+                                                key={preset.name}
+                                                type="button"
+                                                onClick={() => handleApplyPreset(preset.colors)}
+                                                className={`p-3 rounded-xl border text-left transition-all relative ${
+                                                    isCurrent
+                                                        ? 'border-primary ring-2 ring-primary/20 bg-accent/40 shadow-xs'
+                                                        : 'border-border/70 hover:border-border hover:bg-accent/20 bg-card'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <span className="text-xs font-bold text-foreground truncate pr-1">
+                                                        {preset.name}
+                                                    </span>
+                                                    {isCurrent && (
+                                                        <span className="h-4 w-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+                                                            <Check className="h-2.5 w-2.5" />
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {/* Color Swatches Quad */}
+                                                <div className="grid grid-cols-4 gap-1 h-6 rounded-md overflow-hidden p-0.5 bg-black/10 dark:bg-white/5 border border-border/40 mb-1.5">
+                                                    <div
+                                                        className="rounded-sm h-full"
+                                                        style={{ backgroundColor: preset.colors.midnight }}
+                                                        title={`Base: ${preset.colors.midnight}`}
+                                                    />
+                                                    <div
+                                                        className="rounded-sm h-full"
+                                                        style={{ backgroundColor: preset.colors.navy }}
+                                                        title={`Surface: ${preset.colors.navy}`}
+                                                    />
+                                                    <div
+                                                        className="rounded-sm h-full"
+                                                        style={{ backgroundColor: preset.colors.blue }}
+                                                        title={`Action: ${preset.colors.blue}`}
+                                                    />
+                                                    <div
+                                                        className="rounded-sm h-full"
+                                                        style={{ backgroundColor: preset.colors.cream }}
+                                                        title={`Accent: ${preset.colors.cream}`}
+                                                    />
+                                                </div>
+
+                                                <p className="text-[10px] text-muted-foreground line-clamp-1">
+                                                    {preset.description}
+                                                </p>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Color Form Inputs & Live Preview */}
+                            <form onSubmit={handleSaveBranding} className="space-y-6 pt-2">
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                                    {/* Left 7 cols: 4 Token Editors */}
+                                    <div className="lg:col-span-7 space-y-4">
+                                        <div className="flex items-center justify-between">
+                                            <Label className="text-xs font-bold text-foreground">
+                                                Custom Color Tokens
+                                            </Label>
+                                            <span className="text-[11px] text-muted-foreground font-mono">
+                                                Hex color format (#RRGGBB)
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                            {/* Token 1: Midnight */}
+                                            <div className="p-3.5 rounded-xl border border-border/70 bg-accent/10 space-y-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <Label className="text-xs font-bold text-foreground block">
+                                                            Midnight Base
+                                                        </Label>
+                                                        <span className="text-[10px] text-muted-foreground block">
+                                                            Sidebars & Primary Base
+                                                        </span>
+                                                    </div>
+                                                    <div
+                                                        className="h-8 w-8 rounded-lg border border-border/80 shadow-xs shrink-0"
+                                                        style={{ backgroundColor: brandingForm.data.midnight }}
+                                                    />
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={brandingForm.data.midnight}
+                                                        onChange={(e) => handleColorChange('midnight', e.target.value)}
+                                                        className="h-9 w-10 rounded-lg border border-border bg-transparent cursor-pointer p-0.5 shrink-0"
+                                                    />
+                                                    <Input
+                                                        type="text"
+                                                        maxLength={7}
+                                                        value={brandingForm.data.midnight}
+                                                        onChange={(e) => handleColorChange('midnight', e.target.value)}
+                                                        placeholder="#010736"
+                                                        className="h-9 font-mono text-xs uppercase"
+                                                    />
+                                                </div>
+                                                {brandingForm.errors.midnight && (
+                                                    <p className="text-[11px] text-destructive">{brandingForm.errors.midnight}</p>
+                                                )}
+                                            </div>
+
+                                            {/* Token 2: Navy */}
+                                            <div className="p-3.5 rounded-xl border border-border/70 bg-accent/10 space-y-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <Label className="text-xs font-bold text-foreground block">
+                                                            Slate Navy
+                                                        </Label>
+                                                        <span className="text-[10px] text-muted-foreground block">
+                                                            Cards & Surface Elevation
+                                                        </span>
+                                                    </div>
+                                                    <div
+                                                        className="h-8 w-8 rounded-lg border border-border/80 shadow-xs shrink-0"
+                                                        style={{ backgroundColor: brandingForm.data.navy }}
+                                                    />
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={brandingForm.data.navy}
+                                                        onChange={(e) => handleColorChange('navy', e.target.value)}
+                                                        className="h-9 w-10 rounded-lg border border-border bg-transparent cursor-pointer p-0.5 shrink-0"
+                                                    />
+                                                    <Input
+                                                        type="text"
+                                                        maxLength={7}
+                                                        value={brandingForm.data.navy}
+                                                        onChange={(e) => handleColorChange('navy', e.target.value)}
+                                                        placeholder="#0D1C42"
+                                                        className="h-9 font-mono text-xs uppercase"
+                                                    />
+                                                </div>
+                                                {brandingForm.errors.navy && (
+                                                    <p className="text-[11px] text-destructive">{brandingForm.errors.navy}</p>
+                                                )}
+                                            </div>
+
+                                            {/* Token 3: Steel Blue */}
+                                            <div className="p-3.5 rounded-xl border border-border/70 bg-accent/10 space-y-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <Label className="text-xs font-bold text-foreground block">
+                                                            Steel Blue Action
+                                                        </Label>
+                                                        <span className="text-[10px] text-muted-foreground block">
+                                                            Buttons & Active Tabs
+                                                        </span>
+                                                    </div>
+                                                    <div
+                                                        className="h-8 w-8 rounded-lg border border-border/80 shadow-xs shrink-0"
+                                                        style={{ backgroundColor: brandingForm.data.blue }}
+                                                    />
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={brandingForm.data.blue}
+                                                        onChange={(e) => handleColorChange('blue', e.target.value)}
+                                                        className="h-9 w-10 rounded-lg border border-border bg-transparent cursor-pointer p-0.5 shrink-0"
+                                                    />
+                                                    <Input
+                                                        type="text"
+                                                        maxLength={7}
+                                                        value={brandingForm.data.blue}
+                                                        onChange={(e) => handleColorChange('blue', e.target.value)}
+                                                        placeholder="#22396F"
+                                                        className="h-9 font-mono text-xs uppercase"
+                                                    />
+                                                </div>
+                                                {brandingForm.errors.blue && (
+                                                    <p className="text-[11px] text-destructive">{brandingForm.errors.blue}</p>
+                                                )}
+                                            </div>
+
+                                            {/* Token 4: Warm Cream */}
+                                            <div className="p-3.5 rounded-xl border border-border/70 bg-accent/10 space-y-2.5">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <Label className="text-xs font-bold text-foreground block">
+                                                            Warm Cream Accent
+                                                        </Label>
+                                                        <span className="text-[10px] text-muted-foreground block">
+                                                            High-Contrast Text & Accents
+                                                        </span>
+                                                    </div>
+                                                    <div
+                                                        className="h-8 w-8 rounded-lg border border-border/80 shadow-xs shrink-0"
+                                                        style={{ backgroundColor: brandingForm.data.cream }}
+                                                    />
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="color"
+                                                        value={brandingForm.data.cream}
+                                                        onChange={(e) => handleColorChange('cream', e.target.value)}
+                                                        className="h-9 w-10 rounded-lg border border-border bg-transparent cursor-pointer p-0.5 shrink-0"
+                                                    />
+                                                    <Input
+                                                        type="text"
+                                                        maxLength={7}
+                                                        value={brandingForm.data.cream}
+                                                        onChange={(e) => handleColorChange('cream', e.target.value)}
+                                                        placeholder="#FCF1D0"
+                                                        className="h-9 font-mono text-xs uppercase"
+                                                    />
+                                                </div>
+                                                {brandingForm.errors.cream && (
+                                                    <p className="text-[11px] text-destructive">{brandingForm.errors.cream}</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Right 5 cols: Live System Theme Preview */}
+                                    <div className="lg:col-span-5 space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                                                <Paintbrush className="h-3.5 w-3.5 text-primary" />
+                                                Live Application Preview
+                                            </Label>
+                                            <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                                                Instant
+                                            </span>
+                                        </div>
+
+                                        {/* Mockup Window */}
+                                        <div
+                                            className="rounded-xl border border-border/80 overflow-hidden shadow-md flex flex-col text-xs"
+                                            style={{ backgroundColor: brandingForm.data.midnight }}
+                                        >
+                                            {/* Mock Header */}
+                                            <div
+                                                className="px-3 py-2 border-b flex items-center justify-between"
+                                                style={{
+                                                    backgroundColor: brandingForm.data.navy,
+                                                    borderColor: 'rgba(255,255,255,0.1)',
+                                                }}
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <div className="h-2 w-2 rounded-full bg-red-400" />
+                                                    <div className="h-2 w-2 rounded-full bg-amber-400" />
+                                                    <div className="h-2 w-2 rounded-full bg-emerald-400" />
+                                                    <span
+                                                        className="font-bold text-[11px] ml-1 tracking-tight"
+                                                        style={{ color: brandingForm.data.cream }}
+                                                    >
+                                                        HS Creations
+                                                    </span>
+                                                </div>
+                                                <span
+                                                    className="text-[10px] px-2 py-0.5 rounded font-bold"
+                                                    style={{
+                                                        backgroundColor: brandingForm.data.blue,
+                                                        color: brandingForm.data.cream,
+                                                    }}
+                                                >
+                                                    v2.4
+                                                </span>
+                                            </div>
+
+                                            {/* Mock Body */}
+                                            <div className="p-3 grid grid-cols-12 gap-2.5">
+                                                {/* Mini Sidebar */}
+                                                <div
+                                                    className="col-span-4 rounded-lg p-2 space-y-1.5 border"
+                                                    style={{
+                                                        backgroundColor: brandingForm.data.midnight,
+                                                        borderColor: 'rgba(255,255,255,0.08)',
+                                                    }}
+                                                >
+                                                    <div
+                                                        className="px-2 py-1 rounded text-[10px] font-bold"
+                                                        style={{
+                                                            backgroundColor: brandingForm.data.blue,
+                                                            color: brandingForm.data.cream,
+                                                        }}
+                                                    >
+                                                        Jobs Pipeline
+                                                    </div>
+                                                    <div
+                                                        className="px-2 py-1 rounded text-[10px] opacity-70"
+                                                        style={{ color: brandingForm.data.cream }}
+                                                    >
+                                                        Leads & Quotes
+                                                    </div>
+                                                    <div
+                                                        className="px-2 py-1 rounded text-[10px] opacity-70"
+                                                        style={{ color: brandingForm.data.cream }}
+                                                    >
+                                                        Team Chat
+                                                    </div>
+                                                </div>
+
+                                                {/* Mini Content Card */}
+                                                <div
+                                                    className="col-span-8 rounded-lg p-2.5 space-y-2 border"
+                                                    style={{
+                                                        backgroundColor: brandingForm.data.navy,
+                                                        borderColor: 'rgba(255,255,255,0.1)',
+                                                    }}
+                                                >
+                                                    <div className="flex items-center justify-between">
+                                                        <span
+                                                            className="font-bold text-[11px]"
+                                                            style={{ color: brandingForm.data.cream }}
+                                                        >
+                                                            JOB-2026-084
+                                                        </span>
+                                                        <span
+                                                            className="text-[9px] font-bold px-1.5 py-0.5 rounded"
+                                                            style={{
+                                                                backgroundColor: brandingForm.data.blue,
+                                                                color: brandingForm.data.cream,
+                                                            }}
+                                                        >
+                                                            In Fabrication
+                                                        </span>
+                                                    </div>
+
+                                                    <p
+                                                        className="text-[10px] line-clamp-2 opacity-80"
+                                                        style={{ color: brandingForm.data.cream }}
+                                                    >
+                                                        Illuminated Pylon Signage with acrylic fabricated letters and LED halo modules.
+                                                    </p>
+
+                                                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                                                        <button
+                                                            type="button"
+                                                            className="px-2 py-1 rounded text-[10px] font-bold"
+                                                            style={{
+                                                                backgroundColor: brandingForm.data.blue,
+                                                                color: brandingForm.data.cream,
+                                                            }}
+                                                        >
+                                                            Open Job
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <p className="text-[11px] text-muted-foreground italic">
+                                            Preview updates in real-time as you tweak values or select presets.
+                                        </p>
                                     </div>
                                 </div>
 
-                                <div className="p-3 rounded-xl border border-border/60 space-y-2">
-                                    <div className="h-10 rounded-lg bg-[#EA580C] shadow-inner" />
+                                {/* Save Button */}
+                                <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/60">
+                                    <Button
+                                        type="submit"
+                                        disabled={brandingForm.processing}
+                                        className="gap-2 font-bold text-xs h-9"
+                                    >
+                                        <Check className="h-4 w-4" />
+                                        <span>
+                                            {brandingForm.processing ? 'Saving System Theme...' : 'Save System Theme'}
+                                        </span>
+                                    </Button>
+                                </div>
+                            </form>
+                        </div>
+
+                        {/* Alerts Notification Center & Team Chat Color Theme Selection */}
+                        <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm space-y-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/60">
+                                <div className="flex items-center gap-3">
+                                    <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                        <MessageSquare className="h-5 w-5" />
+                                    </div>
                                     <div>
-                                        <span className="text-xs font-bold block text-foreground">Vivid Orange</span>
-                                        <span className="text-[11px] font-mono text-muted-foreground">#EA580C</span>
+                                        <div className="flex items-center gap-2">
+                                            <h3 className="text-base font-bold text-foreground">
+                                                Notification Center & Team Chat Color Theme
+                                            </h3>
+                                            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                                Active
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Choose the stylized visual theme for both the Notification Center alerts drawer and the Team Chat messenger.
+                                        </p>
                                     </div>
                                 </div>
 
-                                <div className="p-3 rounded-xl border border-border/60 space-y-2">
-                                    <div className="h-10 rounded-lg bg-[#F59E0B] shadow-inner" />
-                                    <div>
-                                        <span className="text-xs font-bold block text-foreground">Amber Gold</span>
-                                        <span className="text-[11px] font-mono text-muted-foreground">#F59E0B</span>
-                                    </div>
-                                </div>
+                                {panelThemeFeedback && (
+                                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg">
+                                        {panelThemeFeedback}
+                                    </span>
+                                )}
+                            </div>
 
-                                <div className="p-3 rounded-xl border border-border/60 space-y-2">
-                                    <div className="h-10 rounded-lg bg-[#10B981] shadow-inner" />
-                                    <div>
-                                        <span className="text-xs font-bold block text-foreground">Emerald Success</span>
-                                        <span className="text-[11px] font-mono text-muted-foreground">#10B981</span>
-                                    </div>
-                                </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
+                                {allPanelThemes.map((pTheme) => {
+                                    const isSelected = panelThemeId === pTheme.id;
+                                    return (
+                                        <button
+                                            key={pTheme.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setPanelTheme(pTheme.id);
+                                                setPanelThemeFeedback(`Switched theme to ${pTheme.name}`);
+                                                setTimeout(() => setPanelThemeFeedback(null), 3500);
+                                            }}
+                                            className={`p-4 rounded-xl border text-left transition-all relative ${
+                                                isSelected
+                                                    ? 'border-primary ring-2 ring-primary/20 bg-accent/40 shadow-xs'
+                                                    : 'border-border/70 hover:border-border hover:bg-accent/20 bg-card'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between mb-2">
+                                                <span className="text-xs font-bold text-foreground truncate pr-1">
+                                                    {pTheme.name}
+                                                </span>
+                                                {isSelected && (
+                                                    <span className="h-4 w-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">
+                                                        <Check className="h-2.5 w-2.5" />
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {/* Color Swatches Quad */}
+                                            <div className="grid grid-cols-4 gap-1 h-6 rounded-md overflow-hidden p-0.5 bg-black/10 dark:bg-white/5 border border-border/40 mb-2">
+                                                {pTheme.previewSwatches.map((swatch, idx) => (
+                                                    <div
+                                                        key={idx}
+                                                        className="rounded-sm h-full"
+                                                        style={{ backgroundColor: swatch }}
+                                                        title={swatch}
+                                                    />
+                                                ))}
+                                            </div>
+
+                                            <p className="text-[11px] text-muted-foreground line-clamp-2">
+                                                {pTheme.description}
+                                            </p>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>

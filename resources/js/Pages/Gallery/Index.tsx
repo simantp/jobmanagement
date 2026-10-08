@@ -189,7 +189,7 @@ export default function GalleryIndex({
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2 border-b border-border/60">
                     <div>
                         <div className="flex items-center gap-2.5">
-                            <div className="h-10 w-10 rounded-2xl bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white flex items-center justify-center shadow-md shadow-primary/20">
+                            <div className="h-10 w-10 rounded-2xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-md">
                                 <Camera className="h-5 w-5" />
                             </div>
                             <div>
@@ -262,7 +262,7 @@ export default function GalleryIndex({
 
                         <Button
                             type="submit"
-                            className="h-10 px-5 rounded-xl font-bold bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white hover:brightness-105 shadow-sm"
+                            className="h-10 px-5 rounded-xl font-bold bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] shadow-sm"
                         >
                             <Search className="h-4 w-4 mr-1.5" />
                             <span>Search</span>
@@ -494,10 +494,10 @@ export default function GalleryIndex({
                                         {/* Hover Quick Actions Overlay */}
                                         <div
                                             onClick={() => setActivePhotoIndex(index)}
-                                            className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 cursor-pointer"
+                                            className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 cursor-pointer"
                                         >
                                             <div className="flex-1 flex items-center justify-center pointer-events-none">
-                                                <div className="h-10 w-10 rounded-full bg-black/60 backdrop-blur-md text-white flex items-center justify-center shadow-lg border border-white/20 transform scale-90 group-hover:scale-100 transition-transform">
+                                                <div className="h-10 w-10 rounded-full bg-black/70 backdrop-blur-md text-white flex items-center justify-center shadow-lg border border-white/20 transform scale-90 group-hover:scale-100 transition-transform">
                                                     <Maximize2 className="h-5 w-5" />
                                                 </div>
                                             </div>
@@ -505,7 +505,7 @@ export default function GalleryIndex({
                                                 <Link
                                                     href={jobUrl}
                                                     onClick={(e) => e.stopPropagation()}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white text-xs font-bold shadow-lg hover:brightness-110 transition-transform active:scale-95"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] text-xs font-bold shadow-lg transition-transform active:scale-95"
                                                     title="Show this photo directly inside the job work order (WhatsApp-style Show in conversation)"
                                                 >
                                                     <ExternalLink className="h-3.5 w-3.5" />
@@ -690,7 +690,7 @@ export default function GalleryIndex({
                                             <Link
                                                 href={jobUrl}
                                                 onClick={(e) => e.stopPropagation()}
-                                                className="block w-full py-1 text-center rounded-lg bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white text-[10px] font-bold hover:brightness-110"
+                                                className="block w-full py-1 text-center rounded-lg bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] text-[10px] font-bold"
                                             >
                                                 Show in Job
                                             </Link>

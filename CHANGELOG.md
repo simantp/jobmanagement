@@ -2,6 +2,226 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.35.8] - 2026-10-08: System-Wide Staff Granular Permissions Audit & Strict Access Enforcement
+
+### Security & Access Control
+- **Removed Default Quotation Authority from Staff (`app/Models/User.php`)**:
+  - Removed `'quotes.manage'` from `DEFAULT_STAFF_PERMISSIONS`. Staff accounts (whether newly created, existing, or with null permissions) never receive quotation capabilities by default. Only users explicitly granted quotation authority by an administrator can create, edit, or dispatch quotes to clients.
+  - Added `effectivePermissions(): array` method returning `array_keys(self::PERMISSIONS_LIST)` for admins and explicit or fallback permissions for staff.
+- **Strict Server-Side Authorization (`JobQuoteController.php`, `JobMaterialController.php`, `JobTicketController.php`, `LeadController.php`)**:
+  - `JobQuoteController`:
+    - `store`: Enforced `abort_unless($user->hasPermission('quotes.manage'), 403)`.
+    - `update`: Enforced `abort_unless($user->hasPermission('quotes.manage'), 403)`.
+    - `sendEmail`: Enforced `abort_unless($user->hasPermission('quotes.manage'), 403)`.
+    - `adminApprove`: Enforced `abort_unless($user->hasPermission('quotes.approve'), 403)`.
+    - `destroy`: Enforced `abort_unless($user->isAdmin() || $user->hasPermission('quotes.manage'), 403)`.
+  - `JobMaterialController`:
+    - `store`, `update`, `destroy`: Enforced `abort_unless($request->user()->hasPermission('materials.manage'), 403)`.
+  - `JobTicketController`:
+    - `store`: Enforced `abort_unless($user->hasPermission('jobs.create') || $user->hasPermission('leads.manage'), 403)`.
+    - `update`: Enforced `abort_unless($user->hasPermission('jobs.edit'), 403)`.
+    - `updateStatus`: Enforced `abort_unless($user->hasPermission('jobs.edit') || $user->hasPermission('workflow.change_stage'), 403)`.
+    - `updateStage`: Enforced `abort_unless($user->hasPermission('workflow.change_stage'), 403)`.
+    - `addNote`: Enforced `abort_unless($user->hasPermission('notes.create') || $user->hasPermission('photos.upload'), 403)`.
+    - `uploadPhoto`: Enforced `abort_unless($user->hasPermission('photos.upload'), 403)`.
+    - `destroy`, `restore`: Enforced `abort_unless($user->hasPermission('jobs.archive'), 403)`.
+  - `LeadController`:
+    - `convert`: Enforced `abort_unless($user->hasPermission('leads.manage') || $user->hasPermission('jobs.create'), 403)`.
+    - `archive`, `restore`: Enforced `abort_unless($user->hasPermission('jobs.archive'), 403)`.
+- **Frontend Permissions Sharing (`HandleInertiaRequests.php`, `permissions.ts`)**:
+  - Injected `'permissions' => $request->user()->effectivePermissions()` into shared Inertia page props for `auth.user`.
+  - Created frontend permission utility library `resources/js/lib/permissions.ts` providing helper functions (`hasPermission`, `canManageQuotes`, `canApproveQuotes`, `canManageMaterials`, `canChangeWorkflowStage`, `canEditJobs`, etc.).
+- **UI Element Permissions Gating (`JobQuotesManager.tsx`, `JobMaterialsManager.tsx`, `WorkflowStageDropdown.tsx`, `Jobs/Show.tsx`)**:
+  - `JobQuotesManager`: Hidden "Generate Quote", "New Revision", "Create Quote Now", "Send to Customer Email", and "Edit" buttons for users without `quotes.manage`; hidden "Mark Approved" for users without `quotes.approve`. Rendered informative view-only status banner when unauthorized.
+  - `JobMaterialsManager`: Hidden "+ Add Material" header action, empty-state button, and row edit/delete actions for users without `materials.manage`.
+  - `WorkflowStageDropdown`: Disabled stage change `<select>` dropdown with locked tooltip and muted styling when user lacks `workflow.change_stage`.
+  - `Jobs/Show.tsx`: Gated Job Edit, Adjust budget, Change team, Archive/Unarchive buttons, and Note/Photo upload inputs based on `jobs.edit`, `jobs.archive`, `notes.create`, and `photos.upload`.
+- **Testing & Verification (`JobQuoteTest.php`)**:
+  - Added comprehensive automated feature tests verifying `403 Forbidden` responses when unauthorized staff attempt to create, update, or send quotes, or approve quotes.
+  - Verified 100% test pass rate across 150 PHPUnit tests with 0 failures (`150 passed, 734 assertions`).
+
+## [1.35.7] - 2026-10-08: Shared Hosting & Mobile PWA High-Speed Performance & Caching Optimization
+
+### Added & Enhanced
+- **Apache Gzip/Brotli Compression & Long-Lived Caching (`public/.htaccess`)**:
+  - Configured `mod_deflate` rules for HTML, JavaScript, CSS, JSON, SVG, XML, and web fonts, achieving ~70% network payload size reduction on live hosting.
+  - Configured `mod_expires` and `mod_headers` rules: Vite hashed assets (`/build/assets/*`) are cached for 1 year with `immutable` flag; images and WebP icons cached for 1 month.
+- **Service Worker Cache-First Mobile PWA Architecture (`public/sw.js`)**:
+  - Upgraded PWA service worker cache version to `hs-creations-cache-v1.1.0`.
+  - Implemented **Cache-First** strategy for hashed application assets (`/build/*`), logos, and Google Web Fonts, serving files in 0ms from device storage on mobile phones and desktop PWA.
+  - Implemented **Network-First** strategy with offline cache fallback for Inertia page routes and clean network bypass for dynamic `/api/*` endpoints.
+- **Background Polling & PHP-FPM Worker Optimization (`NotificationCenter.tsx`, `ChatDrawer.tsx`, `ChatController.php`)**:
+  - Tuned `NotificationCenter` polling interval from 4s to an adaptive 10s when active / 45s when backgrounded, reducing unneeded HTTP requests by ~60%.
+  - Increased `ChatDrawer` message poll interval from 3.5s to 5s.
+  - Decoupled `fetchChannels()` from the high-frequency message poll tick, eliminating redundant channel and unread count queries.
+  - Removed heavy `JobTicket::take(50)` query from `ChatController::channels()` response (chat rooms sidebar no longer displays job tickets list).
+- **Consolidated Dashboard Queries (`DashboardController.php`)**:
+  - Consolidated multiple sequential `JobTicket::where()->count()` queries into single conditional aggregations (`COUNT(*)`, `SUM(CASE WHEN ...)`) for both Admin and Staff dashboards, reducing database trips from 5 queries down to 1.
+- **High-Performance Database Indexes (`2026_10_08_080000_add_performance_indexes_to_key_tables.php`)**:
+  - Added composite indexes across high-traffic tables:
+    - `job_tickets`: `[status, assigned_to]`, `[status, created_at]`, `[current_stage_id, status]`, `[priority, status]`.
+    - `app_notifications`: `[user_id, read_at, type]`, `[user_id, created_at]`.
+    - `chat_messages`: `[channel_id, created_at]`, `[user_id, created_at]`.
+    - `job_notes`: `[job_ticket_id, created_at]`.
+    - `job_attachments`: `[job_ticket_id, file_type]`.
+- **Packaging & Testing**:
+  - Re-packaged updated `deploy_shared_hosting/public_html.zip` and `deploy_shared_hosting/hscreations_core.zip`.
+  - All 146 PHPUnit tests passed with 0 failures (`146 passed, 722 assertions`).
+  - Vite production assets rebuilt cleanly.
+
+## [1.35.6] - 2026-10-07: Photo Upload Sync for Shared Hosting & Notification Badge Scoping
+
+### Fixed & Enhanced
+- **Shared Hosting Media Storage & Streaming (`MediaStorageService.php`, `JobTicketController.php`, `ChatController.php`, `routes/web.php`)**:
+  - Resolved issue where newly uploaded photos in timeline notes, updates, and chat attachments were not displayed on shared hosting (`404 Not Found`).
+  - On cPanel/shared hosting where `public_html/storage` is an isolated static folder rather than an active symlink to `../hscreations_core/storage/app/public/`, files saved at runtime by PHP were inaccessible to Apache web requests.
+  - Implemented `MediaStorageService::storePublicFile()` which saves files to the default public disk and automatically mirrors them directly to `public_path('storage/' . $path)`.
+  - Added a direct fallback route in `routes/web.php` (`Route::get('/storage/{path}')`) that safely streams media files directly from `storage/app/public/` with proper MIME headers and HTTP caching if the symlink or physical mirror is absent.
+- **Notification Bell Count & Badge Scoping (`HandleInertiaRequests.php`, `NotificationCenter.tsx`, `AppLayout.tsx`)**:
+  - Fixed notification badge displaying count numbers when no unread notifications were present in the Notification Center for staff or admin.
+  - Excluded `chat_message` notifications from `unreadNotificationsCount` in `HandleInertiaRequests.php` (`where('type', '!=', 'chat_message')`), ensuring the bell badge strictly reflects activity notifications handled in the Notification Center drawer (chat messages have their own dedicated floating chat badge and drawer).
+  - Added dynamic real-time synchronization between `NotificationCenter` and `AppLayout` (`onUnreadCountChange={setUnreadAlerts}`), ensuring the header bell badge updates immediately when alerts are marked as read, deleted, or polled without requiring full page reloads.
+
+## [1.35.5] - 2026-10-07: WebPush Polyfill Fallback & Direct Device Registration Tool
+
+### Fixed & Enhanced
+- **WebPush PSR-3 Logger & Polyfill Fallback (`WebPushService.php`, `push-diagnostic.php`)**:
+  - Resolved `[WebPush] mbstring extension is not loaded` fatal `ErrorException` on shared hosting environments where `ext-mbstring` is disabled or bypassed by cPanel EasyApache/CloudLinux mismatch.
+  - Injected Laravel's PSR-3 logger (`Log::getLogger()`) into `new WebPush(...)`, preventing the library from invoking `trigger_error(..., E_USER_WARNING)`.
+  - Enabled automatic fallback to `symfony/polyfill-mbstring` (which implements `mb_strlen` and `mb_substr`), ensuring push payload encryption succeeds reliably even when the host lacks the native C extension.
+- **Server-Side VAPID Key Injection & Direct Device Registration (`push-diagnostic.php`, `routes/web.php`)**:
+  - Fixed `❌ Server did not return a public VAPID key.` on `push-diagnostic.php` by embedding the server-configured VAPID public key directly into the page render instead of relying solely on unauthenticated AJAX fetches.
+  - Added standalone `?action=register_and_test` endpoint with an interactive user selector dropdown in `push-diagnostic.php`, allowing direct device subscription and instantaneous live push dispatch without requiring an active Laravel web session.
+- **Streamlined Desktop Sidebar (`AppLayout.tsx`)**:
+  - Removed redundant "System Administrator - Super Admin" user card dropdown from the top of the desktop sidebar.
+  - Sidebar now begins cleanly with the primary navigation menu (`Menu`), preserving full user profile, theme switching, and sign out controls in the dedicated topbar header menu.
+- **Staff Dashboard Component Imports (`StaffDashboard.tsx`)**:
+  - Fixed `ReferenceError: CreateJobModal is not defined` on the staff field operations dashboard by properly importing `CreateJobModal` and `Button`.
+  - Recompiled production bundle via Vite (`npm run build`) and synced to deployment package.
+
+## [1.35.4] - 2026-10-07: Streamlined Chat Rooms Sidebar & In-Place Message Editing
+
+### Added & Enhanced
+- **Streamlined Conversations Sidebar (`ChatDrawer.tsx`)**:
+  - Removed the job work orders list beneath the chat channels in the inside sidebar as requested.
+  - Sidebar now displays **only active chat rooms** (`filteredChannels`), cleanly divided and instantly accessible.
+- **In-Place Message Editing (`ChatDrawer.tsx`, `ChatController.php`, `web.php`, `GroupChatTest.php`)**:
+  - Implemented the ability for users to edit their own messages directly in the conversation.
+  - Hovering on a message sent by the user reveals an edit icon (`Pencil`). Clicking it opens an inline editing textarea with Save and Cancel actions (supporting `Enter` to submit, `Shift+Enter` for new lines, and `Escape` to cancel).
+  - Edited messages display an `(edited)` indicator alongside the timestamp.
+  - Added secure backend endpoint `PATCH /api/chat/channels/{channel}/messages/{message}` with authorization checks (ensuring users can only edit their own messages, while admins retain moderation ability).
+  - Added test coverage in `GroupChatTest.php` with 100% test pass rate across 146 tests.
+
+## [1.35.3] - 2026-10-07: Chat Staff Members Modal Stacking Fix & Pulsing Unread Indicators
+
+### Fixed & Enhanced
+- **Team Chat Staff Members Modal Stacking (`ChatDrawer.tsx`)**:
+  - Fixed z-index layering issue where the "Staff" members modal and "Rename Tab" modal were hidden or clipped behind chat messages and inside sidebars.
+  - Replaced unsupported Tailwind `z-60` class with `z-[80]` and high-contrast backdrop elevation (`bg-background/98 backdrop-blur-md z-[80]`), guaranteeing the members list and add/remove staff controls render cleanly on top of the entire chat conversation pane.
+- **Pulsing / Blinking Unread Badges for Alerts & Team Chat (`AppLayout.tsx`, `ChatDrawer.tsx`, `NotificationCenter.tsx`, `HandleInertiaRequests.php`, `User.php`)**:
+  - Integrated attention-grabbing pulsing animation (`animate-pulse`) across unread counter badges that remains active until items are read:
+    - **Notification Bell (Desktop Topbar & Mobile Header)**: Unread pill blinks with `animate-pulse` whenever `unreadNotificationsCount > 0`.
+    - **Floating Team Chat FAB Button**: Action button displays unread badge pill that blinks with `animate-pulse` whenever `unreadChatCount > 0`.
+    - **Mobile Bottom Navigation Chat Button**: Chat badge pill blinks with `animate-pulse` when unread chat messages are present.
+    - **Team Chat Drawer Channels & Inside Sidebar**: Active channels and drawer menu button pulse with `animate-pulse` and `animate-ping` alert beacons when unread messages are waiting.
+    - **Notification Center Drawer & Floating Trigger**: Unread counters on both the drawer filter tab and floating trigger pulse to attract attention until marked as read.
+  - Added `unreadChatCount()` helper on the `User` model and shared it via `HandleInertiaRequests.php`.
+  - Verified 100% test pass rate (144 tests, 714 assertions) with clean Vite asset production build.
+
+## [1.35.2] - 2026-10-07: Clean Off-White Topbar, Polished Alerts Icon & Solid Opaque Notification Center
+
+### Enhanced & Refined
+- **Off-White Topbar Navigation (`AppLayout.tsx`)**:
+  - Transformed desktop and mobile headers into a clean off-white container (`#F8FAFC` in light mode, `#010736` in dark mode) with a subtle bottom border (`border-b border-slate-200/90`).
+  - Rendered high-contrast obsidian and royal blue brand typography (`#010736` and `#22396F`) and refined user dropdown button.
+- **Polished Notification Icon (`AppLayout.tsx`)**:
+  - Implemented an elevated, clean 40x40 rounded-xl bell action button with crisp slate borders, soft hover background, and vibrant royal blue unread count badge with a solid white ring.
+  - Added the clean alerts bell button to the mobile top header for instant access on smartphones.
+- **Solid White Opaque Notification Center (`NotificationCenter.tsx`)**:
+  - Replaced semi-transparent `/98` backdrop-blur panel with a 100% solid, fully opaque pure white drawer (`bg-white dark:bg-slate-950`).
+  - Switched the notifications list to a soft canvas (`#F8FAFC`) hosting **distinct, elevated, pure white cards** (`bg-white dark:bg-slate-800 shadow-xs border border-slate-200/90`).
+  - Replaced low-contrast text with sharp, highly visible typography (`text-slate-900` headings, `text-slate-700` messages, bold timestamps, and high-visibility status indicators).
+  - Ensured all 144 PHPUnit tests pass with 0 errors.
+
+## [1.35.1] - 2026-10-07: Streamlined Admin Dashboard - Exclusive Workflow Stages Pipeline Section
+
+### Changed & Streamlined
+- **Admin Dashboard Focus (`AdminDashboard.tsx`)**:
+  - Streamlined the Admin Dashboard to exclusively focus on the **Workflow Stages Pipeline** command section as requested.
+  - Removed superfluous sections (Top Greeting Ribbon, KPI stat cards, Recent Jobs overview, and Staff capacity list), eliminating visual clutter.
+  - Retained full Workflow Stages Pipeline functionality: live stage job counts, visual horizontal distribution bar, "All Stages" vs "Active Only" filters, stage configuration link, and direct "+ Add Job" action.
+  - Reduced component bundle size from 13.36 kB down to 7.18 kB with 100% test pass rate across 144 tests.
+
+## [1.35.0] - 2026-10-07: Modern SaaS Theme & Layout Overhaul (Top Bar, Light Sidebar, Top Profile Card & Separated Section Containers)
+
+### Added & Enhanced
+- **Modern SaaS Shell Architecture (`AppLayout.tsx`)**:
+  - Implemented an **edge-to-edge dark Obsidian Navy top bar** (`#010736` / `#0D1C42`) featuring the HS Creations logo, operational tagline, dark/light theme switch, real-time unread alerts bell counter, and top user account dropdown menu.
+  - Redesigned desktop sidebar to a **clean, crisp light container** (`bg-card` in light mode, slate in dark mode) matching the modern SaaS reference standard.
+  - Positioned the **User Profile Card at the top of the sidebar** displaying User Avatar, Name ("Simant Paudyal"), Role ("Super Admin" / "Staff Specialist"), and account options dropdown.
+  - Updated navigation items with clean slate text typography and soft electric blue active pill highlights (`bg-primary/10 text-primary font-extrabold`).
+- **Clean Canvas & Modular Separated Containers (`app.css`, `AdminDashboard.tsx`, `StaffDashboard.tsx`)**:
+  - Refined light theme canvas to `#F8FAFC` (`210 20% 98%`) to allow elevated white cards (`bg-card`) to pop out with crisp visual separation.
+  - Added the **Top Greeting Ribbon** ("Hi, welcome back! - Here's what's happening today") with date range selector and "+ Add New Job" quick-action button.
+  - Reorganized KPI stat ribbons (Active Jobs, New Leads, Pending Start, Completed) into modular, rounded-3xl elevated cards.
+  - Standardized Workflow Stages pipeline, Recent Jobs overview, and Staff Workload capacity into dedicated separated section containers.
+- **Testing, Verification & Deployment Package**:
+  - Verified with 144/144 PHPUnit tests passing (`vendor/bin/phpunit`).
+  - Production frontend build compiled cleanly with Vite (`npm run build`).
+  - Generated fresh, production-ready shared hosting deployment archive (`package_deployment.ps1`).
+
+## [1.34.0] - 2026-10-07: System-Wide Brand Theme Customizer, Alerts & Team Chat Theming, and Inside Chat Sidebar
+
+### Added & Enhanced
+- **System-Wide Brand Theme Customizer (`SettingsController.php`, `Settings/Index.tsx`, `app.blade.php`, `tailwind.config.js`)**:
+  - Implemented dynamic CSS custom variables (`--brand-midnight`, `--brand-navy`, `--brand-blue`, `--brand-cream`) injected globally on server render and synchronized via Inertia `brandTheme` middleware.
+  - Added dedicated "Company Branding & Color Theme" section in Admin Settings > Company & Branding tab with interactive color pickers, hex inputs, and 5 one-click curated presets (HS Creations Official, Obsidian & Amber, Emerald & Forest, Nordic Slate & Sapphire, Imperial Wine & Velvet).
+  - Included a real-time live mockup preview and "Reset to Brand Defaults" action (`POST /admin/settings/branding/reset`).
+  - Removed deprecated "Pipeline Sequence Preview" section from Workflow Stages tab per specification.
+- **Stylized & Modern Notification Center & Team Chat Theming (`panelTheme.ts`, `PanelThemeModal.tsx`, `NotificationCenter.tsx`, `ChatDrawer.tsx`)**:
+  - Created a unified Theme Engine (`panelTheme.ts`) providing 5 stylized, modern color themes:
+    - **Modern Slate & Electric Blue**: Sleek dark slate surfaces, electric blue actions, refined modern contrast.
+    - **HS Creations Signature Navy**: Obsidian midnight, slate navy, royal steel blue & warm cream.
+    - **Obsidian & Amber Gold**: Carbon black base, charcoal slate, vibrant amber action buttons.
+    - **Emerald Operations & Forest**: Deep pine base, forest slate elevation, vivid emerald accents.
+    - **Imperial Velvet & Crimson**: Deep maroon base, velvet burgundy elevation, rich crimson action buttons.
+  - Added a 1-click **Palette Theme Customizer dialog** accessible directly from the headers of both the Notification Center and Team Chat drawers, as well as Admin Settings > Company Branding.
+  - Seamlessly synced theme preference across the application and floating action buttons via localStorage and custom event listeners.
+- **Inside Sidebar in Team Chat (`ChatDrawer.tsx`, `ChatController.php`)**:
+  - Expanded the Team Chat messenger into a responsive split-column layout (`w-full sm:w-[760px] md:w-[860px] lg:w-[940px]`).
+  - Added an inside sidebar featuring:
+    - Real-time search across all chat channels and active job numbers.
+    - Filter tabs: **All**, **Main** (`#general`), **Squads** (Team departments), and **Jobs** (Job-specific threads).
+    - Unread counters, latest message snippets, and channel status icons.
+    - **Job-Specific Rooms Section**: Directly lists active job tickets (`#JOB-2026-XXX`) with client names and workflow stage badges. Clicking any job instantly opens or dynamically provisions its dedicated workspace chat room.
+    - Responsive mobile drawer support with toggle button and badge indicators.
+- **Testing & Quality Assurance (`BrandingSettingsTest.php`)**:
+  - Added feature tests covering authorization, hex validation, persistence, and reset endpoints for branding themes.
+  - All 144 PHPUnit feature and unit tests pass with 0 failures (`144 passed, 714 assertions`).
+  - Vite assets compiled cleanly (`npm run build`).
+
+## [1.33.0] - 2026-10-07: HS Creations Brand Overhaul - Strict 4-Color Palette & Zero-Gradient Standard
+
+### Design & Theme Architecture
+- **Unified 4-Color Brand Palette**:
+  - Adopted an uncompromising 4-color palette application-wide:
+    - `#010736`: Obsidian / Midnight Navy (Canvas base, sidebars, mobile headers, primary ink)
+    - `#0D1C42`: Deep Slate Navy (Cards, elevated surfaces, FAB controls, dividers)
+    - `#22396F`: Royal Navy / Steel Blue (Primary action blue, active pills, badges, buttons, avatars)
+    - `#FCF1D0`: Warm Cream / Ivory Champagne (High-contrast typography, accents, warm borders)
+- **Zero-Gradient Enforcement**:
+  - Eliminated all gradient classes (`bg-gradient-to-*`, `from-*`, `via-*`, `to-*`, `linear-gradient`) across every layout, component, modal, page, and email notification template.
+  - Replaced legacy crimson/orange and rainbow gradient styling with solid, high-contrast, modern architectural brand blocks.
+- **Components & Layouts Harmonized**:
+  - `Layouts/AppLayout.tsx`: Deep midnight sidebar, solid navy active pills and navigation tabs, high-contrast cream icons and badges.
+  - `Components/ChatDrawer.tsx`: Solid midnight navy header, steel blue sent message bubbles, slate navy received bubbles, ivory text.
+  - `Components/NotificationCenter.tsx`: Solid midnight navy header, ivory high-contrast badges and notification type indicators.
+  - `Components/WorkflowStageDropdown.tsx` & `WorkflowStageTracker.tsx`: Replaced gradient action buttons and prominent headers with solid brand containers.
+  - `Components/PhotoLightbox.tsx`, `ProfileModal.tsx`, `StaffMentionInput.tsx`, `JobQuotesManager.tsx`: Standardized all avatar fallbacks and action buttons.
+  - `Pages/Auth/Login.tsx`: Solid aura background, dark navy brand card, solid steel blue buttons and ivory accents.
+  - `Pages/Admin/Settings/Index.tsx`: Updated live brand swatch preview to represent the 4-color design tokens.
+  - `resources/views/emails/`: Updated customer quotation email and job stage update notifications to solid midnight navy headers and steel blue action buttons.
+
 ## [1.32.0] - 2026-10-07: Team Chat File Uploads, Chat Tab Renaming, and Instant Auto-Scroll
 
 ### Added & Enhanced

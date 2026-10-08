@@ -103,8 +103,8 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                 <div className="flex flex-wrap items-center justify-between gap-3 print:hidden bg-card border border-border/80 p-3.5 sm:p-4 rounded-2xl shadow-sm">
                     <div className="flex items-center gap-2">
                         <span className="font-extrabold text-sm tracking-tight">
-                            <span className="text-[#B91C1C]">HS </span>
-                            <span className="text-[#EA580C]">Creations</span>
+                            <span className="text-[#22396F] dark:text-[#FCF1D0]">HS </span>
+                            <span className="text-[#010736] dark:text-[#22396F]">Creations</span>
                         </span>
                         <span className="text-muted-foreground text-xs">&bull; Customer Quotation Portal</span>
                     </div>
@@ -135,7 +135,7 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                                 <Button
                                     size="sm"
                                     onClick={() => setApproveModalOpen(true)}
-                                    className="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs h-8 gap-1.5 shadow-md shadow-emerald-600/20"
+                                    className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs h-8 gap-1.5 shadow-md"
                                 >
                                     <Check className="h-4 w-4" />
                                     <span>Approve Quotation</span>
@@ -195,8 +195,8 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                         <div>
                             <div className="flex items-center gap-2">
                                 <span className="font-black text-2xl sm:text-3xl tracking-tight">
-                                    <span className="text-[#B91C1C]">HS </span>
-                                    <span className="text-[#EA580C]">Creations</span>
+                                    <span className="text-[#22396F] dark:text-[#FCF1D0]">HS </span>
+                                    <span className="text-[#010736] dark:text-[#22396F]">Creations</span>
                                 </span>
                             </div>
                             <p className="text-xs text-muted-foreground mt-1 max-w-sm">
@@ -362,7 +362,7 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
 
                     {/* Customer Action Callout (Bottom of Quote, hidden in print) */}
                     {!isApproved && (
-                        <div className="p-6 rounded-3xl bg-gradient-to-r from-red-500/10 via-orange-500/10 to-amber-500/10 border border-orange-500/20 flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden">
+                        <div className="p-6 rounded-3xl bg-card border border-[#22396F]/30 flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden">
                             <div className="space-y-1 text-center sm:text-left">
                                 <h3 className="font-extrabold text-base text-foreground">
                                     Ready to proceed with this quotation?
@@ -382,7 +382,7 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                                 </Button>
                                 <Button
                                     onClick={() => setApproveModalOpen(true)}
-                                    className="rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold text-xs shadow-md shadow-emerald-600/20"
+                                    className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs shadow-md"
                                 >
                                     <Check className="h-4 w-4 mr-1" />
                                     Approve Quote Online

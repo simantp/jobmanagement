@@ -159,6 +159,8 @@ class LeadController extends Controller
      */
     public function convert(Request $request, JobTicket $job): RedirectResponse
     {
+        abort_unless($request->user()->hasPermission('leads.manage') || $request->user()->hasPermission('jobs.create'), 403, 'You do not have permission to convert leads.');
+
         $validated = $request->validate([
             'confirmed_title' => 'nullable|string|max:255',
             'status' => 'required|in:pending,in_progress',
@@ -220,9 +222,7 @@ class LeadController extends Controller
      */
     public function archive(Request $request, JobTicket $job): RedirectResponse
     {
-        if (! $request->user()->isAdmin()) {
-            abort(403, 'Only administrators can archive leads.');
-        }
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('jobs.archive'), 403, 'Only administrators and authorized personnel can archive leads.');
 
         $jobNumber = $job->job_number;
 
@@ -243,9 +243,7 @@ class LeadController extends Controller
      */
     public function restore(Request $request, JobTicket $job): RedirectResponse
     {
-        if (! $request->user()->isAdmin()) {
-            abort(403, 'Only administrators can unarchive leads.');
-        }
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('jobs.archive'), 403, 'Only administrators and authorized personnel can unarchive leads.');
 
         $job->restore();
 

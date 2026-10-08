@@ -11,6 +11,7 @@ use App\Models\JobTicket;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\WorkflowStage;
+use App\Services\MediaStorageService;
 use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -125,6 +126,13 @@ class JobTicketController extends Controller
             'photos.*' => 'nullable|image|max:12288', // Up to 12MB per photo
         ]);
 
+        $isLead = ($validated['status'] === 'lead');
+        if ($isLead) {
+            abort_unless($user->hasPermission('leads.manage') || $user->hasPermission('jobs.create'), 403, 'You do not have permission to capture leads.');
+        } else {
+            abort_unless($user->hasPermission('jobs.create'), 403, 'You do not have permission to create jobs.');
+        }
+
         $serviceName = ! empty($validated['service_type']) ? $validated['service_type'] : 'New Lead';
         $validated['title'] = ! empty($validated['title']) ? $validated['title'] : "{$serviceName} - {$validated['client_name']}";
         $validated['created_by'] = $user->id;
@@ -191,7 +199,7 @@ class JobTicketController extends Controller
         if ($request->hasFile('photos')) {
             foreach ($request->file('photos') as $photoFile) {
                 if ($photoFile->isValid()) {
-                    $path = $photoFile->store('job_photos', 'public');
+                    $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
                     JobAttachment::create([
                         'job_ticket_id' => $ticket->id,
                         'job_note_id' => $initialNote->id,
@@ -267,6 +275,8 @@ class JobTicketController extends Controller
 
         // Staff can update status, actual hours, notes
         if ($user->isStaff()) {
+            abort_unless($user->hasPermission('jobs.edit'), 403, 'You do not have permission to edit jobs.');
+
             $validated = $request->validate([
                 'status' => 'nullable|in:lead,pending,in_progress,completed,on_hold,cancelled',
                 'actual_hours' => 'nullable|numeric|min:0|max:999.99',
@@ -330,6 +340,10 @@ class JobTicketController extends Controller
      */
     public function updateStatus(Request $request, JobTicket $job): RedirectResponse
     {
+        if ($request->user()->isStaff()) {
+            abort_unless($request->user()->hasPermission('jobs.edit') || $request->user()->hasPermission('workflow.change_stage'), 403, 'You do not have permission to change job status.');
+        }
+
         $validated = $request->validate([
             'status' => 'required|in:lead,pending,in_progress,completed,on_hold,cancelled',
         ]);
@@ -357,6 +371,7 @@ class JobTicketController extends Controller
     public function updateStage(Request $request, JobTicket $job): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user->hasPermission('workflow.change_stage'), 403, 'You do not have permission to advance workflow stages.');
 
         $validated = $request->validate([
             'stage_id' => 'required|exists:workflow_stages,id',
@@ -446,6 +461,8 @@ class JobTicketController extends Controller
      */
     public function addNote(Request $request, JobTicket $job): RedirectResponse
     {
+        abort_unless($request->user()->hasPermission('notes.create'), 403, 'You do not have permission to post notes.');
+
         $validated = $request->validate([
             'content' => 'nullable|string|max:3000',
             'type' => 'nullable|in:note,time_log,status_change',
@@ -455,6 +472,10 @@ class JobTicketController extends Controller
         ]);
 
         $hasPhotos = $request->hasFile('photos');
+        if ($hasPhotos) {
+            abort_unless($request->user()->hasPermission('photos.upload'), 403, 'You do not have permission to upload photos.');
+        }
+
         $hours = ! empty($validated['additional_hours']) && (float) $validated['additional_hours'] > 0
             ? (float) $validated['additional_hours']
             : null;
@@ -498,7 +519,7 @@ class JobTicketController extends Controller
             }
             foreach ($photoFiles as $photoFile) {
                 if ($photoFile && $photoFile->isValid()) {
-                    $path = $photoFile->store('job_photos', 'public');
+                    $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
                     $attachment = JobAttachment::create([
                         'job_ticket_id' => $job->id,
                         'job_note_id' => $note->id,
@@ -555,6 +576,8 @@ class JobTicketController extends Controller
      */
     public function uploadPhoto(Request $request, JobTicket $job): RedirectResponse
     {
+        abort_unless($request->user()->hasPermission('photos.upload'), 403, 'You do not have permission to upload photos.');
+
         $request->validate([
             'photos' => 'required|array|min:1',
             'photos.*' => 'required|image|max:12288',
@@ -572,7 +595,7 @@ class JobTicketController extends Controller
         $photos = $request->file('photos');
         foreach ($photos as $photoFile) {
             if ($photoFile->isValid()) {
-                $path = $photoFile->store('job_photos', 'public');
+                $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
                 $attachment = JobAttachment::create([
                     'job_ticket_id' => $job->id,
                     'job_note_id' => $note->id,
@@ -600,9 +623,7 @@ class JobTicketController extends Controller
      */
     public function destroy(Request $request, JobTicket $job): RedirectResponse
     {
-        if (! $request->user()->isAdmin()) {
-            abort(403, 'Only administrators can archive jobs.');
-        }
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('jobs.archive'), 403, 'Only administrators and authorized personnel can archive jobs.');
 
         $jobNumber = $job->job_number;
 
@@ -623,9 +644,7 @@ class JobTicketController extends Controller
      */
     public function restore(Request $request, JobTicket $job): RedirectResponse
     {
-        if (! $request->user()->isAdmin()) {
-            abort(403, 'Only administrators can unarchive jobs.');
-        }
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('jobs.archive'), 403, 'Only administrators and authorized personnel can unarchive jobs.');
 
         $job->restore();
 
@@ -666,9 +685,7 @@ class JobTicketController extends Controller
 
         abort_if($attachment->job_ticket_id !== $job->id, 404);
 
-        if (Storage::disk('public')->exists($attachment->file_path)) {
-            Storage::disk('public')->delete($attachment->file_path);
-        }
+        MediaStorageService::deletePublicFile($attachment->file_path);
 
         $attachment->delete();
 

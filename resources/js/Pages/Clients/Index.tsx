@@ -350,8 +350,8 @@ export default function ClientsIndex({
                                     >
                                         {/* Client Identity & Primary Contact */}
                                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                                            <Avatar className="h-11 w-11 ring-2 ring-primary/30 shrink-0">
-                                                <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-extrabold text-xs">
+                                            <Avatar className="h-11 w-11 ring-2 ring-[#22396F]/30 shrink-0">
+                                                <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-extrabold text-xs">
                                                     {getInitials(client.name)}
                                                 </AvatarFallback>
                                             </Avatar>
@@ -390,7 +390,7 @@ export default function ClientsIndex({
                                                         <>
                                                             <span className="text-border hidden sm:inline">•</span>
                                                             <div className="flex items-center gap-1.5 truncate">
-                                                                <Phone className="h-3.5 w-3.5 text-[#EA580C]/80 shrink-0" />
+                                                                <Phone className="h-3.5 w-3.5 text-[#22396F] dark:text-[#FCF1D0] shrink-0" />
                                                                 <span className="truncate">{client.phone}</span>
                                                             </div>
                                                         </>
@@ -510,7 +510,7 @@ export default function ClientsIndex({
                                         <div className="flex items-center justify-between gap-3 mb-3">
                                             <div className="flex items-center gap-3 min-w-0">
                                                 <Avatar className="h-10 w-10 ring-1 ring-border shrink-0">
-                                                    <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-extrabold text-xs">
+                                                    <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-extrabold text-xs">
                                                         {getInitials(client.name)}
                                                     </AvatarFallback>
                                                 </Avatar>
@@ -578,7 +578,7 @@ export default function ClientsIndex({
                                             )}
                                             {client.phone && (
                                                 <div className="flex items-center gap-2 truncate">
-                                                    <Phone className="h-3.5 w-3.5 text-[#EA580C] shrink-0" />
+                                                    <Phone className="h-3.5 w-3.5 text-[#22396F] dark:text-[#FCF1D0] shrink-0" />
                                                     <span className="truncate">{client.phone}</span>
                                                 </div>
                                             )}

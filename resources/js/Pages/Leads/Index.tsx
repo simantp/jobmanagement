@@ -166,7 +166,7 @@ export default function LeadsIndex({
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-3">
-                            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white flex items-center justify-center shadow-sm shrink-0">
+                            <div className="h-8 w-8 rounded-lg bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-sm shrink-0">
                                 <Sparkles className="h-4 w-4" />
                             </div>
                             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">

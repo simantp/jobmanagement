@@ -23,9 +23,9 @@
             border: 1px solid #e2e8f0;
         }
         .header {
-            background: linear-gradient(135deg, #B91C1C 0%, #EA580C 100%);
+            background-color: #010736;
             padding: 32px 28px;
-            color: #ffffff;
+            color: #FCF1D0;
             text-align: left;
         }
         .brand-title {

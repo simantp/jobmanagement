@@ -1,5 +1,5 @@
-// HS Creations Service Worker v1.0.0
-const CACHE_NAME = 'hs-creations-cache-v1';
+// HS Creations Service Worker v1.1.0 (High-Speed Mobile PWA Caching)
+const CACHE_NAME = 'hs-creations-cache-v1.1.0';
 
 // Static assets to pre-cache on install
 const PRECACHE_ASSETS = [
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Skip API calls, live search, and dynamic mutations to always fetch fresh data
+  // Skip dynamic API calls, csrf tokens, and user actions to ensure fresh data
   if (
     url.pathname.startsWith('/api') ||
     url.pathname.includes('/setup') ||
@@ -53,32 +53,47 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cache fallback strategy
+  // 1. CACHE-FIRST for Static Hashed Assets (Build JS, CSS, Logos, Fonts)
+  // These files are versioned/hashed and never change between builds.
+  // Serving from cache gives 0ms instant load times on installed mobile app!
+  const isStaticHashedAsset =
+    url.pathname.startsWith('/build/') ||
+    url.pathname.startsWith('/images/') ||
+    url.hostname.includes('fonts.gstatic.com') ||
+    url.hostname.includes('fonts.googleapis.com');
+
+  if (isStaticHashedAsset) {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        return fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        });
+      })
+    );
+    return;
+  }
+
+  // 2. NETWORK-FIRST WITH CACHE FALLBACK for HTML / Inertia pages
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
-        // Cache successful responses for static assets (js, css, images, fonts)
-        if (
-          networkResponse &&
-          networkResponse.status === 200 &&
-          (url.pathname.startsWith('/build/') ||
-           url.pathname.startsWith('/images/') ||
-           url.hostname.includes('fonts.gstatic.com'))
-        ) {
-          const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-        }
         return networkResponse;
       })
       .catch(() => {
-        // If offline, serve from cache
+        // If device is offline or connection drops, serve from cache
         return caches.match(event.request).then((cachedResponse) => {
           if (cachedResponse) {
             return cachedResponse;
           }
-          // If HTML page request and offline, could fallback to root
           if (event.request.headers.get('accept')?.includes('text/html')) {
             return caches.match('/');
           }

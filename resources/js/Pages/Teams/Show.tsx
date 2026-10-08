@@ -273,8 +273,8 @@ export default function TeamsShow({
 
                     <div className="p-4 rounded-2xl border border-border/80 bg-card shadow-xs">
                         <span className="text-xs text-muted-foreground font-semibold block">Active Jobs</span>
-                        <div className="text-2xl sm:text-3xl font-black text-orange-600 dark:text-orange-400 mt-1 flex items-center gap-2">
-                            <Clock className="h-6 w-6 text-[#EA580C]" />
+                        <div className="text-2xl sm:text-3xl font-black text-[#22396F] dark:text-[#FCF1D0] mt-1 flex items-center gap-2">
+                            <Clock className="h-6 w-6 text-[#22396F] dark:text-[#FCF1D0]" />
                             <span>{team.active_jobs ?? 0}</span>
                         </div>
                         <span className="text-[11px] text-muted-foreground mt-0.5 block">In progress or pending</span>
@@ -365,7 +365,7 @@ export default function TeamsShow({
                             {team.leader ? (
                                 <div className="flex items-center gap-3 p-3 rounded-xl bg-secondary/50 border border-border/60">
                                     <Avatar className="h-10 w-10 ring-1 ring-border">
-                                        <AvatarFallback className="bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white font-bold">
+                                        <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
                                             {getInitials(team.leader.name)}
                                         </AvatarFallback>
                                     </Avatar>

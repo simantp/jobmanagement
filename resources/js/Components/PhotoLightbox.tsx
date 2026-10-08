@@ -85,7 +85,7 @@ export function PhotoLightbox({
                     {/* Top Bar with Photo Identifier and Close button */}
                     <div className="w-full flex items-center justify-between px-4 py-2.5 bg-neutral-900/90 border-b border-neutral-800 z-20">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs font-black px-2.5 py-1 rounded-md bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white shadow-sm flex items-center gap-1">
+                            <span className="font-mono text-xs font-black px-2.5 py-1 rounded-md bg-[#22396F] text-[#FCF1D0] shadow-sm flex items-center gap-1">
                                 <Hash className="h-3.5 w-3.5" />
                                 {photoNumber}
                             </span>
@@ -198,7 +198,7 @@ export function PhotoLightbox({
                             <Link
                                 href={jobUrl}
                                 onClick={onClose}
-                                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white hover:brightness-110 shadow-sm transition-all"
+                                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] shadow-sm transition-all"
                                 title="Open this photo inside the original job work order (WhatsApp-style Show in conversation)"
                             >
                                 <ExternalLink className="h-3.5 w-3.5" />

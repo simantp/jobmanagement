@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useForm, router } from '@inertiajs/react';
-import { JobTicket, JobQuote, JobQuoteItem, QuoteStatus } from '@/types';
+import { useForm, router, usePage } from '@inertiajs/react';
+import { JobTicket, JobQuote, JobQuoteItem, QuoteStatus, PageProps } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -29,10 +29,12 @@ import {
     MessageSquare,
     ShieldCheck,
     HelpCircle,
+    Lock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate } from '@/lib/utils';
 import confetti from 'canvas-confetti';
+import { hasPermission } from '@/lib/permissions';
 
 interface JobQuotesManagerProps {
     job: JobTicket;
@@ -47,6 +49,12 @@ interface QuoteItemForm {
 }
 
 export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
+    const { auth } = usePage<PageProps>().props;
+    const currentUser = auth.user;
+
+    const canManage = isAdmin || hasPermission(currentUser, 'quotes.manage');
+    const canApprove = isAdmin || hasPermission(currentUser, 'quotes.approve');
+
     const quotes = job.quotes || [];
     const activeQuote = quotes[0] || null;
 
@@ -317,25 +325,32 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                         </Button>
                     )}
 
-                    {quotes.length === 0 ? (
-                        <Button
-                            onClick={() => setCreateModalOpen(true)}
-                            size="sm"
-                            className="rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] hover:opacity-90 text-white font-bold text-xs h-8 gap-1.5"
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            <span>Generate Quote</span>
-                        </Button>
+                    {canManage ? (
+                        quotes.length === 0 ? (
+                            <Button
+                                onClick={() => setCreateModalOpen(true)}
+                                size="sm"
+                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs h-8 gap-1.5"
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Generate Quote</span>
+                            </Button>
+                        ) : (
+                            <Button
+                                onClick={() => setCreateModalOpen(true)}
+                                variant="outline"
+                                size="sm"
+                                className="rounded-xl text-xs h-8 gap-1.5"
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>New Revision</span>
+                            </Button>
+                        )
                     ) : (
-                        <Button
-                            onClick={() => setCreateModalOpen(true)}
-                            variant="outline"
-                            size="sm"
-                            className="rounded-xl text-xs h-8 gap-1.5"
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            <span>New Revision</span>
-                        </Button>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-muted/60 text-muted-foreground border border-border/60">
+                            <Lock className="h-3 w-3" />
+                            <span>View Only</span>
+                        </span>
                     )}
                 </div>
             </div>
@@ -349,16 +364,20 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                     <div className="space-y-1">
                         <h4 className="text-sm font-bold text-foreground">No Quote Created Yet</h4>
                         <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                            Generate an itemized quotation for this work order. You can set line items, review tax, email directly to the customer, and receive instant online approval.
+                            {canManage
+                                ? 'Generate an itemized quotation for this work order. You can set line items, review tax, email directly to the customer, and receive instant online approval.'
+                                : 'No quotation has been prepared for this work order yet. Creating quotes requires administrator or quote management permissions.'}
                         </p>
                     </div>
-                    <Button
-                        onClick={() => setCreateModalOpen(true)}
-                        className="rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white font-bold text-xs"
-                    >
-                        <Plus className="h-3.5 w-3.5 mr-1" />
-                        Create Quote Now
-                    </Button>
+                    {canManage && (
+                        <Button
+                            onClick={() => setCreateModalOpen(true)}
+                            className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs"
+                        >
+                            <Plus className="h-3.5 w-3.5 mr-1" />
+                            Create Quote Now
+                        </Button>
+                    )}
                 </div>
             ) : (
                 /* Primary Active Quote Card */
@@ -524,14 +543,16 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
                                 <div className="flex flex-wrap items-center gap-2">
                                     {/* Send Quote via Email */}
-                                    <Button
-                                        onClick={() => openSendEmailModal(activeQuote)}
-                                        size="sm"
-                                        className="rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs h-8 gap-1.5"
-                                    >
-                                        <Send className="h-3.5 w-3.5" />
-                                        <span>Send to Customer Email</span>
-                                    </Button>
+                                    {canManage && (
+                                        <Button
+                                            onClick={() => openSendEmailModal(activeQuote)}
+                                            size="sm"
+                                            className="rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs h-8 gap-1.5"
+                                        >
+                                            <Send className="h-3.5 w-3.5" />
+                                            <span>Send to Customer Email</span>
+                                        </Button>
+                                    )}
 
                                     {/* Copy Public Customer Link */}
                                     <Button
@@ -562,8 +583,8 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                 </div>
 
                                 <div className="flex items-center gap-2">
-                                    {/* Admin Manual Approval */}
-                                    {activeQuote.status !== 'approved' && (
+                                    {/* Authorized Manual Approval */}
+                                    {canApprove && activeQuote.status !== 'approved' && (
                                         <Button
                                             variant="outline"
                                             size="sm"
@@ -577,18 +598,20 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                     )}
 
                                     {/* Edit Quote */}
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => openEditModalWithQuote(activeQuote)}
-                                        className="rounded-xl text-xs h-8 gap-1"
-                                    >
-                                        <Edit3 className="h-3.5 w-3.5 text-muted-foreground" />
-                                        <span>Edit</span>
-                                    </Button>
+                                    {canManage && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => openEditModalWithQuote(activeQuote)}
+                                            className="rounded-xl text-xs h-8 gap-1"
+                                        >
+                                            <Edit3 className="h-3.5 w-3.5 text-muted-foreground" />
+                                            <span>Edit</span>
+                                        </Button>
+                                    )}
 
-                                    {/* Delete Quote (admin only) */}
-                                    {isAdmin && (
+                                    {/* Delete Quote (admin or creator with canManage) */}
+                                    {(isAdmin || (canManage && activeQuote.created_by === currentUser?.id)) && (
                                         <Button
                                             variant="ghost"
                                             size="sm"
@@ -598,6 +621,13 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />
                                         </Button>
+                                    )}
+
+                                    {!canManage && (
+                                        <span className="text-[11px] font-semibold text-muted-foreground px-2.5 py-1 rounded-xl bg-muted/60 border border-border/60 flex items-center gap-1">
+                                            <Lock className="h-3 w-3" />
+                                            <span>View Only</span>
+                                        </span>
                                     )}
                                 </div>
                             </div>
@@ -863,7 +893,7 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             <Button
                                 type="submit"
                                 disabled={createForm.processing}
-                                className="rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white font-bold text-xs"
+                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs"
                             >
                                 {createForm.processing ? 'Generating...' : 'Save Quotation'}
                             </Button>
@@ -1131,7 +1161,7 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             <Button
                                 type="submit"
                                 disabled={emailForm.processing}
-                                className="rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white font-bold text-xs gap-1.5"
+                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs gap-1.5"
                             >
                                 <Send className="h-3.5 w-3.5" />
                                 <span>{emailForm.processing ? 'Sending...' : 'Confirm & Send Email'}</span>

@@ -27,6 +27,21 @@ Route::get('/quotes/view/{token}', [PublicQuoteController::class, 'show'])->name
 Route::post('/quotes/view/{token}/approve', [PublicQuoteController::class, 'approve'])->name('quotes.public.approve');
 Route::post('/quotes/view/{token}/changes', [PublicQuoteController::class, 'requestChanges'])->name('quotes.public.changes');
 
+// Direct storage fallback route for shared hosting when symlinks are broken/unsupported
+Route::get('/storage/{path}', function (string $path) {
+    $filePath = storage_path('app/public/'.$path);
+    if (! file_exists($filePath)) {
+        abort(404);
+    }
+
+    $mime = mime_content_type($filePath) ?: 'application/octet-stream';
+
+    return response()->file($filePath, [
+        'Content-Type' => $mime,
+        'Cache-Control' => 'public, max-age=86400',
+    ]);
+})->where('path', '.*')->name('storage.fallback');
+
 // Redirect root to dashboard (if authenticated) or login
 Route::get('/', function () {
     if (auth()->check()) {
@@ -81,6 +96,7 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('/api/chat/channels/{channel}/members', [ChatController::class, 'addMember'])->name('chat.add-member');
     Route::delete('/api/chat/channels/{channel}/members/{targetUser}', [ChatController::class, 'removeMember'])->name('chat.remove-member');
     Route::patch('/api/chat/channels/{channel}', [ChatController::class, 'updateChannel'])->name('chat.update-channel');
+    Route::patch('/api/chat/channels/{channel}/messages/{message}', [ChatController::class, 'updateMessage'])->name('chat.update-message');
 
     // Client Search for Lead/Job creation autocompletion
     Route::get('/api/clients/search', [ClientController::class, 'search'])->name('clients.search');
@@ -110,6 +126,8 @@ Route::middleware(['auth'])->group(function (): void {
         // Settings & Workflow Stages management
         Route::get('/admin/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::patch('/admin/settings/company', [SettingsController::class, 'updateCompany'])->name('settings.company.update');
+        Route::patch('/admin/settings/branding', [SettingsController::class, 'updateBranding'])->name('settings.branding.update');
+        Route::post('/admin/settings/branding/reset', [SettingsController::class, 'resetBranding'])->name('settings.branding.reset');
         Route::patch('/admin/settings/departments', [SettingsController::class, 'updateDepartments'])->name('settings.departments.update');
         Route::get('/admin/workflow-stages', [WorkflowStageController::class, 'index'])->name('workflow-stages.index');
         Route::post('/admin/workflow-stages', [WorkflowStageController::class, 'store'])->name('workflow-stages.store');
@@ -156,6 +174,68 @@ Route::get('/shared-hosting-setup', function (Request $request) {
     $expectedKey = config('app.key');
     if (empty($expectedKey) || $request->query('key') !== $expectedKey) {
         abort(403, 'Unauthorized setup access. Please provide valid ?key=APP_KEY matching your .env file.');
+    }
+
+    if ($request->query('action') === 'php_info') {
+        $extensions = get_loaded_extensions();
+        sort($extensions);
+
+        $opcacheActive = false;
+        if (function_exists('opcache_get_status')) {
+            $status = @opcache_get_status(false);
+            $opcacheActive = is_array($status) && ! empty($status['opcache_enabled']);
+        }
+
+        return response()->json([
+            'php_version' => PHP_VERSION,
+            'opcache_extension_loaded' => extension_loaded('Zend OPcache') || extension_loaded('opcache'),
+            'opcache_active' => $opcacheActive,
+            'loaded_extensions' => $extensions,
+            'mbstring_loaded' => extension_loaded('mbstring'),
+            'openssl_loaded' => extension_loaded('openssl'),
+            'curl_loaded' => extension_loaded('curl'),
+            'pdo_mysql_loaded' => extension_loaded('pdo_mysql'),
+            'gmp_loaded' => extension_loaded('gmp'),
+        ]);
+    }
+
+    if ($request->query('action') === 'optimize') {
+        $res = [];
+        try {
+            Artisan::call('config:cache');
+            $res['config'] = 'Config cached';
+        } catch (Throwable $e) {
+            $res['config_error'] = $e->getMessage();
+        }
+
+        try {
+            Artisan::call('route:cache');
+            $res['routes'] = 'Routes cached';
+        } catch (Throwable $e) {
+            $res['route_error'] = $e->getMessage();
+        }
+
+        try {
+            Artisan::call('view:cache');
+            $res['views'] = 'Views cached';
+        } catch (Throwable $e) {
+            $res['view_error'] = $e->getMessage();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Laravel application optimized! Configuration, routes, and views are now pre-compiled in memory for high-speed performance.',
+            'results' => $res,
+        ]);
+    }
+
+    if ($request->query('action') === 'clear_cache') {
+        Artisan::call('optimize:clear');
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'All application caches cleared.',
+        ]);
     }
 
     if ($request->query('action') === 'test_routes') {

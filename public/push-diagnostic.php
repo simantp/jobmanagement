@@ -3,29 +3,116 @@
  * HS Creations - Push Notification Diagnostic & Direct Dispatch Test
  * Access in browser: https://jobs.hscreations.com.au/push-diagnostic.php
  */
+ini_set('display_errors', '1');
+ini_set('display_startup_errors', '1');
+error_reporting(E_ALL);
 
 header('Content-Type: text/html; charset=utf-8');
-
-$corePath = __DIR__ . '/../hscreations_core';
-if (!file_exists($corePath . '/vendor/autoload.php')) {
-    $corePath = __DIR__ . '/../../hscreations_core';
-}
-
-require $corePath . '/vendor/autoload.php';
-$app = require_once $corePath . '/bootstrap/app.php';
-$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
-$response = $kernel->handle(
-    $request = Illuminate\Http\Request::capture()
-);
 
 use App\Models\PushSubscription;
 use App\Models\User;
 use App\Services\WebPushService;
+use Illuminate\Contracts\Console\Kernel;
+use Minishlink\WebPush\Subscription;
+use Minishlink\WebPush\WebPush;
+use Monolog\Handler\NullHandler;
+use Monolog\Logger;
+
+$corePath = null;
+$possiblePaths = [
+    __DIR__.'/../hscreations_core',
+    __DIR__.'/../../hscreations_core',
+    __DIR__.'/..',
+];
+foreach ($possiblePaths as $path) {
+    if (file_exists($path.'/vendor/autoload.php')) {
+        $corePath = $path;
+        break;
+    }
+}
+
+if (! $corePath) {
+    http_response_code(500);
+    echo '<h1 style="color:red;">Diagnostic Error: Core files not found</h1>';
+    echo '<p>Could not find <code>vendor/autoload.php</code> in any of:</p><ul>';
+    foreach ($possiblePaths as $p) {
+        echo '<li>'.htmlspecialchars(realpath($p) ?: $p).'</li>';
+    }
+    echo '</ul>';
+    exit(1);
+}
+
+try {
+    require $corePath.'/vendor/autoload.php';
+    $app = require_once $corePath.'/bootstrap/app.php';
+    $kernel = $app->make(Kernel::class);
+    $kernel->bootstrap();
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo '<h1 style="color:red;">Bootstrap Error</h1>';
+    echo '<p><strong>'.htmlspecialchars($e->getMessage()).'</strong></p>';
+    echo '<pre>'.htmlspecialchars($e->getFile().':'.$e->getLine()."\n".$e->getTraceAsString()).'</pre>';
+    exit(1);
+}
 
 $users = User::where('is_active', true)->get();
 $subscriptions = PushSubscription::with('user')->get();
 $vapidPublic = config('webpush.vapid.public_key');
 $vapidPrivate = config('webpush.vapid.private_key');
+
+// Direct Ajax handler for device registration and instant test dispatch
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_GET['action']) && $_GET['action'] === 'register_and_test') {
+    header('Content-Type: application/json');
+    $rawInput = file_get_contents('php://input');
+    $input = json_decode($rawInput, true) ?: $_POST;
+
+    $userId = (int) ($input['user_id'] ?? 0);
+    $endpoint = trim($input['endpoint'] ?? '');
+    $p256dh = trim($input['p256dh'] ?? '');
+    $auth = trim($input['auth'] ?? '');
+    $encoding = trim($input['contentEncoding'] ?? 'aesgcm');
+
+    if (empty($endpoint) || empty($p256dh) || empty($auth)) {
+        echo json_encode(['success' => false, 'message' => 'Missing subscription endpoint or keys.']);
+        exit;
+    }
+
+    $targetUser = $userId > 0 ? User::find($userId) : User::where('role', 'admin')->first();
+    if (! $targetUser) {
+        $targetUser = User::first();
+    }
+
+    try {
+        $endpointHash = hash('sha256', $endpoint);
+        $subscription = PushSubscription::updateOrCreate(
+            ['endpoint_hash' => $endpointHash],
+            [
+                'user_id' => $targetUser->id,
+                'endpoint' => $endpoint,
+                'public_key' => $p256dh,
+                'auth_token' => $auth,
+                'content_encoding' => $encoding ?: 'aesgcm',
+            ]
+        );
+
+        $report = WebPushService::sendToUserWithReport($targetUser, [
+            'title' => '🔔 HS Creations Mobile Push Active',
+            'body' => 'Success! Push notifications are now connected for '.$targetUser->name.' at '.date('H:i:s'),
+            'url' => '/',
+        ]);
+
+        echo json_encode([
+            'success' => true,
+            'message' => 'Device saved and test notification dispatched!',
+            'user' => $targetUser->name,
+            'report' => $report,
+        ]);
+        exit;
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        exit;
+    }
+}
 
 $testResult = null;
 if (isset($_GET['send_test_to_user_id'])) {
@@ -39,17 +126,22 @@ if (isset($_GET['send_test_to_user_id'])) {
             $testResult = ['sent' => 0, 'failed' => 0, 'error' => 'VAPID keys are missing from configuration.'];
         } else {
             try {
-                $webPush = new \Minishlink\WebPush\WebPush([
-                    'VAPID' => [
-                        'subject' => config('webpush.vapid.subject', 'mailto:admin@hscreations.com.au'),
-                        'publicKey' => $vapidPublic,
-                        'privateKey' => $vapidPrivate,
+                $diagLogger = new Logger('push_diagnostic');
+                $diagLogger->pushHandler(new NullHandler);
+                $webPush = new WebPush(
+                    auth: [
+                        'VAPID' => [
+                            'subject' => config('webpush.vapid.subject', 'mailto:admin@hscreations.com.au'),
+                            'publicKey' => $vapidPublic,
+                            'privateKey' => $vapidPrivate,
+                        ],
                     ],
-                ]);
+                    logger: $diagLogger,
+                );
 
                 $payload = json_encode([
                     'title' => '🔔 Diagnostic Push Test',
-                    'body' => 'Success! Real-time push notification reached your phone at ' . date('H:i:s'),
+                    'body' => 'Success! Real-time push notification reached your phone at '.date('H:i:s'),
                     'url' => '/',
                     'data' => [
                         'type' => 'diagnostic_test',
@@ -59,7 +151,7 @@ if (isset($_GET['send_test_to_user_id'])) {
 
                 foreach ($subs as $sub) {
                     $webPush->queueNotification(
-                        \Minishlink\WebPush\Subscription::create([
+                        Subscription::create([
                             'endpoint' => $sub->endpoint,
                             'publicKey' => $sub->public_key,
                             'authToken' => $sub->auth_token,
@@ -83,7 +175,7 @@ if (isset($_GET['send_test_to_user_id'])) {
                 }
 
                 $testResult = ['sent' => $sent, 'failed' => $failed, 'error' => $errorMsg];
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $testResult = ['sent' => 0, 'failed' => $subs->count(), 'error' => $e->getMessage()];
             }
         }
@@ -131,54 +223,99 @@ if (isset($_GET['send_test_to_user_id'])) {
             <tr>
                 <td>Public Key</td>
                 <td>
-                    <?php if (!empty($vapidPublic)): ?>
+                    <?php if (! empty($vapidPublic)) { ?>
                         <span class="badge badge-green">CONFIGURED</span>
-                    <?php else: ?>
+                    <?php } else { ?>
                         <span class="badge badge-red">MISSING</span>
-                    <?php endif; ?>
+                    <?php } ?>
                 </td>
                 <td><code><?= htmlspecialchars(substr($vapidPublic ?: 'None', 0, 30)) ?>...</code></td>
             </tr>
             <tr>
                 <td>Private Key</td>
                 <td>
-                    <?php if (!empty($vapidPrivate)): ?>
+                    <?php if (! empty($vapidPrivate)) { ?>
                         <span class="badge badge-green">CONFIGURED</span>
-                    <?php else: ?>
+                    <?php } else { ?>
                         <span class="badge badge-red">MISSING</span>
-                    <?php endif; ?>
+                    <?php } ?>
                 </td>
-                <td><code><?= !empty($vapidPrivate) ? 'Present (Hidden for security)' : 'None' ?></code></td>
+                <td><code><?= ! empty($vapidPrivate) ? 'Present (Hidden for security)' : 'None' ?></code></td>
+            </tr>
+            <tr>
+                <td>PHP Version & SAPI</td>
+                <td><span class="badge badge-blue"><?= htmlspecialchars(PHP_VERSION) ?></span></td>
+                <td>SAPI: <code><?= htmlspecialchars(php_sapi_name()) ?></code> | INI: <code><?= htmlspecialchars(php_ini_loaded_file() ?: 'None') ?></code></td>
             </tr>
             <tr>
                 <td>PHP OpenSSL Extension</td>
                 <td>
-                    <?php if (extension_loaded('openssl')): ?>
+                    <?php if (extension_loaded('openssl')) { ?>
                         <span class="badge badge-green">ENABLED</span>
-                    <?php else: ?>
+                    <?php } else { ?>
                         <span class="badge badge-red">DISABLED</span>
-                    <?php endif; ?>
+                    <?php } ?>
                 </td>
                 <td>Required for Web Push cryptographic signing</td>
             </tr>
             <tr>
                 <td>PHP cURL Extension</td>
                 <td>
-                    <?php if (extension_loaded('curl')): ?>
+                    <?php if (extension_loaded('curl')) { ?>
                         <span class="badge badge-green">ENABLED</span>
-                    <?php else: ?>
+                    <?php } else { ?>
                         <span class="badge badge-red">DISABLED</span>
-                    <?php endif; ?>
+                    <?php } ?>
                 </td>
                 <td>Required to deliver payloads to Google FCM / Apple APNs</td>
             </tr>
+            <tr>
+                <td>PHP mbstring Extension</td>
+                <td>
+                    <?php if (extension_loaded('mbstring')) { ?>
+                        <span class="badge badge-green">ENABLED (Native C)</span>
+                    <?php } elseif (function_exists('mb_strlen') && function_exists('mb_substr')) { ?>
+                        <span class="badge badge-blue">ACTIVE (Symfony Polyfill)</span>
+                    <?php } else { ?>
+                        <span class="badge badge-red">DISABLED</span>
+                    <?php } ?>
+                </td>
+                <td>
+                    <?php if (extension_loaded('mbstring')) { ?>
+                        Native C mbstring is active.
+                    <?php } elseif (function_exists('mb_strlen') && function_exists('mb_substr')) { ?>
+                        Symfony polyfill is active (WebPush functions normally without native extension).
+                    <?php } else { ?>
+                        Missing. Enable in cPanel PHP extensions or php.ini.
+                    <?php } ?>
+                </td>
+            </tr>
+            <tr>
+                <td>Math Acceleration (GMP / BCMath)</td>
+                <td>
+                    <?php if (extension_loaded('gmp')) { ?>
+                        <span class="badge badge-green">GMP ENABLED</span>
+                    <?php } elseif (extension_loaded('bcmath')) { ?>
+                        <span class="badge badge-blue">BCMATH ENABLED</span>
+                    <?php } else { ?>
+                        <span class="badge badge-blue">PURE PHP</span>
+                    <?php } ?>
+                </td>
+                <td>Optional speed optimization for elliptic curve calculations</td>
+            </tr>
         </table>
+        <div style="margin-top: 15px; padding: 12px; background: #27272a; border-radius: 8px; font-size: 13px; line-height: 1.5;">
+            <strong>ℹ️ Note on cPanel "Select PHP Version":</strong>
+            If you checked <code>mbstring</code> in cPanel's <em>"Select PHP Version"</em> but it shows as <em>"Symfony Polyfill"</em> above:
+            In cPanel, <strong>"MultiPHP Manager"</strong> determines the actual PHP engine for each domain. If <code>jobs.hscreations.com.au</code> is set to an EasyApache version (e.g. <code>ea-php82</code>), cPanel ignores the "Select PHP Version" (CloudLinux) settings.
+            <br><em>Good news:</em> Our updated push service now automatically uses the Symfony Polyfill with a PSR-3 logger, so push notifications succeed in both environments!
+        </div>
     </div>
 
     <!-- 2. Registered Devices in Database -->
     <div class="card">
         <h2>2. Registered Mobile Devices in Database (<?= $subscriptions->count() ?> Total)</h2>
-        <?php if ($subscriptions->isEmpty()): ?>
+        <?php if ($subscriptions->isEmpty()) { ?>
             <p style="color: #f87171; font-weight: bold;">
                 ⚠️ No mobile devices have registered yet!
             </p>
@@ -189,7 +326,7 @@ if (isset($_GET['send_test_to_user_id'])) {
                 <li>Click <strong>Enable Mobile Push Alerts</strong> and tap <strong>Allow</strong> on the Android permission popup.</li>
                 <li>Refresh this diagnostic page — your phone's subscription will show up in the table below!</li>
             </ol>
-        <?php else: ?>
+        <?php } else { ?>
             <table>
                 <thead>
                     <tr>
@@ -201,47 +338,55 @@ if (isset($_GET['send_test_to_user_id'])) {
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($subscriptions as $sub): ?>
+                    <?php foreach ($subscriptions as $sub) { ?>
                         <tr>
                             <td>#<?= $sub->id ?></td>
-                            <td><strong><?= htmlspecialchars($sub->user->name ?? 'User #' . $sub->user_id) ?></strong> (<?= htmlspecialchars($sub->user->email ?? '') ?>)</td>
+                            <td><strong><?= htmlspecialchars($sub->user->name ?? 'User #'.$sub->user_id) ?></strong> (<?= htmlspecialchars($sub->user->email ?? '') ?>)</td>
                             <td>
                                 <?php
                                 $domain = parse_url($sub->endpoint, PHP_URL_HOST);
-                                echo htmlspecialchars($domain);
-                                ?>
+                        echo htmlspecialchars($domain);
+                        ?>
                             </td>
                             <td><?= $sub->created_at->format('Y-m-d H:i') ?></td>
                             <td>
                                 <a href="?send_test_to_user_id=<?= $sub->user_id ?>" class="btn" style="padding: 4px 8px; font-size: 12px;">Send Test Push Now</a>
                             </td>
                         </tr>
-                    <?php endforeach; ?>
+                    <?php } ?>
                 </tbody>
             </table>
-        <?php endif; ?>
+        <?php } ?>
     </div>
 
     <!-- 3. Test Dispatch Output -->
-    <?php if ($testResult !== null): ?>
+    <?php if ($testResult !== null) { ?>
         <div class="card" style="border-color: <?= $testResult['sent'] > 0 ? '#14532d' : '#7f1d1d' ?>;">
             <h2>3. Direct Dispatch Test Results</h2>
             <p>
                 <strong>Sent:</strong> <?= $testResult['sent'] ?> device(s)<br>
                 <strong>Failed:</strong> <?= $testResult['failed'] ?><br>
-                <?php if ($testResult['error']): ?>
+                <?php if ($testResult['error']) { ?>
                     <strong>Error Reason:</strong> <span style="color: #f87171;"><?= htmlspecialchars($testResult['error']) ?></span>
-                <?php else: ?>
+                <?php } else { ?>
                     <strong style="color: #4ade80;">Success: Delivered to Google/Apple push gateway! Check your phone screen now.</strong>
-                <?php endif; ?>
+                <?php } ?>
             </p>
         </div>
-    <?php endif; ?>
+    <?php } ?>
 
     <!-- 4. Quick Device Registration Tester for Current Browser -->
     <div class="card">
         <h2>4. Register & Test This Browser / Mobile Directly</h2>
-        <p>Click below to test device permission, register with Google FCM, and trigger a live push notification:</p>
+        <p>Choose an account and click below to test device permission, register with Google FCM / Apple APNs, and dispatch a real-time push notification:</p>
+        <div style="margin-bottom: 15px;">
+            <label for="target-user-select" style="font-weight: bold; margin-right: 8px;">Assign to User:</label>
+            <select id="target-user-select" style="padding: 8px 12px; border-radius: 6px; background: #27272a; color: white; border: 1px solid #3f3f46;">
+                <?php foreach ($users as $u) { ?>
+                    <option value="<?= $u->id ?>"><?= htmlspecialchars($u->name) ?> (<?= htmlspecialchars($u->role) ?> - <?= htmlspecialchars($u->email) ?>)</option>
+                <?php } ?>
+            </select>
+        </div>
         <button id="btn-device-test" class="btn">Test & Register This Device Now</button>
         <div id="test-log" style="margin-top: 15px;"></div>
     </div>
@@ -291,67 +436,65 @@ if (isset($_GET['send_test_to_user_id'])) {
                 await navigator.serviceWorker.ready;
                 log('✓ Service Worker active & ready.');
 
-                log('4. Fetching VAPID public key from server...');
-                const keyRes = await fetch('/api/push/vapid-key');
-                const keyData = await keyRes.json();
-                if (!keyData.publicKey) {
-                    log('❌ Server did not return a public VAPID key.', true);
+                log('4. Resolving VAPID public key...');
+                let pubKey = <?= json_encode($vapidPublic ?: '') ?>;
+                if (!pubKey) {
+                    try {
+                        const keyRes = await fetch('/api/push/vapid-key', {
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        const keyData = await keyRes.json();
+                        pubKey = keyData.publicKey;
+                    } catch (e) {}
+                }
+                if (!pubKey) {
+                    log('❌ Server did not return a public VAPID key. Please verify VAPID_PUBLIC_KEY in .env.', true);
                     return;
                 }
-                log('✓ Public key received: ' + keyData.publicKey.substring(0, 20) + '...');
+                log('✓ Public key ready: ' + pubKey.substring(0, 25) + '...');
 
-                log('5. Subscribing to push gateway (Google FCM)...');
+                log('5. Subscribing to push gateway (Google FCM / Apple APNs)...');
                 let sub = await reg.pushManager.getSubscription();
                 if (!sub) {
                     sub = await reg.pushManager.subscribe({
                         userVisibleOnly: true,
-                        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+                        applicationServerKey: urlBase64ToUint8Array(pubKey)
                     });
                 }
-                log('✓ Device push endpoint generated: ' + sub.endpoint.substring(0, 40) + '...');
+                log('✓ Device push endpoint generated: ' + sub.endpoint.substring(0, 45) + '...');
 
-                log('6. Saving subscription to database (/api/push/subscribe)...');
-                const csrfToken = '<?= csrf_token() ?>';
+                log('6. Saving subscription & sending test push notification...');
+                const selectedUserId = document.getElementById('target-user-select').value;
                 const subJson = sub.toJSON();
 
-                const saveRes = await fetch('/api/push/subscribe', {
+                const saveRes = await fetch('push-diagnostic.php?action=register_and_test', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
                         'Accept': 'application/json'
                     },
                     body: JSON.stringify({
+                        user_id: selectedUserId,
                         endpoint: sub.endpoint,
-                        keys: {
-                            p256dh: subJson.keys?.p256dh || '',
-                            auth: subJson.keys?.auth || ''
-                        }
+                        p256dh: subJson.keys?.p256dh || '',
+                        auth: subJson.keys?.auth || '',
+                        contentEncoding: (window.PushManager && 'supportedContentEncodings' in window.PushManager) ? (window.PushManager.supportedContentEncodings[0] || 'aesgcm') : 'aesgcm'
                     })
                 });
 
                 const saveData = await saveRes.json();
-                if (!saveRes.ok || !saveData.success) {
-                    log('❌ Failed to save on server: ' + (saveData.message || 'Unknown error'), true);
+                if (!saveData.success) {
+                    log('❌ Failed to register on server: ' + (saveData.message || 'Unknown error'), true);
                     return;
                 }
-                log('✓ Subscription saved to database for your account!');
+                log('✓ Device saved to database for ' + saveData.user + '!');
 
-                log('7. Triggering test push notification (/api/push/test)...');
-                const testRes = await fetch('/api/push/test', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken,
-                        'Accept': 'application/json'
-                    }
-                });
-
-                const testData = await testRes.json();
-                if (testData.success) {
-                    log('🎉 SUCCESS! Test push sent. Look at your phone notification bar right now!');
+                if (saveData.report && saveData.report.sent > 0) {
+                    log('🎉 SUCCESS! Real-time push notification dispatched to this phone! Check your phone notification bar right now!');
+                } else if (saveData.report && saveData.report.error) {
+                    log('⚠️ Push dispatch issue: ' + saveData.report.error, true);
                 } else {
-                    log('❌ Test failed: ' + testData.message, true);
+                    log('🎉 Test push initiated successfully! Refresh page to see your device in the table above.');
                 }
             } catch (err) {
                 log('❌ Error: ' + err.message, true);

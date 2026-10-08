@@ -77,7 +77,7 @@ export function JobCard({ job, canQuickUpdateStatus = true }: JobCardProps) {
                         {job.team && (
                             <span
                                 className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white shadow-xs inline-flex items-center gap-1"
-                                style={{ backgroundColor: job.team.color || '#EA580C' }}
+                                style={{ backgroundColor: job.team.color || '#22396F' }}
                                 title={`Assigned Team: ${job.team.name}`}
                             >
                                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
@@ -88,7 +88,7 @@ export function JobCard({ job, canQuickUpdateStatus = true }: JobCardProps) {
                     {job.current_stage ? (
                         <span
                             className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full text-white shadow-xs inline-flex items-center gap-1 shrink-0"
-                            style={{ backgroundColor: job.current_stage.color || '#EA580C' }}
+                            style={{ backgroundColor: job.current_stage.color || '#22396F' }}
                         >
                             <span className="h-1.5 w-1.5 rounded-full bg-white" />
                             {job.current_stage.name}

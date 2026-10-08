@@ -23,8 +23,8 @@ export function BrandLogo({ className = '', showText = false, size = 'md' }: Bra
             {showText && (
                 <div className="flex flex-col leading-none">
                     <span className="font-extrabold text-lg tracking-tight">
-                        <span className="text-[#B91C1C] dark:text-[#EF4444]">HS </span>
-                        <span className="text-[#EA580C] dark:text-[#F97316]">Creations</span>
+                        <span className="text-[#22396F] dark:text-[#FCF1D0]">HS </span>
+                        <span className="text-[#010736] dark:text-[#22396F]">Creations</span>
                     </span>
                     <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-semibold mt-0.5">
                         Job Operations
@@ -37,7 +37,7 @@ export function BrandLogo({ className = '', showText = false, size = 'md' }: Bra
 
 export function BrandIcon({ className = 'h-9 w-9' }: { className?: string }) {
     return (
-        <div className={`relative rounded-xl overflow-hidden bg-white p-1 border border-border/80 shadow-sm flex items-center justify-center shrink-0 ${className}`}>
+        <div className={`relative rounded-xl overflow-hidden bg-white dark:bg-[#0D1C42] p-1 border border-[#22396F]/30 shadow-sm flex items-center justify-center shrink-0 ${className}`}>
             <img
                 src="/images/logo.png"
                 alt="HS Creations"

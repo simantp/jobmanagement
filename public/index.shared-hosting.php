@@ -37,6 +37,22 @@ if (file_exists($maintenance = $corePath.'/storage/framework/maintenance.php')) 
 // Register Composer Autoloader
 require $corePath.'/vendor/autoload.php';
 
+// Automatically ensure critical storage and cache directories exist on shared hosting
+$requiredDirs = [
+    $corePath.'/storage/framework/views',
+    $corePath.'/storage/framework/sessions',
+    $corePath.'/storage/framework/cache/data',
+    $corePath.'/storage/app/public',
+    $corePath.'/storage/logs',
+    $corePath.'/bootstrap/cache',
+];
+
+foreach ($requiredDirs as $dir) {
+    if (! is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+}
+
 // Bootstrap Laravel Application
 try {
     /** @var Application $app */
@@ -47,7 +63,7 @@ try {
 
     // Handle Incoming Web Request
     $app->handleRequest(Request::capture());
-} catch (\Throwable $e) {
+} catch (Throwable $e) {
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     echo "HS CREATIONS FATAL ERROR:\n";

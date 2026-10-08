@@ -249,7 +249,7 @@ export function CreateJobModal({
             <DialogContent className="max-w-2xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
                 <DialogHeader className="text-left">
                     <DialogTitle className="flex items-center gap-2.5 text-lg sm:text-xl font-black">
-                        <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#B91C1C] to-[#EA580C] text-white flex items-center justify-center shadow-md shadow-orange-500/20 shrink-0">
+                        <div className="h-9 w-9 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-md shrink-0">
                             <Sparkles className="h-5 w-5" />
                         </div>
                         <span>Create New Lead / Job</span>
@@ -636,7 +636,7 @@ export function CreateJobModal({
                                 variant="outline"
                                 size="sm"
                                 onClick={() => cameraInputRef.current?.click()}
-                                className="gap-2 border-[#EA580C]/40 text-[#EA580C] hover:bg-[#EA580C]/10"
+                                className="gap-2 border-[#22396F]/40 text-[#22396F] hover:bg-[#22396F]/10"
                             >
                                 <Camera className="h-4 w-4" />
                                 <span>Take Photo (Camera)</span>

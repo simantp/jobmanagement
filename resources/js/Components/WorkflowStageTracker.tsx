@@ -368,7 +368,7 @@ export function WorkflowStageTracker({
                                 <Button
                                     type="submit"
                                     disabled={isSubmitting || !confirmed}
-                                    className="rounded-xl bg-gradient-to-r from-[#B91C1C] to-[#EA580C] text-white font-bold text-xs"
+                                    className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs"
                                 >
                                     {isSubmitting ? 'Updating...' : 'Confirm Stage Move'}
                                 </Button>

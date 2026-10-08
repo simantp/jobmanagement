@@ -21,13 +21,17 @@ class DashboardController extends Controller
             ->get();
 
         if ($user->isAdmin()) {
-            $totalJobs = JobTicket::count();
-            $leadCount = JobTicket::where('status', 'lead')->count();
-            $pendingJobs = JobTicket::where('status', 'pending')->count();
-            $inProgressJobs = JobTicket::where('status', 'in_progress')->count();
-            $completedJobs = JobTicket::where('status', 'completed')->count();
-            $onHoldJobs = JobTicket::where('status', 'on_hold')->count();
-            $urgentJobs = JobTicket::where('priority', 'urgent')->where('status', '!=', 'completed')->count();
+            $jobCounts = JobTicket::query()
+                ->selectRaw("
+                    COUNT(*) as total,
+                    SUM(CASE WHEN status = 'lead' THEN 1 ELSE 0 END) as leads,
+                    SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
+                    SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress,
+                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+                    SUM(CASE WHEN status = 'on_hold' THEN 1 ELSE 0 END) as on_hold,
+                    SUM(CASE WHEN priority = 'urgent' AND status != 'completed' THEN 1 ELSE 0 END) as urgent
+                ")
+                ->first();
 
             $recentJobs = JobTicket::with(['assignedUser:id,name,email,department'])
                 ->latest()
@@ -57,13 +61,13 @@ class DashboardController extends Controller
                 ->get();
 
             $stats = [
-                'total' => $totalJobs,
-                'leads' => $leadCount,
-                'pending' => $pendingJobs,
-                'in_progress' => $inProgressJobs,
-                'completed' => $completedJobs,
-                'on_hold' => $onHoldJobs,
-                'urgent' => $urgentJobs,
+                'total' => (int) ($jobCounts->total ?? 0),
+                'leads' => (int) ($jobCounts->leads ?? 0),
+                'pending' => (int) ($jobCounts->pending ?? 0),
+                'in_progress' => (int) ($jobCounts->in_progress ?? 0),
+                'completed' => (int) ($jobCounts->completed ?? 0),
+                'on_hold' => (int) ($jobCounts->on_hold ?? 0),
+                'urgent' => (int) ($jobCounts->urgent ?? 0),
             ];
 
             return Inertia::render('Dashboard/AdminDashboard', [
@@ -76,12 +80,16 @@ class DashboardController extends Controller
         }
 
         // Staff Dashboard
-        $myTotalJobs = JobTicket::where('assigned_to', $user->id)->count();
-        $myLeads = JobTicket::where('assigned_to', $user->id)->where('status', 'lead')->count();
-        $myPending = JobTicket::where('assigned_to', $user->id)->where('status', 'pending')->count();
-        $myInProgress = JobTicket::where('assigned_to', $user->id)->where('status', 'in_progress')->count();
-        $myCompleted = JobTicket::where('assigned_to', $user->id)->where('status', 'completed')->count();
-        $myUrgent = JobTicket::where('assigned_to', $user->id)->where('priority', 'urgent')->where('status', '!=', 'completed')->count();
+        $myJobCounts = JobTicket::where('assigned_to', $user->id)
+            ->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'lead' THEN 1 ELSE 0 END) as leads,
+                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
+                SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress,
+                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+                SUM(CASE WHEN priority = 'urgent' AND status != 'completed' THEN 1 ELSE 0 END) as urgent
+            ")
+            ->first();
 
         $myRecentJobs = JobTicket::where('assigned_to', $user->id)
             ->with(['assignedUser:id,name,email,department'])
@@ -90,12 +98,12 @@ class DashboardController extends Controller
             ->get();
 
         $stats = [
-            'total' => $myTotalJobs,
-            'leads' => $myLeads,
-            'pending' => $myPending,
-            'in_progress' => $myInProgress,
-            'completed' => $myCompleted,
-            'urgent' => $myUrgent,
+            'total' => (int) ($myJobCounts->total ?? 0),
+            'leads' => (int) ($myJobCounts->leads ?? 0),
+            'pending' => (int) ($myJobCounts->pending ?? 0),
+            'in_progress' => (int) ($myJobCounts->in_progress ?? 0),
+            'completed' => (int) ($myJobCounts->completed ?? 0),
+            'urgent' => (int) ($myJobCounts->urgent ?? 0),
         ];
 
         return Inertia::render('Dashboard/StaffDashboard', [

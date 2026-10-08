@@ -119,6 +119,8 @@ class JobQuoteTest extends TestCase
 
     public function test_user_can_update_quote_items_and_recalculate_totals(): void
     {
+        $this->staff->update(['permissions' => ['quotes.manage']]);
+
         $quote = JobQuote::create([
             'job_ticket_id' => $this->job->id,
             'title' => 'Initial Quote',
@@ -331,5 +333,98 @@ class JobQuoteTest extends TestCase
                 ->where('content', 'like', '%marked as APPROVED by%')
                 ->exists()
         );
+    }
+
+    public function test_staff_without_quote_permission_cannot_create_quote_and_gets_403(): void
+    {
+        // Staff has no quotes.manage permission
+        $this->assertFalse($this->staff->hasPermission('quotes.manage'));
+
+        $response = $this->actingAs($this->staff)->post(route('jobs.quotes.store', $this->job), [
+            'title' => 'Unauthorized Quote',
+            'items' => [
+                [
+                    'description' => 'Sample Item',
+                    'quantity' => 1,
+                    'unit_price' => 100,
+                ],
+            ],
+        ]);
+
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('job_quotes', [
+            'job_ticket_id' => $this->job->id,
+            'title' => 'Unauthorized Quote',
+        ]);
+    }
+
+    public function test_staff_without_quote_permission_cannot_send_quote_and_gets_403(): void
+    {
+        $quote = JobQuote::create([
+            'job_ticket_id' => $this->job->id,
+            'title' => 'Draft Quote',
+            'status' => 'draft',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->assertFalse($this->staff->hasPermission('quotes.manage'));
+
+        $response = $this->actingAs($this->staff)->post(route('jobs.quotes.send-email', [$this->job, $quote]), [
+            'recipient_email' => 'client@example.com',
+            'subject' => 'Quote',
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_staff_without_approve_permission_cannot_admin_approve_and_gets_403(): void
+    {
+        $quote = JobQuote::create([
+            'job_ticket_id' => $this->job->id,
+            'status' => 'draft',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->assertFalse($this->staff->hasPermission('quotes.approve'));
+
+        $response = $this->actingAs($this->staff)->patch(route('jobs.quotes.admin-approve', [$this->job, $quote]), [
+            'approved_by_name' => 'Staff Member',
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    public function test_staff_with_quote_permission_can_create_and_send_quote(): void
+    {
+        Mail::fake();
+
+        $this->staff->update(['permissions' => ['quotes.manage']]);
+        $this->assertTrue($this->staff->hasPermission('quotes.manage'));
+
+        $createResponse = $this->actingAs($this->staff)->post(route('jobs.quotes.store', $this->job), [
+            'title' => 'Permitted Quote',
+            'items' => [
+                [
+                    'description' => 'Permitted Item',
+                    'quantity' => 2,
+                    'unit' => 'item',
+                    'unit_price' => 150.00,
+                ],
+            ],
+        ]);
+
+        $createResponse->assertRedirect();
+        $quote = JobQuote::where('title', 'Permitted Quote')->first();
+        $this->assertNotNull($quote);
+
+        $sendResponse = $this->actingAs($this->staff)->post(route('jobs.quotes.send-email', [$this->job, $quote]), [
+            'recipient_email' => 'client@example.com',
+            'subject' => 'Permitted Quote Send',
+            'message_body' => 'Here is your quote for approval.',
+        ]);
+
+        $sendResponse->assertRedirect();
+        $quote->refresh();
+        $this->assertEquals('sent', $quote->status);
     }
 }
