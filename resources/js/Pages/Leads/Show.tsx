@@ -40,18 +40,25 @@ import {
     Loader2,
     Archive,
     RotateCcw,
+    Edit2,
+    UserCheck,
+    Check,
+    ShieldCheck,
+    Compass,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate, formatTimeAgo } from '@/lib/utils';
 import confetti from 'canvas-confetti';
+import { TravelTimeModal } from '@/Components/TravelTimeModal';
 
 interface LeadsShowProps {
     lead: JobTicket;
     staffMembers: User[];
     workflowStages?: WorkflowStage[];
+    officeAddress?: string;
 }
 
-export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: LeadsShowProps) {
+export default function LeadsShow({ lead, staffMembers, workflowStages = [], officeAddress }: LeadsShowProps) {
     const { auth } = usePage<PageProps>().props;
     const currentUser = auth.user;
 
@@ -59,7 +66,44 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
     const [highlightedPhotoId, setHighlightedPhotoId] = useState<number | null>(null);
     const [convertOpen, setConvertOpen] = useState(false);
     const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+    const [travelModalOpen, setTravelModalOpen] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
+
+    const [isEditingAssignee, setIsEditingAssignee] = useState(false);
+    const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>(
+        lead.assigned_to ? String(lead.assigned_to) : ''
+    );
+    const [assigneeProcessing, setAssigneeProcessing] = useState(false);
+
+    useEffect(() => {
+        setSelectedAssigneeId(lead.assigned_to ? String(lead.assigned_to) : '');
+    }, [lead.assigned_to]);
+
+    const handleSaveAssignee = (newAssigneeId?: string) => {
+        const targetId = newAssigneeId !== undefined ? newAssigneeId : selectedAssigneeId;
+        setAssigneeProcessing(true);
+        router.patch(
+            route('leads.assign', lead.id),
+            {
+                assigned_to: targetId ? parseInt(targetId, 10) : null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsEditingAssignee(false);
+                    setAssigneeProcessing(false);
+                },
+                onError: () => {
+                    setAssigneeProcessing(false);
+                },
+            }
+        );
+    };
+
+    const handleAssignToMe = () => {
+        setSelectedAssigneeId(String(currentUser.id));
+        handleSaveAssignee(String(currentUser.id));
+    };
 
     // Scroll to & highlight photo when referred from Central Gallery ("Show in Job")
     useEffect(() => {
@@ -138,6 +182,9 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
         estimated_hours: lead.estimated_hours ? String(lead.estimated_hours) : '4',
         due_date: lead.due_date || '',
         notes: '',
+        send_email: false,
+        client_email: lead.client_email || '',
+        email_custom_message: 'Your job order has been confirmed and scheduled with our production team. You can view real-time updates and progress via the tracking link below.',
     });
 
     const handleConvertSubmit = (e: React.FormEvent) => {
@@ -362,7 +409,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                                 </div>
                             )}
 
-                            {lead.location && (
+                            {lead.location ? (
                                 <div>
                                     <span className="text-muted-foreground block font-medium">Site Address:</span>
                                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -370,6 +417,15 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                                             <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
                                             <span>{lead.location}</span>
                                         </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTravelModalOpen(true)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors shrink-0"
+                                            title="Calculate travel time from Office HQ"
+                                        >
+                                            <Compass className="h-3 w-3 shrink-0" />
+                                            <span>Travel Time</span>
+                                        </button>
                                         <a
                                             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lead.location)}`}
                                             target="_blank"
@@ -380,6 +436,21 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                                             <span>Open in Maps</span>
                                             <ArrowUpRight className="h-3 w-3 shrink-0" />
                                         </a>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Site Address:</span>
+                                    <div className="flex items-center gap-2 mt-0.5">
+                                        <span className="text-xs text-muted-foreground italic">No address specified</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTravelModalOpen(true)}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors"
+                                        >
+                                            <Compass className="h-3 w-3" />
+                                            <span>Calculate Travel</span>
+                                        </button>
                                     </div>
                                 </div>
                             )}
@@ -424,36 +495,138 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                     {/* Staff Dispatch Information */}
                     <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         <div className="flex items-center gap-3">
-                            <Avatar className="h-10 w-10 ring-1 ring-border">
+                            <Avatar className="h-10 w-10 ring-1 ring-border shrink-0">
                                 <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
                                     {getInitials(lead.creator?.name)}
                                 </AvatarFallback>
                             </Avatar>
-                            <div>
+                            <div className="min-w-0">
                                 <span className="text-muted-foreground block text-[11px] font-medium">Captured on Site By</span>
-                                <p className="font-bold text-foreground text-sm">
+                                <p className="font-bold text-foreground text-sm truncate">
                                     {lead.creator?.name || 'Staff Member'}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
-                            <Avatar className="h-10 w-10 ring-1 ring-border">
-                                <AvatarFallback className="bg-secondary text-foreground font-bold">
-                                    {getInitials(lead.assigned_user?.name)}
-                                </AvatarFallback>
-                            </Avatar>
-                            <div>
-                                <span className="text-muted-foreground block text-[11px] font-medium">Assigned Technician</span>
-                                <p className="font-bold text-foreground text-sm">
-                                    {lead.assigned_user?.name || 'Unassigned (Queue)'}
-                                </p>
-                                {lead.assigned_user?.department && (
-                                    <span className="text-[11px] text-muted-foreground">
-                                        {lead.assigned_user.department}
-                                    </span>
-                                )}
-                            </div>
+                        {/* Assigned Staff (Editable) */}
+                        <div className="flex items-center gap-3 min-w-0">
+                            {isEditingAssignee ? (
+                                <div className="w-full space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-muted-foreground block text-[11px] font-bold uppercase tracking-wider">
+                                            Assigned Staff
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedAssigneeId(lead.assigned_to ? String(lead.assigned_to) : '');
+                                                setIsEditingAssignee(false);
+                                            }}
+                                            className="text-xs text-muted-foreground hover:text-foreground"
+                                            title="Cancel edit"
+                                        >
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        <select
+                                            value={selectedAssigneeId}
+                                            onChange={(e) => setSelectedAssigneeId(e.target.value)}
+                                            className="flex-1 h-9 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                                            disabled={assigneeProcessing}
+                                        >
+                                            <option value="">Unassigned (Queue)</option>
+                                            {staffMembers.map((staff) => (
+                                                <option key={staff.id} value={staff.id}>
+                                                    {staff.name} {staff.department ? `(${staff.department})` : ''}
+                                                </option>
+                                            ))}
+                                        </select>
+
+                                        <Button
+                                            size="sm"
+                                            variant="glow"
+                                            disabled={assigneeProcessing}
+                                            onClick={() => handleSaveAssignee()}
+                                            className="h-9 px-3 text-xs font-bold gap-1"
+                                        >
+                                            {assigneeProcessing ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            ) : (
+                                                <>
+                                                    <Check className="h-3.5 w-3.5" />
+                                                    <span>Save</span>
+                                                </>
+                                            )}
+                                        </Button>
+
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={assigneeProcessing}
+                                            onClick={() => {
+                                                setSelectedAssigneeId(lead.assigned_to ? String(lead.assigned_to) : '');
+                                                setIsEditingAssignee(false);
+                                            }}
+                                            className="h-9 px-2 text-xs"
+                                        >
+                                            Cancel
+                                        </Button>
+                                    </div>
+
+                                    {currentUser.id !== lead.assigned_to && (
+                                        <div className="pt-0.5">
+                                            <button
+                                                type="button"
+                                                onClick={handleAssignToMe}
+                                                disabled={assigneeProcessing}
+                                                className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1"
+                                            >
+                                                <UserCheck className="h-3 w-3" />
+                                                <span>Quick Assign to Myself ({currentUser.name})</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="flex items-center justify-between gap-2.5 w-full">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <Avatar className="h-10 w-10 ring-1 ring-border shrink-0">
+                                            <AvatarFallback className="bg-secondary text-foreground font-bold">
+                                                {getInitials(lead.assigned_user?.name)}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                        <div className="min-w-0">
+                                            <span className="text-muted-foreground block text-[11px] font-medium">Assigned Staff</span>
+                                            <p className="font-bold text-foreground text-sm truncate">
+                                                {lead.assigned_user?.name || 'Unassigned (Queue)'}
+                                            </p>
+                                            {lead.assigned_user?.department && (
+                                                <span className="text-[11px] text-muted-foreground block truncate">
+                                                    {lead.assigned_user.department}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {!lead.is_archived && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                setSelectedAssigneeId(lead.assigned_to ? String(lead.assigned_to) : '');
+                                                setIsEditingAssignee(true);
+                                            }}
+                                            className="h-8 px-2.5 text-xs font-semibold gap-1.5 shrink-0 hover:border-primary hover:text-primary transition-colors"
+                                            title="Click to edit or reassign staff"
+                                        >
+                                            <Edit2 className="h-3.5 w-3.5" />
+                                            <span>{lead.assigned_user ? 'Change' : 'Assign'}</span>
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -703,7 +876,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                             {/* Assignee */}
                             <div className="space-y-1.5">
                                 <Label htmlFor="convert_assigned_to" className="text-xs sm:text-sm font-semibold">
-                                    Assign Technician / Lead
+                                    Assign Staff
                                 </Label>
                                 <select
                                     id="convert_assigned_to"
@@ -769,6 +942,72 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                             />
                         </div>
 
+                        {/* Client Live Tracking Email Section */}
+                        <div className="rounded-2xl border border-border/80 bg-secondary/30 p-4 space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="convert_send_email" className="text-xs sm:text-sm font-bold text-foreground cursor-pointer flex items-center gap-2">
+                                        <Mail className="h-4 w-4 text-primary" />
+                                        <span>Send confirmation &amp; live tracking email to client</span>
+                                    </Label>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Client receives a secure link to follow real-time job progress without needing to log in.
+                                    </p>
+                                </div>
+                                <input
+                                    id="convert_send_email"
+                                    type="checkbox"
+                                    checked={convertForm.data.send_email}
+                                    onChange={(e) => convertForm.setData('send_email', e.target.checked)}
+                                    className="h-5 w-5 rounded-md border-input text-primary focus:ring-primary cursor-pointer mt-0.5"
+                                />
+                            </div>
+
+                            {convertForm.data.send_email && (
+                                <div className="pt-3 border-t border-border/60 space-y-3">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="convert_client_email" className="text-xs font-semibold text-foreground flex items-center gap-1">
+                                            <span>Client Recipient Email</span>
+                                            <span className="text-destructive">*</span>
+                                        </Label>
+                                        <Input
+                                            id="convert_client_email"
+                                            type="email"
+                                            value={convertForm.data.client_email}
+                                            onChange={(e) => convertForm.setData('client_email', e.target.value)}
+                                            placeholder="client@example.com"
+                                            required={convertForm.data.send_email}
+                                            className="h-10 text-xs sm:text-sm bg-background"
+                                        />
+                                        {convertForm.errors.client_email && (
+                                            <p className="text-xs text-destructive">{convertForm.errors.client_email}</p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="convert_email_custom_message" className="text-xs font-semibold text-foreground">
+                                            Custom Message in Email (Optional)
+                                        </Label>
+                                        <Textarea
+                                            id="convert_email_custom_message"
+                                            rows={2}
+                                            value={convertForm.data.email_custom_message}
+                                            onChange={(e) => convertForm.setData('email_custom_message', e.target.value)}
+                                            placeholder="Optional personalized message included in the email..."
+                                            className="text-xs rounded-xl bg-background"
+                                        />
+                                    </div>
+
+                                    <div className="p-3 rounded-xl bg-card border border-border text-[11px] text-muted-foreground flex items-start gap-2">
+                                        <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                        <span>
+                                            <strong>Automatic Deactivation Notice:</strong> The email clearly notifies the client that the tracking link is active during production and will be deactivated automatically once the job is completed.
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
                         <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row gap-2">
                             <Button
                                 type="button"
@@ -831,6 +1070,15 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [] }: L
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Travel Time & Route Estimator Modal */}
+            <TravelTimeModal
+                isOpen={travelModalOpen}
+                onClose={() => setTravelModalOpen(false)}
+                initialDestination={lead.location || ''}
+                clientName={lead.client_name}
+                officeAddress={officeAddress}
+            />
         </AppLayout>
     );
 }

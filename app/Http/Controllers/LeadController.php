@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\JobTrackingClientMail;
 use App\Models\JobNote;
+use App\Models\JobStageEmail;
 use App\Models\JobTicket;
 use App\Models\User;
 use App\Models\WorkflowStage;
 use App\Services\NotificationService;
+use App\Services\TravelTimeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -151,6 +156,7 @@ class LeadController extends Controller
             'lead' => $job,
             'staffMembers' => $staffMembers,
             'workflowStages' => $workflowStages,
+            'officeAddress' => TravelTimeService::getOfficeAddress(),
         ]);
     }
 
@@ -168,6 +174,9 @@ class LeadController extends Controller
             'estimated_hours' => 'nullable|numeric|min:0|max:999.99',
             'due_date' => 'nullable|date',
             'notes' => 'nullable|string|max:2000',
+            'send_email' => 'nullable|boolean',
+            'client_email' => 'nullable|required_if:send_email,true|email|max:255',
+            'email_custom_message' => 'nullable|string|max:2000',
         ]);
 
         $updates = [
@@ -190,11 +199,61 @@ class LeadController extends Controller
             $updates['due_date'] = $validated['due_date'];
         }
 
+        if (! empty($validated['client_email'])) {
+            $updates['client_email'] = $validated['client_email'];
+        }
+
         $job->update($updates);
+
+        $trackingToken = $job->ensureTrackingToken();
+        $trackingUrl = route('jobs.public.tracking', $trackingToken);
+
+        $emailSent = false;
+        if (! empty($validated['send_email']) && ! empty($validated['client_email'])) {
+            $clientEmail = $validated['client_email'];
+            $clientName = $job->contact_person ?: $job->client_name;
+            $emailSubject = "Your Job Order is Confirmed - {$job->job_number} | HS Creations";
+            $customMsg = $validated['email_custom_message'] ?? null;
+
+            $emailBody = "Dear {$clientName},\n\nYour job order #{$job->job_number} (\"{$job->title}\") has been confirmed and registered in our system.\n\nLive Customer Tracking:\n{$trackingUrl}\n\nYou can use this link to view live job status, production progress, and milestones. This link will be deactivated once the job has been completed.";
+            if (! empty($customMsg)) {
+                $emailBody .= "\n\nAdditional Message from our team:\n{$customMsg}";
+            }
+            $emailBody .= "\n\nBest regards,\n{$request->user()->name}\nHS Creations Team";
+
+            try {
+                Mail::to($clientEmail)->send(
+                    new JobTrackingClientMail(
+                        job: $job,
+                        trackingUrl: $trackingUrl,
+                        customMessage: $customMsg
+                    )
+                );
+                $emailSent = true;
+
+                JobStageEmail::create([
+                    'job_ticket_id' => $job->id,
+                    'workflow_stage_id' => $job->current_stage_id ?: WorkflowStage::defaultStage()?->id,
+                    'email_type' => 'order_confirmation',
+                    'sent_by' => $request->user()->id,
+                    'recipient_email' => $clientEmail,
+                    'recipient_name' => $clientName,
+                    'subject' => $emailSubject,
+                    'body_content' => $emailBody,
+                    'sent_at' => now(),
+                    'status' => 'sent',
+                ]);
+            } catch (\Throwable $e) {
+                Log::error("Failed to send job tracking email to {$clientEmail}: ".$e->getMessage());
+            }
+        }
 
         $noteContent = "Lead converted to confirmed job order by {$request->user()->name}. Status set to '{$validated['status']}'.";
         if (! empty($validated['notes'])) {
             $noteContent .= "\nConfirmation notes: ".$validated['notes'];
+        }
+        if ($emailSent) {
+            $noteContent .= "\nLive tracking & order confirmation email sent to client ({$validated['client_email']}). Tracking link: {$trackingUrl}";
         }
 
         JobNote::create([
@@ -213,7 +272,12 @@ class LeadController extends Controller
             }
         }
 
-        return redirect()->back()->with('success', "Lead {$job->job_number} converted to confirmed job order!");
+        $successMsg = "Lead {$job->job_number} converted to confirmed job order!";
+        if ($emailSent) {
+            $successMsg .= " Live tracking link emailed to client ({$validated['client_email']}).";
+        }
+
+        return redirect()->back()->with('success', $successMsg);
     }
 
     /**
@@ -255,5 +319,94 @@ class LeadController extends Controller
         ]);
 
         return redirect()->back()->with('success', "Lead {$job->job_number} unarchived successfully.");
+    }
+
+    /**
+     * Update the assigned staff member for an unconfirmed lead.
+     */
+    public function assign(Request $request, JobTicket $job): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('leads.manage') || $request->user()->hasPermission('jobs.edit'), 403, 'You do not have permission to assign leads.');
+
+        $validated = $request->validate([
+            'assigned_to' => 'nullable|exists:users,id',
+        ]);
+
+        $oldAssignee = $job->assignedUser;
+        $oldName = $oldAssignee ? $oldAssignee->name : 'Unassigned';
+
+        $newAssigneeId = ! empty($validated['assigned_to']) ? (int) $validated['assigned_to'] : null;
+
+        if ($job->assigned_to !== $newAssigneeId) {
+            $job->assigned_to = $newAssigneeId;
+            $job->save();
+
+            $job->load('assignedUser');
+            $newName = $job->assignedUser ? $job->assignedUser->name : 'Unassigned';
+
+            JobNote::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $request->user()->id,
+                'content' => "Assigned staff changed from '{$oldName}' to '{$newName}' by {$request->user()->name}.",
+                'type' => 'status_change',
+            ]);
+
+            if ($newAssigneeId && $newAssigneeId !== $request->user()->id) {
+                if ($job->assignedUser) {
+                    NotificationService::notifyJobAssigned($job, $job->assignedUser, $request->user());
+                }
+            }
+
+            return redirect()->back()->with('success', "Assigned staff updated to '{$newName}'.");
+        }
+
+        return redirect()->back()->with('info', 'Assigned staff remained unchanged.');
+    }
+
+    /**
+     * Update lead details (e.g. assigned staff, client info, scope, priority).
+     */
+    public function update(Request $request, JobTicket $job): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('leads.manage') || $request->user()->hasPermission('jobs.edit'), 403, 'You do not have permission to edit leads.');
+
+        $validated = $request->validate([
+            'assigned_to' => 'nullable|exists:users,id',
+            'title' => 'nullable|string|max:255',
+            'client_name' => 'nullable|string|max:255',
+            'contact_person' => 'nullable|string|max:255',
+            'client_phone' => 'nullable|string|max:50',
+            'client_email' => 'nullable|email|max:255',
+            'location' => 'nullable|string|max:255',
+            'service_type' => 'nullable|string|max:255',
+            'priority' => 'nullable|in:low,medium,high,urgent',
+            'description' => 'nullable|string',
+        ]);
+
+        $oldAssigneeId = $job->assigned_to;
+        $oldAssignee = $job->assignedUser;
+        $oldName = $oldAssignee ? $oldAssignee->name : 'Unassigned';
+
+        $job->update(array_filter($validated, fn ($val) => $val !== null));
+
+        if (array_key_exists('assigned_to', $validated) && $validated['assigned_to'] != $oldAssigneeId) {
+            $job->load('assignedUser');
+            $newName = $job->assignedUser ? $job->assignedUser->name : 'Unassigned';
+
+            JobNote::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $request->user()->id,
+                'content' => "Assigned staff updated to '{$newName}' by {$request->user()->name}.",
+                'type' => 'status_change',
+            ]);
+
+            if (! empty($validated['assigned_to']) && $validated['assigned_to'] != $request->user()->id) {
+                if ($job->assignedUser) {
+                    NotificationService::notifyJobAssigned($job, $job->assignedUser, $request->user());
+                }
+            }
+        }
+
+        return redirect()->back()->with('success', 'Lead details updated successfully.');
     }
 }

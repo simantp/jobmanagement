@@ -15,6 +15,8 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    'office_address' => env('OFFICE_HEADQUARTER_ADDRESS', '74A Belmore Rd, Riverwood NSW 2210, Australia'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

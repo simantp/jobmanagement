@@ -56,6 +56,9 @@ export function JobCard({ job, canQuickUpdateStatus = true }: JobCardProps) {
         return `${diffDays} days`;
     };
 
+    const isLead = job.status === 'lead';
+    const detailsRoute = isLead ? route('leads.show', job.id) : route('jobs.show', job.id);
+
     return (
         <motion.div
             layout
@@ -63,7 +66,7 @@ export function JobCard({ job, canQuickUpdateStatus = true }: JobCardProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95 }}
             whileHover={{ y: -4, transition: { duration: 0.2 } }}
-            onClick={() => router.visit(route('jobs.show', job.id))}
+            onClick={() => router.visit(detailsRoute)}
             className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-xl hover:shadow-primary/5 hover:border-primary/40 transition-all duration-300 cursor-pointer"
         >
             <div>
@@ -177,25 +180,27 @@ export function JobCard({ job, canQuickUpdateStatus = true }: JobCardProps) {
                 {/* Quick Status Selector */}
                 {canQuickUpdateStatus && (
                     <div className="flex items-center gap-1">
-                        {job.status !== 'completed' ? (
-                            <button
-                                onClick={(e) => handleStatusChange('completed', e)}
-                                title="Mark as Completed"
-                                className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-muted-foreground hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors"
-                            >
-                                <CheckCircle className="h-4 w-4" />
-                            </button>
-                        ) : (
-                            <button
-                                onClick={(e) => handleStatusChange('in_progress', e)}
-                                title="Re-open as In Progress"
-                                className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-emerald-500 hover:bg-emerald-500/10 transition-colors"
-                            >
-                                <CheckCircle className="h-4 w-4 fill-emerald-500/20" />
-                            </button>
+                        {!isLead && (
+                            job.status !== 'completed' ? (
+                                <button
+                                    onClick={(e) => handleStatusChange('completed', e)}
+                                    title="Mark as Completed"
+                                    className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-muted-foreground hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors"
+                                >
+                                    <CheckCircle className="h-4 w-4" />
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={(e) => handleStatusChange('in_progress', e)}
+                                    title="Re-open as In Progress"
+                                    className="inline-flex items-center justify-center h-7 w-7 rounded-lg text-emerald-500 hover:bg-emerald-500/10 transition-colors"
+                                >
+                                    <CheckCircle className="h-4 w-4 fill-emerald-500/20" />
+                                </button>
+                            )
                         )}
                         <Link
-                            href={route('jobs.show', job.id)}
+                            href={detailsRoute}
                             onClick={(e) => e.stopPropagation()}
                             className="inline-flex items-center justify-center h-7 px-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                         >

@@ -77,8 +77,19 @@ Converts an unconfirmed lead into an active work order with confirmed title, hou
   - `estimated_hours` (numeric, optional): Estimated completion hours.
   - `due_date` (date, optional): Target completion date (`YYYY-MM-DD`).
   - `notes` (string, optional): Dispatch or confirmation notes.
+### `PATCH /leads/{job}/assign`
+Reassigns or updates the assigned staff member on an unconfirmed lead.
+- **Access**: Authenticated (`auth`, with `leads.manage` or `jobs.edit` permission or admin)
+- **Payload Parameters**:
+  - `assigned_to` (integer, optional): Staff member user ID, or null/empty string to unassign.
 - **Responses**:
-  - `302 Redirect` with success flash message.
+  - `302 Redirect` back with success flash message and logs an audit note on the timeline.
+
+### `PATCH /leads/{job}`
+Updates lead information, scope, customer details, or assigned staff.
+- **Access**: Authenticated (`auth`, with `leads.manage` or `jobs.edit` permission or admin)
+- **Responses**:
+  - `302 Redirect` back with success flash message.
 
 ### `POST /jobs`
 Creates a new lead or work order. Accessible by **both Admin and Staff members**.
@@ -146,6 +157,18 @@ Updates the job or lead's current flexible workflow stage, verified with user id
   - `recipient_name` (string, optional): Client recipient name.
   - `email_subject` (string, required if `send_email` is true): Customized email subject line.
   - `email_body` (string, required if `send_email` is true): Customized email message content.
+  - `design_title` (string, optional): Title for design proof mockups when moving to `design-sent-for-approval`.
+  - `design_files` (array of files, optional): High-resolution artwork mockups or CAD drawings.
+  - `measurement_hours` (numeric, optional): Decimal work hours spent on site (e.g. `1.50`, `2.75`) when advancing to `measurement-completed`.
+  - `measurement_staff_id` (integer, optional): ID of staff member / field technician who took measurements.
+  - `measurement_date` (date, optional): Date when site survey was performed.
+  - `measurement_notes` (string, optional): Site findings, dimensions summary, and access requirements.
+- **Actions**:
+  - Updates `job_tickets.current_stage_id`.
+  - Invokes `JobTicket::transitionToStage()`, timestamping exit on the prior stage history record, computing elapsed seconds and hours (`duration_hours`), and inserting a new active entry in `job_stage_histories`.
+  - If `measurement_hours` provided: creates record in `job_measurement_logs`, increments `job_tickets.actual_hours`, and logs dedicated `time_log` entry in `job_notes`.
+  - Logs `status_change` audit trail in `job_notes`.
+  - Dispatches email notification to client if requested and logs in `job_stage_emails`.
 - **Responses**:
   - `302 Redirect` with success flash message.
 
@@ -281,6 +304,52 @@ Customer submits questions or requests revisions.
 
 ---
 
+## 6. Public Customer Design Proof Portal Endpoints
+
+### `GET /design-proofs/view/{token}`
+Public customer page to view high-resolution design artwork mockups, download specification attachments, inspect full-screen previews, and provide design sign-off.
+- **Access**: Public (unauthenticated)
+
+### `POST /design-proofs/view/{token}/approve`
+Customer online approval of artwork/design proof.
+- **Access**: Public
+- **Payload**:
+  - `name` (string, required): Authorized representative name.
+  - `email` (string, optional): Contact email.
+  - `notes` (string, optional): Sign-off comments or color approvals.
+  - `accept_terms` (boolean, required): Confirmation checkbox.
+- **Actions**:
+  - Updates design proof status to `approved`.
+  - Advances job workflow stage to `Design Approved`.
+  - Dispatches `DesignProofStatusAdminMail` to team.
+  - Logs `JobNote` status change.
+
+### `POST /design-proofs/view/{token}/changes`
+Customer requests artwork adjustments or revisions.
+- **Access**: Public
+- **Payload**:
+  - `name` (string, required)
+  - `email` (string, optional)
+  - `feedback` (string, required): Detailed revision feedback.
+- **Actions**:
+  - Updates design proof status to `changes_requested`.
+  - Advances job workflow stage to `Design Revision Required`.
+  - Dispatches `DesignProofStatusAdminMail` to team.
+  - Logs revision feedback in `job_notes`.
+
+### `GET /design-proofs/view/{token}/download/{fileId}`
+Secure direct download of high-resolution design proof files and specifications.
+- **Access**: Public (authenticated by valid proof token)
+
+### `PATCH /jobs/{job}/design-proofs/{proof}/admin-approve`
+Admin or authorized staff manually marks design proof as approved (e.g. phone verbal sign-off).
+- **Access**: Authenticated with `workflow.change_stage` permission (or `admin` role)
+- **Payload**:
+  - `approved_by_name` (string, optional)
+  - `notes` (string, optional)
+
+---
+
 ### `DELETE /jobs/{job}`
 Archives a job order (soft delete). Zero data loss: all attachments, materials, timeline notes, and history remain intact.
 - **Access**: Admin only (`role:admin`)
@@ -413,9 +482,10 @@ Registers a new user account with role, department, duties checklist, and hashed
 - **Payload**:
   - `name` (string, required)
   - `email` (string, required, unique:users)
-  - `password` (string, required, min:8, mixed case, numbers, symbols)
+  - `password` (string, required, min:8 characters)
   - `role` (string, required): `'admin' | 'staff'`
   - `department` (string, optional)
+  - `phone` (string, optional)
   - `permissions` (array of strings, optional): Allocated duty permission keys
 - **Responses**:
   - `302 Redirect` to `/staff` with success flash message.
@@ -631,3 +701,75 @@ Adds a staff member to the channel.
 Removes a staff member from the channel or allows a member to leave.
 - **Access**: Admin, channel creator, or target user leaving
 - **Responses**: `200 OK`
+
+---
+
+## 13. Geospatial Travel Time & Route Estimation Endpoints
+
+### `POST /api/travel-time/estimate`
+Calculates real-world driving and walking routes, distances, and travel durations from the office headquarters to a destination site address.
+- **Access**: Authenticated (`auth` - Admin and Staff)
+- **Payload Parameters**:
+  - `destination` (string, required, max:255): Street address, suburb, landmark, or GPS coordinates (`lat, lon`).
+  - `origin` (string, optional, max:255): Custom starting address (defaults to configured Office Headquarter Address).
+- **Responses**:
+  - `200 OK`:
+    ```json
+    {
+      "success": true,
+      "office_address": "74A Belmore Rd, Riverwood NSW 2210, Australia",
+      "origin": {
+        "address": "74A Belmore Rd, Riverwood NSW 2210, Australia",
+        "lat": -33.9521109,
+        "lon": 151.0522176,
+        "display_name": "74A Belmore Rd, Riverwood NSW 2210, Australia"
+      },
+      "destination": {
+        "address": "Hurstville NSW 2220",
+        "lat": -33.9649001,
+        "lon": 151.0994119,
+        "display_name": "2220, Hurstville, St George, Sydney, New South Wales, Australia"
+      },
+      "driving": {
+        "duration_seconds": 473,
+        "duration_text": "8 mins",
+        "distance_meters": 5531,
+        "distance_km": 5.53,
+        "distance_text": "5.5 km",
+        "summary": "Via Road Network",
+        "is_estimated": false,
+        "google_maps_url": "https://www.google.com/maps/dir/?api=1&origin=...&destination=...&travelmode=driving"
+      },
+      "walking": {
+        "duration_seconds": 4128,
+        "duration_text": "1 hr 9 mins",
+        "distance_meters": 5161,
+        "distance_km": 5.16,
+        "distance_text": "5.2 km",
+        "summary": "Via Pedestrian Pathways",
+        "is_estimated": false,
+        "google_maps_url": "https://www.google.com/maps/dir/?api=1&origin=...&destination=...&travelmode=walking"
+      },
+      "crow_flies_distance_km": 4.58,
+      "calculated_at": "2026-10-08T15:09:21+00:00"
+    }
+    ```
+  - `422 Unprocessable Content`:
+    ```json
+    {
+      "success": false,
+      "message": "Could not locate customer site address: '...'. Please verify or enter a specific street, suburb, or postal code.",
+      "office_address": "74A Belmore Rd, Riverwood NSW 2210, Australia"
+    }
+    ```
+
+### `GET /api/travel-time/office-address`
+Retrieves the active company office headquarter address.
+- **Access**: Authenticated (`auth`)
+- **Responses**:
+  - `200 OK`:
+    ```json
+    {
+      "office_address": "74A Belmore Rd, Riverwood NSW 2210, Australia"
+    }
+    ```

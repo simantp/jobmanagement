@@ -109,6 +109,29 @@
 
             <div class="custom-message">{{ $customMessage }}</div>
 
+            @if(isset($designProof) && $designProof)
+            <!-- Design Proof Review Call to Action Card -->
+            <div style="background-color: #0D1C42; border: 2px solid #22396F; border-radius: 14px; padding: 24px; margin: 24px 0; text-align: center;">
+                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: #FCF1D0; margin-bottom: 6px;">
+                    Design Proof Action Required
+                </div>
+                <div style="font-size: 18px; font-weight: 800; color: #ffffff; margin-bottom: 8px;">
+                    {{ $designProof->title ?? 'Design Proof Ready for Review' }}
+                </div>
+                <p style="font-size: 13px; color: #cbd5e1; margin: 0 auto 18px auto; max-width: 480px; line-height: 1.5;">
+                    Our design team has prepared the mockups for your signage order. Please inspect the high-resolution files, request any revisions, or approve the proof directly online:
+                </p>
+                <div>
+                    <a href="{{ $designProof->public_url }}" style="background-color: #22396F; color: #FCF1D0; border: 1px solid #FCF1D0; padding: 12px 28px; border-radius: 10px; font-weight: 800; font-size: 14px; text-decoration: none; display: inline-block;">
+                        Review &amp; Approve Design Online &rarr;
+                    </a>
+                </div>
+                <div style="font-size: 11px; color: #94a3b8; margin-top: 12px;">
+                    No login required. You can approve or request revisions directly via the link.
+                </div>
+            </div>
+            @endif
+
             <!-- Job Ticket Details Card -->
             <div class="summary-card">
                 <div style="font-size: 13px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 12px; letter-spacing: 0.5px;">

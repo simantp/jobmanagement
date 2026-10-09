@@ -16,6 +16,7 @@ import { PhotoLightbox } from '@/Components/PhotoLightbox';
 import { WorkflowStageDropdown } from '@/Components/WorkflowStageDropdown';
 import { JobMaterialsManager } from '@/Components/JobMaterialsManager';
 import { JobQuotesManager } from '@/Components/JobQuotesManager';
+import { JobDesignProofManager } from '@/Components/JobDesignProofManager';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -61,21 +62,27 @@ import {
     Briefcase,
     AtSign,
     UserCheck,
+    ExternalLink,
+    Check,
+    Compass,
 } from 'lucide-react';
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate, formatTimeAgo } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import confetti from 'canvas-confetti';
+import { TravelTimeModal } from '@/Components/TravelTimeModal';
+import { JobStageHistoryTable } from '@/Components/JobStageHistoryTable';
 
 interface JobShowProps {
     job: JobTicket;
     staffMembers: User[];
     workflowStages?: WorkflowStage[];
     teams?: Team[];
+    officeAddress?: string;
 }
 
-export default function Show({ job, staffMembers, workflowStages = [], teams = [] }: JobShowProps) {
+export default function Show({ job, staffMembers, workflowStages = [], teams = [], officeAddress }: JobShowProps) {
     const { auth } = usePage<PageProps>().props;
     const user = auth.user;
     const isAdmin = user.role === 'admin';
@@ -88,6 +95,8 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [highlightedPhotoId, setHighlightedPhotoId] = useState<number | null>(null);
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+    const [travelModalOpen, setTravelModalOpen] = useState(false);
+    const [copiedTracking, setCopiedTracking] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
 
     // Scroll to & highlight photo when referred from Central Gallery ("Show in Job")
@@ -372,6 +381,22 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                     <span className="capitalize">Quote: {job.quotes[0].status.replace('_', ' ')}</span>
                                 </span>
                             )}
+                            {job.design_proofs && job.design_proofs.length > 0 && (
+                                <span
+                                    className={`text-xs font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
+                                        job.design_proofs[0].status === 'approved'
+                                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                                            : job.design_proofs[0].status === 'sent'
+                                            ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30'
+                                            : job.design_proofs[0].status === 'changes_requested'
+                                            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                                            : 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border-slate-500/30'
+                                    }`}
+                                >
+                                    <Sparkles className="h-3 w-3" />
+                                    <span className="capitalize">Proof: {job.design_proofs[0].status.replace('_', ' ')}</span>
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -404,6 +429,33 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             <MessageSquare className="h-4 w-4 text-[#85ABAB]" />
                             <span>Job Chat</span>
                         </Button>
+
+                        {/* Client Live Tracking Link Button */}
+                        {job.tracking_token && (
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    const trackingUrl = route('jobs.public.tracking', job.tracking_token);
+                                    navigator.clipboard.writeText(trackingUrl);
+                                    setCopiedTracking(true);
+                                    setTimeout(() => setCopiedTracking(false), 2000);
+                                }}
+                                className="h-10 gap-1.5 text-xs sm:text-sm border-[#22396F]/30 hover:bg-[#22396F]/10 text-foreground"
+                                title="Copy Client Live Tracking Link"
+                            >
+                                {copiedTracking ? (
+                                    <>
+                                        <Check className="h-4 w-4 text-emerald-500" />
+                                        <span>Link Copied!</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <ExternalLink className="h-4 w-4 text-primary" />
+                                        <span>Tracking Link</span>
+                                    </>
+                                )}
+                            </Button>
+                        )}
 
                         {job.is_archived ? (
                             canArchiveJob && (
@@ -542,7 +594,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 </div>
                             )}
 
-                            {job.location && (
+                            {job.location ? (
                                 <div>
                                     <span className="text-muted-foreground block font-medium">Site Address:</span>
                                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -550,6 +602,15 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                             <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
                                             <span>{job.location}</span>
                                         </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTravelModalOpen(true)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors shrink-0"
+                                            title="Calculate travel time from Office HQ"
+                                        >
+                                            <Compass className="h-3 w-3 shrink-0" />
+                                            <span>Travel Time</span>
+                                        </button>
                                         <a
                                             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location)}`}
                                             target="_blank"
@@ -560,6 +621,21 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                             <span>Open in Maps</span>
                                             <ArrowUpRight className="h-3 w-3 shrink-0" />
                                         </a>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div>
+                                    <span className="text-muted-foreground block font-medium">Site Address:</span>
+                                    <div className="flex items-center gap-2 mt-0.5">
+                                        <span className="text-xs text-muted-foreground italic">No address specified</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setTravelModalOpen(true)}
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors"
+                                        >
+                                            <Compass className="h-3 w-3" />
+                                            <span>Calculate Travel</span>
+                                        </button>
                                     </div>
                                 </div>
                             )}
@@ -584,6 +660,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                         <WorkflowStageDropdown
                             job={job}
                             workflowStages={workflowStages}
+                            staffMembers={staffMembers}
                             variant="prominent"
                         />
 
@@ -610,6 +687,9 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                     {/* Quotation & Pricing Section */}
                     <JobQuotesManager job={job} isAdmin={isAdmin} />
 
+                    {/* Design Proofs & Artwork Approval Section */}
+                    <JobDesignProofManager job={job} isAdmin={isAdmin} />
+
                     {/* Materials Used & Inventory Section */}
                     <JobMaterialsManager job={job} isAdmin={isAdmin} />
 
@@ -634,7 +714,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                            {/* Assigned Technician */}
+                            {/* Assigned Staff */}
                             <div className="flex items-center gap-3">
                                 <Avatar className="h-10 w-10 ring-1 ring-border">
                                     <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
@@ -642,7 +722,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                     </AvatarFallback>
                                 </Avatar>
                                 <div>
-                                    <span className="text-muted-foreground block text-[11px] font-medium">Assigned Technician</span>
+                                    <span className="text-muted-foreground block text-[11px] font-medium">Assigned Staff</span>
                                     <p className="font-bold text-foreground text-sm">
                                         {job.assigned_user?.name || 'Unassigned (Queue)'}
                                     </p>
@@ -744,6 +824,55 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             </div>
                         </div>
                     </div>
+
+                    {/* On-Site Field Measurement Records Card */}
+                    {job.measurement_logs && job.measurement_logs.length > 0 && (
+                        <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-3">
+                            <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                                    <Clock className="h-4 w-4 text-primary" />
+                                    Field Measurement Records ({job.measurement_logs.length})
+                                </h3>
+                                <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#22396F]/10 text-primary border border-[#22396F]/30">
+                                    Total: {job.measurement_logs.reduce((acc, curr) => acc + (parseFloat(String(curr.hours_spent)) || 0), 0).toFixed(2)} hrs
+                                </span>
+                            </div>
+
+                            <div className="divide-y divide-border/60">
+                                {job.measurement_logs.map((log) => (
+                                    <div key={log.id} className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-bold text-foreground">
+                                                    {log.staff?.name || log.user?.name || 'Staff Member'}
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground">
+                                                    • {formatDate(log.measurement_date)}
+                                                </span>
+                                            </div>
+                                            {log.notes && (
+                                                <p className="text-[11px] text-muted-foreground italic">
+                                                    &ldquo;{log.notes}&rdquo;
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <span className="px-2.5 py-1 rounded-lg bg-[#0D1C42] text-[#FCF1D0] font-mono font-bold text-xs">
+                                                {parseFloat(String(log.hours_spent)).toFixed(2)} hrs
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Workflow Stage Transition History Table Card */}
+                    <JobStageHistoryTable
+                        stageHistories={job.stage_histories}
+                        currentStage={job.current_stage}
+                        createdAt={job.created_at}
+                    />
                 </div>
 
                 {/* Right Column: Timeline Updates Side Section matching Leads */}
@@ -1217,7 +1346,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             </div>
 
                             <div className="space-y-1">
-                                <Label htmlFor="edit_assigned_to" className="text-xs font-semibold">Assigned Technician</Label>
+                                <Label htmlFor="edit_assigned_to" className="text-xs font-semibold">Assigned Staff</Label>
                                 <select
                                     id="edit_assigned_to"
                                     value={editForm.data.assigned_to}
@@ -1407,6 +1536,15 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/* Travel Time & Route Estimator Modal */}
+            <TravelTimeModal
+                isOpen={travelModalOpen}
+                onClose={() => setTravelModalOpen(false)}
+                initialDestination={job.location || ''}
+                clientName={job.client_name}
+                officeAddress={officeAddress}
+            />
         </AppLayout>
     );
 }

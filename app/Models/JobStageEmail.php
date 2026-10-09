@@ -13,6 +13,7 @@ class JobStageEmail extends Model
     protected $fillable = [
         'job_ticket_id',
         'workflow_stage_id',
+        'email_type',
         'sent_by',
         'recipient_email',
         'recipient_name',

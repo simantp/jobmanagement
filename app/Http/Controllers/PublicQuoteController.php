@@ -62,7 +62,7 @@ class PublicQuoteController extends Controller
         // Advance job workflow stage to "Quote Approved" if stage exists
         $quoteApprovedStage = WorkflowStage::where('slug', 'quote-approved')->first();
         if ($quoteApprovedStage && $job->current_stage_id !== $quoteApprovedStage->id) {
-            $job->update(['current_stage_id' => $quoteApprovedStage->id]);
+            $job->transitionToStage($quoteApprovedStage, $userId, "Quote #{$quote->quote_number} was APPROVED online by customer: {$validated['name']}.");
         }
 
         // Record in job history log

@@ -10,11 +10,14 @@ use App\Http\Controllers\LeadController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PhotoGalleryController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicDesignProofController;
+use App\Http\Controllers\PublicJobTrackingController;
 use App\Http\Controllers\PublicQuoteController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TravelTimeController;
 use App\Http\Controllers\WorkflowStageController;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -22,10 +25,19 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
+// Public customer job tracking route (no login required)
+Route::get('/tracking/{token}', [PublicJobTrackingController::class, 'show'])->name('jobs.public.tracking');
+
 // Public customer quote view & approval routes (no login required)
 Route::get('/quotes/view/{token}', [PublicQuoteController::class, 'show'])->name('quotes.public.show');
 Route::post('/quotes/view/{token}/approve', [PublicQuoteController::class, 'approve'])->name('quotes.public.approve');
 Route::post('/quotes/view/{token}/changes', [PublicQuoteController::class, 'requestChanges'])->name('quotes.public.changes');
+
+// Public customer design proof review & approval routes (no login required)
+Route::get('/design-proofs/view/{token}', [PublicDesignProofController::class, 'show'])->name('design-proofs.public.show');
+Route::post('/design-proofs/view/{token}/approve', [PublicDesignProofController::class, 'approve'])->name('design-proofs.public.approve');
+Route::post('/design-proofs/view/{token}/changes', [PublicDesignProofController::class, 'requestChanges'])->name('design-proofs.public.changes');
+Route::get('/design-proofs/view/{token}/download/{fileId}', [PublicDesignProofController::class, 'downloadFile'])->name('design-proofs.public.download');
 
 // Direct storage fallback route for shared hosting when symlinks are broken/unsupported
 Route::get('/storage/{path}', function (string $path) {
@@ -58,6 +70,8 @@ Route::middleware(['auth'])->group(function (): void {
     // Dedicated Leads tab & conversion
     Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
     Route::get('/leads/{job}', [LeadController::class, 'show'])->name('leads.show')->withTrashed();
+    Route::patch('/leads/{job}', [LeadController::class, 'update'])->name('leads.update');
+    Route::patch('/leads/{job}/assign', [LeadController::class, 'assign'])->name('leads.assign');
     Route::patch('/leads/{job}/convert', [LeadController::class, 'convert'])->name('leads.convert');
 
     // Jobs routes (Accessible by both Admin and Staff)
@@ -101,6 +115,10 @@ Route::middleware(['auth'])->group(function (): void {
     // Client Search for Lead/Job creation autocompletion
     Route::get('/api/clients/search', [ClientController::class, 'search'])->name('clients.search');
 
+    // Real-Time Travel Calculation between Office HQ and Customer Site Address
+    Route::post('/api/travel-time/estimate', [TravelTimeController::class, 'estimate'])->name('travel-time.estimate');
+    Route::get('/api/travel-time/office-address', [TravelTimeController::class, 'officeAddress'])->name('travel-time.office-address');
+
     // Job Materials management
     Route::post('/jobs/{job}/materials', [JobMaterialController::class, 'store'])->name('jobs.materials.store');
     Route::patch('/jobs/{job}/materials/{material}', [JobMaterialController::class, 'update'])->name('jobs.materials.update');
@@ -112,6 +130,9 @@ Route::middleware(['auth'])->group(function (): void {
     Route::delete('/jobs/{job}/quotes/{quote}', [JobQuoteController::class, 'destroy'])->name('jobs.quotes.destroy');
     Route::post('/jobs/{job}/quotes/{quote}/send-email', [JobQuoteController::class, 'sendEmail'])->name('jobs.quotes.send-email');
     Route::patch('/jobs/{job}/quotes/{quote}/admin-approve', [JobQuoteController::class, 'adminApprove'])->name('jobs.quotes.admin-approve');
+
+    // Job Design Proofs management
+    Route::patch('/jobs/{job}/design-proofs/{proof}/admin-approve', [PublicDesignProofController::class, 'adminApprove'])->name('jobs.design-proofs.admin-approve');
 
     // Admin-only operations
     Route::middleware('role:admin')->group(function (): void {

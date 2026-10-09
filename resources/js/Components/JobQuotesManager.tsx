@@ -56,12 +56,12 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
     const canApprove = isAdmin || hasPermission(currentUser, 'quotes.approve');
 
     const quotes = job.quotes || [];
-    const activeQuote = quotes[0] || null;
+    const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
+    const activeQuote = (selectedQuoteId ? quotes.find((q) => q.id === selectedQuoteId) : null) || quotes[0] || null;
 
     const [createModalOpen, setCreateModalOpen] = useState(false);
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [sendEmailModalOpen, setSendEmailModalOpen] = useState(false);
-    const [emailLogsModalOpen, setEmailLogsModalOpen] = useState(false);
     const [adminApproveModalOpen, setAdminApproveModalOpen] = useState(false);
     const [copiedToken, setCopiedToken] = useState(false);
 
@@ -312,19 +312,6 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                 </div>
 
                 <div className="flex items-center gap-2">
-                    {quotes.length > 0 && activeQuote?.emails && activeQuote.emails.length > 0 && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setEmailLogsModalOpen(true)}
-                            className="rounded-xl text-xs h-8 gap-1.5"
-                            title="View email transmission logs"
-                        >
-                            <Mail className="h-3.5 w-3.5 text-primary" />
-                            <span>Email Logs ({activeQuote.emails.length})</span>
-                        </Button>
-                    )}
-
                     {canManage ? (
                         quotes.length === 0 ? (
                             <Button
@@ -644,9 +631,10 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                 {quotes.map((q) => (
                                     <div
                                         key={q.id}
-                                        className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-all ${
+                                        onClick={() => setSelectedQuoteId(q.id)}
+                                        className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-all cursor-pointer ${
                                             q.id === activeQuote?.id
-                                                ? 'bg-accent/40 border-primary/40 font-semibold'
+                                                ? 'bg-accent/40 border-primary/40 font-semibold shadow-xs'
                                                 : 'bg-card border-border/60 hover:bg-accent/20'
                                         }`}
                                     >
@@ -667,9 +655,24 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                             <span className="text-muted-foreground">
                                                 &bull; {formatDate(q.created_at)}
                                             </span>
+                                            {q.id === activeQuote?.id && (
+                                                <span className="text-[10px] bg-primary/10 text-primary font-bold px-2 py-0.5 rounded-md">
+                                                    Currently Viewing
+                                                </span>
+                                            )}
                                         </div>
 
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                            {q.id !== activeQuote?.id && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => setSelectedQuoteId(q.id)}
+                                                    className="h-7 text-xs px-2"
+                                                >
+                                                    View
+                                                </Button>
+                                            )}
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
@@ -1171,71 +1174,7 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                 </DialogContent>
             </Dialog>
 
-            {/* MODAL 4: Sent Email Logs */}
-            <Dialog open={emailLogsModalOpen} onOpenChange={setEmailLogsModalOpen}>
-                <DialogContent className="max-w-xl max-h-[80vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <History className="h-5 w-5 text-primary" />
-                            <span>Email Transmission Logs (#{activeQuote?.quote_number})</span>
-                        </DialogTitle>
-                        <DialogDescription>
-                            Complete history of quotation emails dispatched to this client.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="space-y-3 pt-2">
-                        {activeQuote?.emails && activeQuote.emails.length > 0 ? (
-                            activeQuote.emails.map((log) => (
-                                <div
-                                    key={log.id}
-                                    className="p-3.5 rounded-xl bg-card border border-border/70 space-y-2 text-xs"
-                                >
-                                    <div className="flex items-center justify-between pb-1 border-b border-border/50">
-                                        <div className="flex items-center gap-2">
-                                            <span className="font-bold text-foreground">
-                                                Sent to: {log.recipient_email}
-                                            </span>
-                                            {log.recipient_name && (
-                                                <span className="text-muted-foreground">({log.recipient_name})</span>
-                                            )}
-                                        </div>
-                                        <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold uppercase">
-                                            {log.status}
-                                        </span>
-                                    </div>
-                                    <p className="font-semibold text-foreground">
-                                        Subject: {log.subject}
-                                    </p>
-                                    <div className="p-2.5 rounded-lg bg-secondary/30 text-[11px] font-mono text-muted-foreground whitespace-pre-line max-h-36 overflow-y-auto">
-                                        {log.body_content}
-                                    </div>
-                                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
-                                        <span>Sent at: {formatDate(log.sent_at)}</span>
-                                        {log.sender && <span>Sent by: {log.sender.name}</span>}
-                                    </div>
-                                </div>
-                            ))
-                        ) : (
-                            <p className="text-xs text-muted-foreground text-center py-4">
-                                No email logs recorded yet.
-                            </p>
-                        )}
-                    </div>
-
-                    <DialogFooter>
-                        <Button
-                            variant="outline"
-                            onClick={() => setEmailLogsModalOpen(false)}
-                            className="rounded-xl text-xs"
-                        >
-                            Close
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* MODAL 5: Admin Manual Approval */}
+            {/* MODAL 4: Admin Manual Approval */}
             <Dialog open={adminApproveModalOpen} onOpenChange={setAdminApproveModalOpen}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>

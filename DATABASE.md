@@ -23,7 +23,14 @@ erDiagram
     job_tickets ||--o{ job_attachments : "has photos"
     job_tickets ||--o{ job_materials : "requires"
     job_tickets ||--o{ job_quotes : "has quotes"
+    job_tickets ||--o{ job_design_proofs : "has design proofs"
+    job_design_proofs ||--o{ job_design_proof_files : "contains files"
+    job_tickets ||--o{ job_measurement_logs : "tracks site measurement time"
+    users ||--o{ job_measurement_logs : "performed by (staff_id)"
     job_tickets ||--o{ job_stage_emails : "logs sent status emails"
+    job_tickets ||--o{ job_stage_histories : "tracks stage transitions"
+    workflow_stages ||--o{ job_stage_histories : "categorizes"
+    users ||--o{ job_stage_histories : "transitioned by"
     workflow_stages ||--o{ job_stage_emails : "targets"
     job_quotes ||--o{ job_quote_items : "itemizes"
     job_quotes ||--o{ job_quote_emails : "transmits"
@@ -88,7 +95,8 @@ erDiagram
     job_stage_emails {
         bigint id PK
         bigint job_ticket_id FK "-> job_tickets.id"
-        bigint workflow_stage_id FK "-> workflow_stages.id"
+        bigint workflow_stage_id FK "nullable -> workflow_stages.id"
+        string email_type "default stage_update | order_confirmation"
         bigint sent_by FK "nullable -> users.id"
         string recipient_email
         string recipient_name "nullable"
@@ -112,6 +120,49 @@ erDiagram
         string supplier "nullable"
         string status "allocated | in_stock | ordered | used"
         text notes "nullable"
+        timestamps timestamps
+    }
+
+    job_design_proofs {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        string proof_number "index, e.g. DP-1001-V1"
+        integer version "default 1"
+        string title "nullable"
+        string status "pending | sent | approved | changes_requested | rejected"
+        text notes "nullable"
+        string public_token "UK, secure client portal"
+        timestamp sent_at "nullable"
+        bigint sent_by FK "nullable -> users.id"
+        timestamp approved_at "nullable"
+        string approved_by_name "nullable"
+        string approved_by_email "nullable"
+        text client_notes "nullable"
+        bigint created_by FK "nullable -> users.id"
+        timestamps timestamps
+    }
+
+    job_design_proof_files {
+        bigint id PK
+        bigint job_design_proof_id FK "-> job_design_proofs.id"
+        string file_path
+        string file_name
+        string file_type "nullable"
+        bigint file_size "nullable"
+        string caption "nullable"
+        timestamps timestamps
+    }
+
+    job_measurement_logs {
+        bigint id PK
+        bigint job_ticket_id FK "-> job_tickets.id"
+        bigint user_id FK "-> users.id"
+        bigint staff_id FK "nullable -> users.id"
+        decimal hours_spent "DECIMAL(6,2)"
+        date measurement_date
+        text notes "nullable"
+        bigint stage_from_id FK "nullable -> workflow_stages.id"
+        bigint stage_to_id FK "nullable -> workflow_stages.id"
         timestamps timestamps
     }
 
@@ -254,6 +305,21 @@ erDiagram
 | `sort_order` | `INTEGER` | No | `0` | Sequence ordering index for default workflow pipeline |
 | `is_active` | `BOOLEAN` | No | `true` | Whether this stage is currently available for selection |
 | `is_default` | `BOOLEAN` | No | `false` | Marks the default entry stage (`lead`) |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `job_stage_histories`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `job_ticket_id` | `BIGINT UNSIGNED` | No | - | Foreign key referencing `job_tickets.id` (cascade delete) |
+| `workflow_stage_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key referencing `workflow_stages.id` (null on delete) |
+| `stage_name` | `VARCHAR(255)` | No | - | Snapshot name of the stage entered |
+| `user_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Actor who triggered or authorized the stage change (null on delete) |
+| `entered_at` | `TIMESTAMP` | No | - | Exact timestamp when job entered this workflow stage |
+| `exited_at` | `TIMESTAMP` | Yes | `NULL` | Exact timestamp when job left this stage (`NULL` while active) |
+| `duration_seconds` | `BIGINT UNSIGNED` | Yes | `NULL` | Stage duration in seconds |
+| `duration_hours` | `DECIMAL(8,2)` | Yes | `NULL` | Stage duration calculated in hours |
+| `notes` | `TEXT` | Yes | `NULL` | Audit or handover notes logged during stage transition |
 | `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
 
 ### Table: `job_attachments`

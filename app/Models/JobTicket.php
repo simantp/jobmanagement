@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class JobTicket extends Model
 {
@@ -25,6 +27,7 @@ class JobTicket extends Model
         'location',
         'priority',
         'status',
+        'tracking_token',
         'current_stage_id',
         'assigned_to',
         'team_id',
@@ -35,11 +38,28 @@ class JobTicket extends Model
         'actual_hours',
     ];
 
-    protected $appends = ['is_archived'];
+    protected $appends = ['is_archived', 'tracking_url'];
 
     public function getIsArchivedAttribute(): bool
     {
         return $this->trashed();
+    }
+
+    public function getTrackingUrlAttribute(): ?string
+    {
+        return $this->tracking_token ? route('jobs.public.tracking', $this->tracking_token) : null;
+    }
+
+    public function ensureTrackingToken(): string
+    {
+        if (empty($this->tracking_token)) {
+            $newToken = Str::random(40);
+            $this->update(['tracking_token' => $newToken]);
+
+            return $newToken;
+        }
+
+        return $this->tracking_token;
     }
 
     protected function casts(): array
@@ -68,6 +88,24 @@ class JobTicket extends Model
                 if ($defaultStage) {
                     $jobTicket->current_stage_id = $defaultStage->id;
                 }
+            }
+
+            if (empty($jobTicket->tracking_token)) {
+                $jobTicket->tracking_token = Str::random(40);
+            }
+        });
+
+        static::created(function (JobTicket $jobTicket): void {
+            if ($jobTicket->current_stage_id) {
+                $stage = WorkflowStage::find($jobTicket->current_stage_id);
+                JobStageHistory::create([
+                    'job_ticket_id' => $jobTicket->id,
+                    'workflow_stage_id' => $jobTicket->current_stage_id,
+                    'stage_name' => $stage ? $stage->name : 'Lead',
+                    'user_id' => $jobTicket->created_by,
+                    'entered_at' => $jobTicket->created_at ?: now(),
+                    'notes' => 'Initial stage upon ticket creation.',
+                ]);
             }
         });
     }
@@ -160,6 +198,72 @@ class JobTicket extends Model
     public function stageEmails(): HasMany
     {
         return $this->hasMany(JobStageEmail::class)->latest();
+    }
+
+    /**
+     * @return HasMany<JobDesignProof, $this>
+     */
+    public function designProofs(): HasMany
+    {
+        return $this->hasMany(JobDesignProof::class)->latest();
+    }
+
+    /**
+     * @return HasOne<JobDesignProof, $this>
+     */
+    public function latestDesignProof(): HasOne
+    {
+        return $this->hasOne(JobDesignProof::class)->latestOfMany();
+    }
+
+    /**
+     * @return HasMany<JobMeasurementLog, $this>
+     */
+    public function measurementLogs(): HasMany
+    {
+        return $this->hasMany(JobMeasurementLog::class)->latest();
+    }
+
+    /**
+     * Full chronological history of stage changes with timestamps and durations.
+     *
+     * @return HasMany<JobStageHistory, $this>
+     */
+    public function stageHistories(): HasMany
+    {
+        return $this->hasMany(JobStageHistory::class, 'job_ticket_id')->orderBy('entered_at', 'asc');
+    }
+
+    /**
+     * Transition the job to a new workflow stage and log timestamps/duration.
+     */
+    public function transitionToStage(int|WorkflowStage $stage, ?int $userId = null, ?string $notes = null): JobStageHistory
+    {
+        $stageModel = $stage instanceof WorkflowStage ? $stage : WorkflowStage::findOrFail($stage);
+        $now = now();
+
+        // 1. Close current active stage record if open
+        $lastOpen = $this->stageHistories()->whereNull('exited_at')->latest('entered_at')->first();
+        if ($lastOpen) {
+            $diffSeconds = $lastOpen->entered_at ? $lastOpen->entered_at->diffInSeconds($now) : 0;
+            $lastOpen->update([
+                'exited_at' => $now,
+                'duration_seconds' => $diffSeconds,
+                'duration_hours' => round($diffSeconds / 3600, 2),
+            ]);
+        }
+
+        // 2. Update job current stage
+        $this->update(['current_stage_id' => $stageModel->id]);
+
+        // 3. Create new stage history record
+        return $this->stageHistories()->create([
+            'workflow_stage_id' => $stageModel->id,
+            'stage_name' => $stageModel->name,
+            'user_id' => $userId,
+            'entered_at' => $now,
+            'notes' => $notes,
+        ]);
     }
 
     /**

@@ -91,7 +91,7 @@ class StaffController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|lowercase|email|max:255|unique:'.User::class,
-            'password' => ['required', Rules\Password::defaults()],
+            'password' => ['required', 'string', Rules\Password::min(8)],
             'role' => 'nullable|in:admin,staff',
             'department' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:50',
@@ -100,18 +100,18 @@ class StaffController extends Controller
         ]);
 
         $role = $request->input('role', 'staff');
-        $permissions = $request->has('permissions')
-            ? $request->input('permissions')
-            : ($role === 'admin' ? array_keys(User::PERMISSIONS_LIST) : User::DEFAULT_STAFF_PERMISSIONS);
+        $permissions = $role === 'admin'
+            ? array_keys(User::PERMISSIONS_LIST)
+            : ($request->input('permissions') ?? User::DEFAULT_STAFF_PERMISSIONS);
 
         User::create([
-            'name' => $request->name,
-            'email' => $request->email,
+            'name' => trim($request->name),
+            'email' => trim(strtolower($request->email)),
             'password' => Hash::make($request->password),
             'role' => $role,
-            'department' => $request->department,
+            'department' => $request->department ? trim($request->department) : null,
             'permissions' => $permissions,
-            'phone' => $request->phone,
+            'phone' => $request->phone ? trim($request->phone) : null,
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
@@ -172,7 +172,7 @@ class StaffController extends Controller
             'role' => 'required|in:admin,staff',
             'department' => 'nullable|string|max:255',
             'phone' => 'nullable|string|max:50',
-            'password' => ['nullable', Rules\Password::defaults()],
+            'password' => ['nullable', 'string', Rules\Password::min(8)],
             'permissions' => 'nullable|array',
             'permissions.*' => 'string',
             'is_active' => 'nullable|boolean',

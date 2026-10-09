@@ -663,7 +663,7 @@ export default function StaffShow({
                             {assignedJobs.map((job) => (
                                 <Link
                                     key={job.id}
-                                    href={route('jobs.show', job.id)}
+                                    href={route(job.status === 'lead' ? 'leads.show' : 'jobs.show', job.id)}
                                     className="p-3.5 hover:bg-accent/40 flex items-center justify-between gap-4 transition-colors block"
                                 >
                                     <div className="min-w-0 flex-1">

@@ -2,6 +2,254 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.35.19] - 2026-10-08: Workflow Stage Transition Timestamps Table & Real-Time Sydney Clock
+
+### Real Timestamps & Stage Duration Table in Job Details
+- **Database Schema & Eloquent Architecture (`JobStageHistory.php`, `JobTicket.php`)**:
+  - Created migration `2026_10_08_160644_create_job_stage_histories_table.php` defining `job_stage_histories` table storing `job_ticket_id`, `workflow_stage_id`, `stage_name`, `user_id`, `entered_at`, `exited_at`, `duration_seconds`, `duration_hours`, and `notes`.
+  - Added Eloquent model [`JobStageHistory.php`](file:///d:/jobmanagement/app/Models/JobStageHistory.php) with casts, computed attributes (`is_active`, `computed_duration_hours`), and relationships to `JobTicket`, `WorkflowStage`, and `User`.
+  - Added `stageHistories()` relationship to `JobTicket`.
+  - Added `transitionToStage()` method to `JobTicket`: seamlessly closes the open active history record with an `exited_at` timestamp and calculated duration in seconds and hours (`duration_hours`), updates `job_tickets.current_stage_id`, and creates a new active history record.
+  - Automatically seeds initial stage history on job creation via Eloquent `created` hook.
+  - Seamlessly backfilled historical stage transitions for existing job records.
+- **Workflow Transitions Hooked Across All Endpoints**:
+  - `JobTicketController::updateStage()` updates stage via `JobTicket::transitionToStage()`.
+  - `JobTicketController::show()` eager loads `stageHistories.stage` and `stageHistories.user` ordered chronologically.
+  - `JobQuoteController::sendEmail()` and `adminApprove()` utilize `transitionToStage()`.
+  - `PublicQuoteController::approve()` utilizes `transitionToStage()`.
+- **Workflow Stage Transition History Table Card (`JobStageHistoryTable.tsx`, `Jobs/Show.tsx`)**:
+  - Embedded dedicated `JobStageHistoryTable` component in `Jobs/Show.tsx` placed directly below the field measurement records card.
+  - Displays Stage Name with stage color indicator, Start Timestamp (entered), End Timestamp (exited or pulsing Active badge), Time Spent in decimal hours (`duration_hours`), Logged By author, and audit notes.
+  - Summary metric in header displaying total cumulative elapsed hours across the job lifecycle (`Total Elapsed: X.XX hrs`).
+  - High-contrast, zero-gradient design adhering strictly to HS Creations brand styling (`#010736`, `#0D1C42`, `#22396F`, `#FCF1D0`).
+
+### Real-Time Sydney, Australia Clock on App Topbar
+- **Dedicated Clock Component (`SydneyClock.tsx`, `AppLayout.tsx`)**:
+  - Created [`SydneyClock.tsx`](file:///d:/jobmanagement/resources/js/Components/SydneyClock.tsx) utilizing browser native `Intl.DateTimeFormat` with timezone `'Australia/Sydney'`.
+  - Displays real-time live date (e.g. `Thu, 8 Oct 2026`), live ticking seconds time (e.g. `10:45:23 PM`), and AEST/AEDT timezone indicator.
+  - Integrated into the desktop topbar of `AppLayout.tsx` with a live pulsing emerald dot, clock icon, and monospace time tokens to prevent layout shifts.
+  - Compact Sydney clock widget embedded in the mobile top drawer header.
+
+### Quality Assurance & Automated Testing
+- Added [`tests/Feature/StageHistoryTest.php`](file:///d:/jobmanagement/tests/Feature/StageHistoryTest.php) with 4 feature tests covering initial stage history creation, transition closing & duration computation, update-stage endpoint recording, and show page eager loading.
+- All 179 PHPUnit feature tests passing with 0 failures (`php artisan test`).
+- Code formatted with Laravel Pint (`vendor/bin/pint`).
+- Production frontend bundle verified with zero errors (`npm run build`).
+
+## [1.35.18] - 2026-10-08: Real-Time Geospatial Travel Time Estimator (Driving & Walking)
+
+### Real-Time Travel Time from Office HQ to Customer Site
+- **Dedicated Travel Time Service (`TravelTimeService.php`)**:
+  - Automatically loads the configured Office Headquarter Address (`hs_company_settings` cache, `config('app.office_address')`, or `.env` `OFFICE_HEADQUARTER_ADDRESS`: `74A Belmore Rd, Riverwood NSW 2210, Australia`).
+  - Pre-seeded fast-path coordinates for HS Creations Office HQ (`lat: -33.9521109, lon: 151.0522176`).
+  - Real-time address geocoding via OpenStreetMap Nominatim with regex coordinate parser, clean address normalizer (stripping confusing suite/floor/unit markers), and 7-day memory cache.
+  - Live real-world driving calculation via OSRM (`router.project-osrm.org`) routing network with distance (meters/km), duration (seconds/text), and route road summary.
+  - Live real-world walking calculation via OpenStreetMap Foot routing network (`routing.openstreetmap.de/routed-foot`) with pedestrian pathway distance and walking time.
+  - Automatic fallback estimation algorithms (suburban road network circuity and standard 4.8 km/h pedestrian pace) if external networks are momentarily unreachable.
+  - Great-circle (Haversine) straight-line distance computation.
+  - Direct deep-links to Google Maps Driving and Walking directions.
+- **Backend API & Controller (`TravelTimeController.php`, `routes/web.php`)**:
+  - `POST /api/travel-time/estimate` - Authenticated endpoint for calculating travel routes and durations.
+  - `GET /api/travel-time/office-address` - Authenticated endpoint for retrieving the office HQ address.
+- **Frontend Interactive Modal & UI Components (`TravelTimeModal.tsx`)**:
+  - Clean, high-contrast light theme modal dialog with slate borders, crisp typography, and dark mode support.
+  - Prominent Origin & Destination route card with visual road/pathway connector.
+  - Origin displays Office Headquarter address with quick inline edit or "Reset to HQ" option.
+  - Destination displays Customer Site Address with quick inline edit/refine option.
+  - Side-by-side or stacked Driving and Walking comparison cards featuring big bold duration typography, distance in kilometers, pathway summaries, and one-click "Open in Maps" directions buttons.
+  - Route Insights & Verification footer displaying as-the-crow-flies distance, exact OSM pinpointed address, and a "Copy Route Summary" clipboard button.
+- **Customer & Contact Details Section Integration (`Leads/Show.tsx`, `Jobs/Show.tsx`)**:
+  - Placed single dedicated "Travel Time" button inline with Site Address (alongside "Open in Maps") for intuitive context, removing redundant duplicate button from the section header.
+  - Seamless handling for missing addresses with a "Calculate Travel" button allowing on-the-fly destination entry.
+- **Automated Testing & Formatter Quality**:
+  - Added [`tests/Feature/TravelTimeTest.php`](file:///d:/jobmanagement/tests/Feature/TravelTimeTest.php) with 6 comprehensive feature tests covering unauthenticated blocking, office address fetching, required destination validation, mocked multi-modal route responses, unlocatable address handling, and helper formatters.
+  - All 175 tests pass with 0 failures (`php artisan test`).
+
+### Measurement Required to Completed Workflow & On-Site Labor Records
+- **Manual Field Time Entry in Stage Update Modal (`WorkflowStageDropdown.tsx`)**:
+  - Automatically surfaces the **Field Measurement Time Record** card in the stage confirmation modal whenever advancing to "Measurement Completed" (`slug: measurement-completed`).
+  - Interactive decimal hours input with quick duration presets (`30m`, `45m`, `1.0h`, `1.5h`, `2.0h`, `2.5h`, `3.0h`, `4.0h`).
+  - Staff / field technician dropdown selector defaulting to the job's assigned technician or the current user.
+  - Site visit date picker defaulting to current date.
+  - Optional site notes / dimensions summary input for field observations.
+  - Modal confirmation button validation requires time entry when completing measurements before allowing submission (`Enter Field Time to Confirm`).
+- **Structured Database & Eloquent Architecture (`JobMeasurementLog.php`, `JobTicket.php`)**:
+  - Created migration `2026_10_08_140236_create_job_measurement_logs_table.php` defining `job_measurement_logs` table storing `job_ticket_id`, `user_id`, `staff_id`, `hours_spent`, `measurement_date`, `notes`, `stage_from_id`, and `stage_to_id`.
+  - Added Eloquent model [`JobMeasurementLog.php`](file:///d:/jobmanagement/app/Models/JobMeasurementLog.php) with relationships to `JobTicket`, `User` (staff & recorder), and `WorkflowStage`.
+  - Added `measurementLogs()` relationship to `JobTicket`.
+- **Automatic Cumulative Hours Increment & Audit Trail (`JobTicketController.php`)**:
+  - Automatically increments the job ticket's cumulative labor hours (`job_tickets.actual_hours`) by the entered measurement hours.
+  - Automatically records an immutable `time_log` note in `job_notes` documenting technician, date, hours, and notes.
+  - Appends field measurement details to the `status_change` stage transition note.
+- **Job Detail Historical Measurement Card (`Jobs/Show.tsx`)**:
+  - Embedded dedicated "Field Measurement Records" card on the job detail page displaying total measurement hours logged, technician names, survey dates, and notes.
+- **Automated Testing & Formatter Quality**:
+  - Added [`tests/Feature/MeasurementLogTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementLogTest.php) with 4 feature tests covering record creation, actual hours increment, notes logging, and validation.
+  - Formatted with Pint (`vendor/bin/pint`).
+  - All 169 tests passing with 0 failures (`php artisan test`).
+
+## [1.35.16] - 2026-10-08: Design Proof Mockup Attachments, Client Artwork Review & Approval Portal
+
+### Design Sent for Approval Workflow & Interactive Client Sign-off
+- **Design Proof Attachments in Stage Confirmation Modal (`WorkflowStageDropdown.tsx`)**:
+  - When changing the workflow stage to "Design Sent for Approval" (`slug: design-sent-for-approval`), an attachment section appears allowing staff to attach mockups, vector files, and specification PDFs.
+  - Interactive file selection with file badges, format detection, file sizes, and instant removal.
+  - Uploads files via `FormData` to `JobTicketController::updateStage` using `router.post(..., { forceFormData: true })`.
+- **Database Schema & Eloquent Architecture (`JobDesignProof.php`, `JobDesignProofFile.php`)**:
+  - Created migration `2026_10_08_122452_create_job_design_proofs_table.php` defining `job_design_proofs` and `job_design_proof_files` tables.
+  - Auto-generating unique `proof_number` (e.g. `DP-1001-V1`) and secure unguessable 40-character `public_token`.
+  - Added relationships `designProofs()` and `latestDesignProof()` to `JobTicket`.
+- **Public Client Artwork Review & Approval Portal (`DesignProofs/PublicView.tsx`)**:
+  - Unauthenticated, client-friendly portal at `/design-proofs/view/{token}` matching the HS Creations brand design.
+  - High-res image gallery with full-screen lightbox preview, zoom, and metadata.
+  - Direct file download buttons for technical specification drawings and vector artwork.
+  - Interactive **Approve Artwork** modal with legal acceptance confirmation and celebratory confetti animation upon submission. Automatically advances the job workflow stage to **Design Approved** (`slug: design-approved`).
+  - Interactive **Request Revisions** modal allowing customers to provide detailed design feedback and change requests. Automatically advances job workflow stage to **Design Revision Required** (`slug: design-revision-required`).
+- **Internal Staff & Admin Proof Management (`JobDesignProofManager.tsx`, `Jobs/Show.tsx`)**:
+  - Embedded dedicated "Design Proofs & Artwork Approval" section on the job detail page below Quotation & Customer Pricing.
+  - Version switcher for multi-round design iterations, displaying file previews, client comments, approval timestamps, and client portal links.
+  - One-click copy client link and direct preview portal launcher.
+  - Manual admin approval modal with audit notes for telephone or verbal customer sign-offs.
+  - Design proof status badge in job header banner.
+- **Client & Admin Email Notifications (`JobStageUpdatedMail.php`, `DesignProofStatusAdminMail.php`)**:
+  - Stage update notification email template enhanced with prominent "Review & Approve Design Online" action button linking directly to the customer portal.
+  - Automated admin notification dispatch upon client design approval or revision request with direct back-office links.
+- **Automated Testing & Formatter Quality**:
+  - 6 new feature tests added in `tests/Feature/DesignProofTest.php` covering file upload, public portal, client approval, client change requests, file downloads, and manual admin approvals.
+  - Formatted with Pint (`vendor/bin/pint`).
+  - All 165 automated tests passing with 0 failures (`php artisan test`).
+
+## [1.35.15] - 2026-10-08: Centralized Customer Email Logs in "Sent Mail" Accordion
+
+### Customer Communications & Email Audit Trail
+- **Centralized "Sent Mail" Hub (`WorkflowStageDropdown.tsx`)**:
+  - Unified all client email logs into a single centralized "Sent Mail" modal located in the "Work Order Scope & Requirements" section.
+  - The aggregate count and modal history now consolidate:
+    - **Order Confirmation & Live Tracking** emails (sent upon converting a lead to a job).
+    - **Workflow Stage Status Update** emails (sent when moving the job between workflow stages).
+    - **Quotation** transmission emails (dispatched from Quotation & Customer Pricing).
+  - Categorized with intuitive color-coded badges:
+    - `Order Confirmation & Tracking` (HS Creations deep navy & cream badge `#0D1C42` / `#FCF1D0`)
+    - `Stage: [Stage Name]` (primary blue badge)
+    - `Quotation #[Quote Number]` (emerald badge)
+  - Interactive accordion interface allowing staff and admins to expand any email row to view full recipient info, sender name, sent timestamp, and full formatted message body.
+- **Removed Email Logs from Quotation & Customer Pricing (`JobQuotesManager.tsx`)**:
+  - Removed the "Email Logs" button and modal from the "Quotation & Customer Pricing" section, streamlining the pricing UI and eliminating redundant modals.
+  - Cleaned up unused state hooks and imports (`History`, `ChevronDown`, `ChevronUp`).
+- **Build & Quality Assurance**:
+  - Successfully compiled all frontend assets with `npm run build` (0 errors).
+  - Code formatted with Pint (`vendor/bin/pint`).
+  - All 159 PHPUnit tests passing (`php artisan test`).
+
+## [1.35.14] - 2026-10-08: Complete Customer Email Audit Trail, Accordion Email Previews & History Icon Fix
+
+### Customer Email Audit Trail & Quotation Email Logs
+- **Email Logs Modal Blank Screen Root Cause & Fix (`JobQuotesManager.tsx`)**:
+  - Identified and fixed the root cause of the blank screen crash: the `History` icon was used as `<History className="h-5 w-5" />` in the dialog header but was omitted from the `lucide-react` import statement. In browser JavaScript, this caused React to attempt rendering the global browser object `window.History`, throwing `Element type is invalid: expected a string or a class/function but got: object`, which crashed the entire component tree into a blank white screen.
+  - Added `History`, `ChevronDown`, and `ChevronUp` to `lucide-react` imports.
+  - Hardened `formatDate` and `formatTimeAgo` with try-catch and `isNaN(date.getTime())` checks to eliminate fatal `RangeError: Invalid time value` crashes.
+  - Added new `formatDateTime` helper displaying formatted date and exact time (e.g., `Oct 8, 2026, 9:42 AM`) with complete error handling.
+- **Accordion Email Preview in "Sent Mail" & "Email Logs" Modals (`WorkflowStageDropdown.tsx`, `JobQuotesManager.tsx`)**:
+  - Transformed both the **Sent Mail** modal (in Work Order Scope & Requirements) and the **Email Logs** modal (in Quotation & Customer Pricing) from long static cards into interactive accordion lists.
+  - Each item displays a clean header row with category badge, recipient, subject, timestamp, status badge, and an animated chevron toggle.
+  - Clicking any email row expands its preview accordion displaying full recipient and confirmed-by metadata, along with the scrollable pre-formatted message body.
+- **Lead to Job Confirmed Email Logging (`LeadController.php`, `JobStageEmail.php`)**:
+  - Persisted the initial live tracking & order confirmation email dispatched to the client upon lead conversion into the `job_stage_emails` audit log with `email_type = 'order_confirmation'`.
+  - Backfilled existing converted jobs that had confirmation emails recorded in their job notes.
+- **Unified Customer Email Logs Display (`JobQuotesManager.tsx`, `WorkflowStageDropdown.tsx`)**:
+  - Unified customer email transmission history in `JobQuotesManager.tsx` to include both the initial Order Confirmation & Live Tracking email and subsequent Quotation emails.
+  - Added distinct category badges:
+    - `Order Confirmation & Tracking` (HS Creations obsidian & gold badge)
+    - `Quotation #QT-...` (brand blue badge)
+  - Updated trigger button to reflect total client emails dispatched (`Email Logs ({count})`).
+  - Enabled quote revision row selection in revision history so admins/staff can switch and view any quote's details.
+- **Tests & Quality Assurance**:
+  - Added test `test_job_show_loads_both_stage_emails_and_quote_emails_properly` in `tests/Feature/JobQuoteTest.php`.
+  - Extended `test_lead_conversion_with_email_dispatches_tracking_email_and_generates_tracking_token` in `tests/Feature/LeadTest.php` to assert `job_stage_emails` persistence and eager-loading in job details.
+  - Formatted with Pint and verified all 159 PHPUnit tests passing.
+
+## [1.35.13] - 2026-10-08: Client Live Job Tracking & Lead Conversion Email Dispatch
+
+### Lead Conversion & Public Client Tracking
+- **Email Option in "Confirm & Convert Lead" Modal (`Leads/Show.tsx`, `LeadController.php`)**:
+  - Added checkbox toggle: "Send confirmation & live tracking email to client".
+  - Added recipient email input pre-populated with lead contact email and custom message textarea.
+  - Added informational notice detailing the tracking link and automatic deactivation upon job completion.
+- **Mailable & Branded Email Template (`JobTrackingClientMail.php`, `client_tracking.blade.php`)**:
+  - Sent via SMTP with HS Creations brand palette (`#010736`, `#0D1C42`, `#22396F`, `#FCF1D0`, zero gradients).
+  - Highlights the direct CTA: "Track Live Job Status →".
+  - Explicitly informs client that the secure link requires no login, can be used anytime to monitor job status and progress, and will automatically be deactivated once the job is completed.
+- **Public Client Job Tracking Portal (`PublicJobTrackingController.php`, `Jobs/PublicTracking.tsx`, `web.php`)**:
+  - Public route `/tracking/{token}` with token-based authentication (no customer login required).
+  - Displays real-time job specifications, service type, site location with Google Maps link, and target due date.
+  - Interactive multi-stage production workflow stepper highlighting completed, active, and upcoming stages.
+  - Shows uploaded site and progress photos in a responsive gallery with lightbox view.
+  - Displays a clean deactivation notice once the job has reached `completed` (or `cancelled`) status.
+- **Copy Tracking Link Action in Job Details (`Jobs/Show.tsx`)**:
+  - Added "Client Tracking Link" one-click copy button to the job header actions for rapid sharing via SMS/phone.
+- **Database & Testing**:
+  - Added `tracking_token` migration on `job_tickets` table and auto-generation on job creation.
+  - Added 4 test cases in `tests/Feature/LeadTest.php` covering email dispatch, tracking token persistence, public tracking view rendering, completed deactivation status, and 404 on invalid token.
+
+## [1.35.12] - 2026-10-08: Lead Card Routing Fix in Staff Portal Dashboard
+
+### Staff Portal & Job/Lead Navigation
+- **Conditional Lead Routing in JobCard (`JobCard.tsx`)**:
+  - Resolved issue where clicking on a lead card in the "Assigned Tasks & Leads" section of the Staff Portal dashboard opened the job view (`jobs.show`) instead of the lead details view (`leads.show`).
+  - Added conditional target route resolution (`isLead ? route('leads.show', job.id) : route('jobs.show', job.id)`).
+  - Updated card container click event and footer "Details" button to dynamically route to `leads.show` when `job.status === 'lead'`.
+  - Hid job quick completion toggle (`Mark as Completed`) on lead cards to prevent premature status changes before proper lead conversion.
+- **Defense-in-Depth Controller Redirect (`JobTicketController.php`)**:
+  - Added automatic redirect in `JobTicketController::show` that forwards any request with `status === 'lead'` directly to `route('leads.show', $job)`.
+  - Added regression test `test_accessing_job_show_for_lead_redirects_to_lead_show` in `tests/Feature/LeadTest.php`.
+- **Consistent Job vs Lead Links (`Clients/Show.tsx`, `Staff/Show.tsx`, `Teams/Show.tsx`)**:
+  - Ensured all assigned card/row click handlers throughout the app conditionally route to `leads.show` when `status === 'lead'`.
+
+## [1.35.11] - 2026-10-08: Renamed Assigned Technician to Assigned Staff & Editable Lead Assignment
+
+### Leads & Job Management
+- **Renamed "Assigned Technician" to "Assigned Staff" (`Leads/Show.tsx`, `Jobs/Show.tsx`)**:
+  - Replaced legacy "Assigned Technician" nomenclature with "Assigned Staff" across Leads Details, Jobs Details, and Job editing modals.
+  - Updated conversion modal label to "Assign Staff".
+- **Direct Editable Assignment in Lead Details (`Leads/Show.tsx`, `LeadController.php`, `web.php`)**:
+  - Made "Assigned Staff" interactive and editable directly inside the Lead Details Staff Dispatch card.
+  - Added "Change" button toggling an inline selector dropdown with all active company staff members and an "Unassigned (Queue)" option.
+  - Added 1-click "Quick Assign to Myself" shortcut for logged-in personnel.
+  - Implemented `PATCH /leads/{job}/assign` and `PATCH /leads/{job}` endpoints in `LeadController.php` with authorization checks (`leads.manage` or `jobs.edit`).
+  - Automatically writes an event log note to the lead's timeline whenever assigned staff changes and delivers instant notification to the new assignee.
+
+## [1.35.10] - 2026-10-08: Wide Register Team Member Modal & Streamlined Password Validation
+
+### Staff & Team Management
+- **Wide 2-Column Responsive Modal Layout (`resources/js/Pages/Staff/Index.tsx`)**:
+  - Replaced narrow, vertically overflowing `max-w-md` dialog with a wide `max-w-4xl` horizontal multi-column container.
+  - Added strict `max-h-[90vh] flex flex-col p-0 overflow-hidden` layout preventing the dialog and buttons from ever clipping off-screen.
+  - Implemented sticky dialog header and sticky footer with live loading states and visible cancel/action buttons.
+  - Organized form into 2 distinct columns:
+    - **Left Column**: Access Role (Admin vs Staff cards), Full Name, Email Address, Contact Phone, Initial Password with show/hide eye toggle, and Department with quick presets.
+    - **Right Column**: Duties & Operational Permissions management with quick actions ("Select All", "Clear", "Default") and categorized scrollable permissions checklist.
+- **Refined Password Validation for Admin-Created Accounts (`StaffController.php`)**:
+  - Replaced strict environment-dependent `Password::defaults()` (which required symbols, mixed case, numbers, and uppercase) with straightforward `Password::min(8)`.
+  - Allowed administrators to set clean, reliable initial passwords without silent validation rejections.
+  - Added prominent error summary banner inside the modal displaying exact validation feedback if any submission issue occurs.
+  - Added contact phone saving support and ensured newly created administrators automatically receive all permissions.
+- **Upgraded Edit User Modal (`resources/js/Pages/Staff/Index.tsx`)**:
+  - Applied the identical wide 2-column layout to the "Edit User & Permissions" modal, including phone field and optional password reset with show/hide toggle.
+
+## [1.35.9] - 2026-10-08: Streamlined Materials Table & In-Modal Editing/Deletion
+
+### Materials Management
+- **Renamed Section Header (`JobMaterialsManager.tsx`)**:
+  - Renamed section title from "Materials & Consumables" to clean "Materials".
+- **Streamlined Table Layout (`JobMaterialsManager.tsx`)**:
+  - Removed `Unit Cost`, `Status`, `Logged By`, and `Actions` columns to keep the table focused and high-density.
+  - Retained columns: **Material & Details**, **Quantity**, **Total Cost**, and **Supplier**.
+  - Mentioned `Logged by {creator.name}` in small typography underneath the material name along with category and cutting notes.
+- **Clickable Row Editing & In-Modal Deletion (`JobMaterialsManager.tsx`)**:
+  - Made table rows fully clickable (`onClick={() => openEditModal(item)}`) with hover affordance and chevron indicator.
+  - Added in-modal **"Delete Material"** button inside the DialogFooter when editing an existing material item.
+  - Maintained live cost preview calculation and auto-computed total cost in the table footer.
+
 ## [1.35.8] - 2026-10-08: System-Wide Staff Granular Permissions Audit & Strict Access Enforcement
 
 ### Security & Access Control

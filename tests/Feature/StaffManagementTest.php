@@ -94,6 +94,32 @@ class StaffManagementTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_create_staff_member_with_phone_and_custom_permissions(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)->post('/staff', [
+            'name' => 'Field Technician',
+            'email' => 'tech@hscreations.com.au',
+            'phone' => '0412 345 678',
+            'password' => 'secret123',
+            'role' => 'staff',
+            'department' => 'Signage Production',
+            'permissions' => ['jobs.view_all', 'materials.manage'],
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('users', [
+            'email' => 'tech@hscreations.com.au',
+            'role' => 'staff',
+            'phone' => '0412 345 678',
+            'department' => 'Signage Production',
+        ]);
+
+        $created = User::where('email', 'tech@hscreations.com.au')->first();
+        $this->assertEquals(['jobs.view_all', 'materials.manage'], $created->permissions);
+    }
+
     public function test_admin_can_update_user_details_and_role(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

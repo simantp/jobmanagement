@@ -179,7 +179,7 @@ class JobQuoteController extends Controller
         // Advance job workflow stage to "Quote Sent" if available
         $quoteSentStage = WorkflowStage::where('slug', 'quote-sent')->first();
         if ($quoteSentStage && $job->current_stage_id !== $quoteSentStage->id) {
-            $job->update(['current_stage_id' => $quoteSentStage->id]);
+            $job->transitionToStage($quoteSentStage, $user->id, "Quote #{$quote->quote_number} sent via email to {$recipientEmail}.");
         }
 
         // Record in job history log
@@ -219,7 +219,7 @@ class JobQuoteController extends Controller
         // Advance job workflow stage to "Quote Approved" if available
         $quoteApprovedStage = WorkflowStage::where('slug', 'quote-approved')->first();
         if ($quoteApprovedStage && $job->current_stage_id !== $quoteApprovedStage->id) {
-            $job->update(['current_stage_id' => $quoteApprovedStage->id]);
+            $job->transitionToStage($quoteApprovedStage, $user->id, "Quote #{$quote->quote_number} marked as APPROVED by {$user->name} on behalf of {$approvedByName}.");
         }
 
         // Record in job history log

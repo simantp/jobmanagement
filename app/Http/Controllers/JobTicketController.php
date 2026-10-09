@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Mail\JobStageUpdatedMail;
 use App\Models\Client;
 use App\Models\JobAttachment;
+use App\Models\JobDesignProof;
+use App\Models\JobMeasurementLog;
 use App\Models\JobNote;
 use App\Models\JobStageEmail;
 use App\Models\JobTicket;
@@ -13,10 +15,12 @@ use App\Models\User;
 use App\Models\WorkflowStage;
 use App\Services\MediaStorageService;
 use App\Services\NotificationService;
+use App\Services\TravelTimeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -229,8 +233,12 @@ class JobTicketController extends Controller
     /**
      * Display the specified resource with full timeline, photos, and notes.
      */
-    public function show(JobTicket $job): Response
+    public function show(JobTicket $job): Response|RedirectResponse
     {
+        if ($job->status === 'lead') {
+            return redirect()->route('leads.show', $job);
+        }
+
         $job->load([
             'assignedUser:id,name,email,department,phone',
             'team.leader:id,name,email,department',
@@ -242,8 +250,17 @@ class JobTicketController extends Controller
             'quotes' => function ($query): void {
                 $query->with(['items', 'emails.sender:id,name,email', 'creator:id,name,email', 'sender:id,name,email'])->latest();
             },
+            'designProofs' => function ($query): void {
+                $query->with(['files', 'creator:id,name,email', 'sender:id,name,email'])->latest();
+            },
+            'measurementLogs' => function ($query): void {
+                $query->with(['staff:id,name,email,avatar', 'user:id,name'])->latest();
+            },
             'stageEmails' => function ($query): void {
                 $query->with(['workflowStage', 'sender:id,name,email'])->latest();
+            },
+            'stageHistories' => function ($query): void {
+                $query->with(['stage', 'user:id,name,email,role'])->orderBy('entered_at', 'asc');
             },
             'notes' => function ($query): void {
                 $query->with(['user:id,name,email,role,avatar', 'attachments'])->latest();
@@ -263,6 +280,7 @@ class JobTicketController extends Controller
             'staffMembers' => $staffMembers,
             'workflowStages' => $workflowStages,
             'teams' => $teams,
+            'officeAddress' => TravelTimeService::getOfficeAddress(),
         ]);
     }
 
@@ -383,6 +401,13 @@ class JobTicketController extends Controller
             'recipient_name' => 'nullable|string|max:255',
             'email_subject' => 'nullable|required_if:send_email,true|string|max:255',
             'email_body' => 'nullable|required_if:send_email,true|string',
+            'design_title' => 'nullable|string|max:255',
+            'design_files' => 'nullable|array',
+            'design_files.*' => 'file|max:35840',
+            'measurement_hours' => 'nullable|numeric|min:0.01|max:999.99',
+            'measurement_staff_id' => 'nullable|exists:users,id',
+            'measurement_date' => 'nullable|date',
+            'measurement_notes' => 'nullable|string|max:1000',
         ]);
 
         $stage = WorkflowStage::findOrFail($validated['stage_id']);
@@ -390,9 +415,58 @@ class JobTicketController extends Controller
         $stageChanged = $job->current_stage_id !== $stage->id;
         $oldStageName = $oldStage ? $oldStage->name : 'Initial';
 
-        $job->update([
-            'current_stage_id' => $stage->id,
-        ]);
+        if ($stageChanged) {
+            $job->transitionToStage($stage, $user->id, $validated['notes'] ?? null);
+        }
+
+        // Check if advancing to Design Sent for Approval or if design files are uploaded
+        $designProof = null;
+        $hasDesignFiles = $request->hasFile('design_files');
+        $isDesignApprovalStage = $stage->slug === 'design-sent-for-approval' || str_contains($stage->slug, 'design-sent');
+
+        if ($isDesignApprovalStage || $hasDesignFiles) {
+            $proofCount = JobDesignProof::where('job_ticket_id', $job->id)->count() + 1;
+            $proofNumber = "DP-{$job->job_number}-V{$proofCount}";
+            $designTitle = $validated['design_title'] ?? "Design Proof #V{$proofCount} - {$job->title}";
+
+            $designProof = JobDesignProof::create([
+                'job_ticket_id' => $job->id,
+                'proof_number' => $proofNumber,
+                'version' => $proofCount,
+                'title' => $designTitle,
+                'status' => 'pending',
+                'notes' => $validated['notes'] ?? null,
+                'public_token' => Str::random(40),
+                'sent_at' => now(),
+                'sent_by' => $user->id,
+                'created_by' => $user->id,
+            ]);
+
+            if ($hasDesignFiles) {
+                foreach ($request->file('design_files') as $file) {
+                    $originalName = $file->getClientOriginalName();
+                    $mimeType = $file->getClientMimeType();
+                    $fileSize = $file->getSize();
+                    $path = $file->store("design_proofs/{$job->id}", 'public');
+
+                    $designProof->files()->create([
+                        'file_path' => $path,
+                        'file_name' => $originalName,
+                        'file_type' => $mimeType,
+                        'file_size' => $fileSize,
+                    ]);
+
+                    // Also register as job attachment for reference
+                    $job->attachments()->create([
+                        'user_id' => $user->id,
+                        'file_path' => $path,
+                        'file_name' => $originalName,
+                        'file_type' => $mimeType,
+                        'file_size' => $fileSize,
+                    ]);
+                }
+            }
+        }
 
         $emailSent = false;
         if (! empty($validated['send_email']) && ! empty($validated['recipient_email'])) {
@@ -401,18 +475,24 @@ class JobTicketController extends Controller
             $subject = $validated['email_subject'] ?? "Job Update: {$job->job_number} is now {$stage->name} - HS Creations";
             $messageBody = $validated['email_body'] ?? "Your job {$job->job_number} has been updated to {$stage->name}.";
 
+            if ($designProof && ! str_contains($messageBody, $designProof->public_url)) {
+                $messageBody .= "\n\nReview & Approve Design Proof Online:\n".$designProof->public_url;
+            }
+
             try {
                 Mail::to($recipientEmail)->send(new JobStageUpdatedMail(
                     $job,
                     $stage,
                     $subject,
                     $messageBody,
-                    $validated['confirmed_by_name']
+                    $validated['confirmed_by_name'],
+                    $designProof
                 ));
 
                 JobStageEmail::create([
                     'job_ticket_id' => $job->id,
                     'workflow_stage_id' => $stage->id,
+                    'email_type' => $isDesignApprovalStage ? 'design_proof' : 'stage_update',
                     'sent_by' => $user->id,
                     'recipient_email' => $recipientEmail,
                     'recipient_name' => $recipientName,
@@ -423,13 +503,75 @@ class JobTicketController extends Controller
                 ]);
 
                 $emailSent = true;
+
+                if ($designProof) {
+                    $designProof->update([
+                        'status' => 'sent',
+                        'sent_at' => now(),
+                        'sent_by' => $user->id,
+                    ]);
+                }
             } catch (\Throwable $e) {
                 report($e);
             }
         }
 
+        // Record field measurement time if entered (especially from Measurement Required -> Measurement Completed)
+        $measurementLog = null;
+        $hoursSpent = ! empty($validated['measurement_hours']) && (float) $validated['measurement_hours'] > 0
+            ? (float) $validated['measurement_hours']
+            : null;
+
+        if ($hoursSpent) {
+            $staffId = ! empty($validated['measurement_staff_id'])
+                ? (int) $validated['measurement_staff_id']
+                : ($job->assigned_to ?: $user->id);
+
+            $staffMember = User::find($staffId);
+            $measurementDate = ! empty($validated['measurement_date'])
+                ? $validated['measurement_date']
+                : now()->toDateString();
+            $measNotes = ! empty($validated['measurement_notes'])
+                ? trim($validated['measurement_notes'])
+                : null;
+
+            $measurementLog = JobMeasurementLog::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $user->id,
+                'staff_id' => $staffId,
+                'hours_spent' => $hoursSpent,
+                'measurement_date' => $measurementDate,
+                'notes' => $measNotes,
+                'stage_from_id' => $oldStage?->id,
+                'stage_to_id' => $stage->id,
+            ]);
+
+            // Increment cumulative actual hours on job ticket
+            $job->increment('actual_hours', $hoursSpent);
+
+            // Create dedicated time log note in job history
+            $staffName = $staffMember?->name ?: $user->name;
+            JobNote::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $user->id,
+                'content' => "Logged {$hoursSpent} hrs of on-site field measurement time by {$staffName} on {$measurementDate}.".($measNotes ? "\nSite Notes: {$measNotes}" : ''),
+                'type' => 'time_log',
+            ]);
+        }
+
         $content = "Workflow stage changed from '{$oldStageName}' to '{$stage->name}'.";
         $content .= "\nAuthenticated & confirmed by {$validated['confirmed_by_name']}.";
+        if ($designProof) {
+            $fileCount = $designProof->files()->count();
+            $content .= "\nCreated Design Proof #{$designProof->proof_number} ({$fileCount} file(s) attached).\nClient Review Portal: {$designProof->public_url}";
+        }
+        if ($measurementLog) {
+            $staffName = $staffMember?->name ?: $user->name;
+            $content .= "\nField measurement recorded: {$hoursSpent} hrs on site by {$staffName} on {$measurementDate}.";
+            if ($measNotes) {
+                $content .= "\nMeasurement Notes: {$measNotes}";
+            }
+        }
         if ($emailSent) {
             $content .= "\nClient notification email dispatched to {$validated['recipient_email']}.";
         }
@@ -449,6 +591,9 @@ class JobTicketController extends Controller
         }
 
         $successMsg = "Workflow stage updated to '{$stage->name}'.";
+        if ($measurementLog) {
+            $successMsg .= " Recorded {$hoursSpent} hrs of field measurement time.";
+        }
         if ($emailSent) {
             $successMsg .= " Client notification email sent to {$validated['recipient_email']}.";
         }

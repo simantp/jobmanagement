@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Models\JobDesignProof;
 use App\Models\JobTicket;
 use App\Models\WorkflowStage;
 use Illuminate\Bus\Queueable;
@@ -23,7 +24,8 @@ class JobStageUpdatedMail extends Mailable
         public WorkflowStage $stage,
         public string $subjectLine,
         public string $customMessage,
-        public string $confirmedByName
+        public string $confirmedByName,
+        public ?JobDesignProof $designProof = null
     ) {}
 
     /**
@@ -49,6 +51,7 @@ class JobStageUpdatedMail extends Mailable
                 'subjectLine' => $this->subjectLine,
                 'customMessage' => $this->customMessage,
                 'confirmedByName' => $this->confirmedByName,
+                'designProof' => $this->designProof,
             ],
         );
     }

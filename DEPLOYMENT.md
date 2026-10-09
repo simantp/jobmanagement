@@ -34,6 +34,7 @@ This runbook outlines the exact step-by-step procedure for deploying **HS Creati
    APP_ENV=production
    APP_DEBUG=false
    APP_URL=https://jobs.hscreations.com
+   OFFICE_HEADQUARTER_ADDRESS="74A Belmore Rd, Riverwood NSW 2210, Australia"
 
    DB_CONNECTION=mysql
    DB_HOST=127.0.0.1

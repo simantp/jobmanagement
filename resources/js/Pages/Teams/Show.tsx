@@ -481,7 +481,7 @@ export default function TeamsShow({
                                     {assignedJobs.map((job) => (
                                         <div
                                             key={job.id}
-                                            onClick={() => router.visit(route('jobs.show', job.id))}
+                                            onClick={() => router.visit(route(job.status === 'lead' ? 'leads.show' : 'jobs.show', job.id))}
                                             className="py-3.5 flex items-center justify-between gap-3 group cursor-pointer hover:bg-accent/30 -mx-2 px-2 rounded-xl transition-colors"
                                         >
                                             <div className="min-w-0">

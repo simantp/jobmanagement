@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import { SydneyClock } from '@/Components/SydneyClock';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/ui/button';
 import { BrandLogo, BrandIcon } from '@/Components/BrandLogo';
@@ -201,6 +202,9 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
 
                 {/* Right Top Bar Utilities */}
                 <div className="flex items-center gap-3.5">
+                    {/* Live Sydney Australia Clock */}
+                    <SydneyClock />
+
                     {/* Theme Mode Toggle */}
                     <div className="flex items-center p-0.5 rounded-full bg-slate-200/70 dark:bg-brand-navy border border-slate-300/70 dark:border-brand-navy">
                         <ThemeToggle />
@@ -417,6 +421,9 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                 </Link>
 
                 <div className="flex items-center gap-2">
+                    {/* Sydney Clock for Mobile */}
+                    <SydneyClock compact className="hidden sm:inline-flex" />
+
                     {/* Alerts Bell for Mobile */}
                     <button
                         type="button"

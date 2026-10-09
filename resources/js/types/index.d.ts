@@ -132,6 +132,8 @@ export interface JobTicket {
     location?: string | null;
     priority: JobPriority;
     status: JobStatus;
+    tracking_token?: string | null;
+    tracking_url?: string | null;
     current_stage_id?: number | null;
     assigned_to?: number | null;
     team_id?: number | null;
@@ -153,13 +155,96 @@ export interface JobTicket {
     attachments?: JobAttachment[];
     materials?: JobMaterial[];
     quotes?: JobQuote[];
+    design_proofs?: JobDesignProof[];
+    latest_design_proof?: JobDesignProof | null;
     stage_emails?: JobStageEmail[];
+    measurement_logs?: JobMeasurementLog[];
+    stage_histories?: JobStageHistory[];
+}
+
+export interface JobStageHistory {
+    id: number;
+    job_ticket_id: number;
+    workflow_stage_id?: number | null;
+    stage_name: string;
+    user_id?: number | null;
+    entered_at: string;
+    exited_at?: string | null;
+    duration_seconds?: number | null;
+    duration_hours?: number | null;
+    notes?: string | null;
+    created_at?: string;
+    updated_at?: string;
+    stage?: WorkflowStage | null;
+    user?: User | null;
+    is_active?: boolean;
+    computed_duration_hours?: number;
+}
+
+export interface JobMeasurementLog {
+    id: number;
+    job_ticket_id: number;
+    user_id: number;
+    staff_id?: number | null;
+    hours_spent: number | string;
+    measurement_date: string;
+    notes?: string | null;
+    stage_from_id?: number | null;
+    stage_to_id?: number | null;
+    created_at: string;
+    updated_at: string;
+    staff?: User | null;
+    user?: User | null;
+    stage_from?: WorkflowStage | null;
+    stage_to?: WorkflowStage | null;
+}
+
+export type DesignProofStatus = 'pending' | 'approved' | 'changes_requested' | 'rejected';
+
+export interface JobDesignProofFile {
+    id: number;
+    job_design_proof_id: number;
+    file_path: string;
+    file_name: string;
+    file_type?: string | null;
+    file_size: number;
+    caption?: string | null;
+    file_url: string;
+    is_image?: boolean;
+    created_at?: string;
+    updated_at?: string;
+}
+
+export interface JobDesignProof {
+    id: number;
+    job_ticket_id: number;
+    proof_number: string;
+    version: number;
+    title?: string | null;
+    status: DesignProofStatus;
+    notes?: string | null;
+    public_token: string;
+    public_url?: string;
+    sent_at?: string | null;
+    sent_by?: number | null;
+    approved_at?: string | null;
+    approved_by_name?: string | null;
+    approved_by_email?: string | null;
+    client_notes?: string | null;
+    created_by?: number | null;
+    created_at: string;
+    updated_at: string;
+    files?: JobDesignProofFile[];
+    creator?: User | null;
+    sender?: User | null;
+    job_ticket?: JobTicket;
 }
 
 export interface JobStageEmail {
     id: number;
     job_ticket_id: number;
-    workflow_stage_id: number;
+    workflow_stage_id?: number | null;
+    email_type?: 'order_confirmation' | 'stage_update' | string;
     sent_by?: number | null;
     recipient_email: string;
     recipient_name?: string | null;
@@ -345,6 +430,39 @@ export interface ChatMessage {
         avatar?: string | null;
         department?: string | null;
     };
+}
+
+export interface TravelRouteData {
+    duration_seconds: number;
+    duration_text: string;
+    distance_meters: number;
+    distance_km: number;
+    distance_text: string;
+    summary?: string;
+    is_estimated: boolean;
+    google_maps_url: string;
+}
+
+export interface TravelTimeResult {
+    success: boolean;
+    message?: string;
+    office_address: string;
+    origin: {
+        address: string;
+        lat: number;
+        lon: number;
+        display_name: string;
+    };
+    destination: {
+        address: string;
+        lat: number;
+        lon: number;
+        display_name: string;
+    };
+    driving: TravelRouteData;
+    walking: TravelRouteData;
+    crow_flies_distance_km: number;
+    calculated_at: string;
 }
 
 export type PageProps<

@@ -6,6 +6,8 @@ use App\Mail\QuoteApprovedAdminMail;
 use App\Mail\QuoteSentMail;
 use App\Models\JobNote;
 use App\Models\JobQuote;
+use App\Models\JobQuoteEmail;
+use App\Models\JobStageEmail;
 use App\Models\JobTicket;
 use App\Models\User;
 use App\Models\WorkflowStage;
@@ -426,5 +428,55 @@ class JobQuoteTest extends TestCase
         $sendResponse->assertRedirect();
         $quote->refresh();
         $this->assertEquals('sent', $quote->status);
+    }
+
+    public function test_job_show_loads_both_stage_emails_and_quote_emails_properly(): void
+    {
+        // 1. Create a stage email (e.g. order confirmation)
+        $stageEmail = JobStageEmail::create([
+            'job_ticket_id' => $this->job->id,
+            'workflow_stage_id' => $this->job->current_stage_id,
+            'email_type' => 'order_confirmation',
+            'sent_by' => $this->admin->id,
+            'recipient_email' => 'client@metroretail.com.au',
+            'recipient_name' => 'Metro Retail',
+            'subject' => 'Your Job Order is Confirmed - '.$this->job->job_number,
+            'body_content' => 'Your job order has been confirmed.',
+            'sent_at' => now()->subHour(),
+            'status' => 'sent',
+        ]);
+
+        // 2. Create a quote email
+        $quote = JobQuote::create([
+            'job_ticket_id' => $this->job->id,
+            'title' => 'Quotation #1',
+            'status' => 'sent',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $quoteEmail = JobQuoteEmail::create([
+            'job_quote_id' => $quote->id,
+            'sent_by' => $this->admin->id,
+            'recipient_email' => 'client@metroretail.com.au',
+            'recipient_name' => 'Metro Retail',
+            'subject' => 'Quotation #'.$quote->quote_number,
+            'body_content' => 'Here is your quote.',
+            'sent_at' => now(),
+            'status' => 'sent',
+        ]);
+
+        // 3. Load jobs.show
+        $response = $this->actingAs($this->admin)->get(route('jobs.show', $this->job));
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('Jobs/Show')
+            ->has('job.stage_emails', 1)
+            ->where('job.stage_emails.0.id', $stageEmail->id)
+            ->has('job.quotes', 1)
+            ->where('job.quotes.0.id', $quote->id)
+            ->has('job.quotes.0.emails', 1)
+            ->where('job.quotes.0.emails.0.id', $quoteEmail->id)
+        );
     }
 }

@@ -18,6 +18,7 @@ import {
     Users,
     UserPlus,
     Mail,
+    Phone,
     Briefcase,
     Shield,
     Sparkles,
@@ -36,6 +37,7 @@ import {
     Layers,
     Lock,
     Eye,
+    EyeOff,
     ChevronRight,
     Building2,
     Calendar,
@@ -89,6 +91,8 @@ export default function StaffIndex({
     const [searchTerm, setSearchTerm] = useState(filters.search || '');
     const currentRole = filters.role || 'all';
     const isArchivedView = Boolean(filters.archived);
+    const [showAddPassword, setShowAddPassword] = useState(false);
+    const [showEditPassword, setShowEditPassword] = useState(false);
 
     // Group available permissions by group
     const permissionGroups = availablePermissions.reduce<Record<string, PermissionDefinition[]>>((acc, perm) => {
@@ -99,22 +103,25 @@ export default function StaffIndex({
         return acc;
     }, {});
 
-    // Add User Form (phone removed)
+    // Add User Form
     const addForm = useForm({
         name: '',
         email: '',
         password: '',
         role: 'staff' as 'admin' | 'staff',
         department: '',
+        phone: '',
         permissions: defaultPermissions.length > 0 ? defaultPermissions : [] as string[],
     });
 
-    // Edit User Form (phone and password reset removed)
+    // Edit User Form
     const editForm = useForm({
         name: '',
         email: '',
         role: 'staff' as 'admin' | 'staff',
         department: '',
+        phone: '',
+        password: '',
         is_active: true,
         permissions: [] as string[],
     });
@@ -159,9 +166,11 @@ export default function StaffIndex({
     const handleCreateUser = (e: React.FormEvent) => {
         e.preventDefault();
         addForm.post(route('staff.store'), {
+            preserveScroll: true,
             onSuccess: () => {
                 setAddModalOpen(false);
                 addForm.reset();
+                addForm.clearErrors();
                 addForm.setData('permissions', defaultPermissions);
                 confetti({
                     particleCount: 40,
@@ -183,11 +192,14 @@ export default function StaffIndex({
         editForm.setData({
             name: user.name,
             email: user.email,
+            phone: user.phone || '',
+            password: '',
             role: (user.role as 'admin' | 'staff') || 'staff',
             department: user.department || '',
             is_active: Boolean(user.is_active),
             permissions: userPerms,
         });
+        editForm.clearErrors();
         setEditModalOpen(true);
     };
 
@@ -201,15 +213,18 @@ export default function StaffIndex({
         if (!editingUser) return;
 
         editForm.patch(route('staff.update', editingUser.id), {
+            preserveScroll: true,
             onSuccess: () => {
                 setEditModalOpen(false);
                 setEditingUser(null);
+                editForm.reset('password');
                 // Also update selectedUser if viewing details
                 if (selectedUser?.id === editingUser.id) {
                     setSelectedUser({
                         ...selectedUser,
                         name: editForm.data.name,
                         email: editForm.data.email,
+                        phone: editForm.data.phone,
                         role: editForm.data.role,
                         department: editForm.data.department,
                         is_active: editForm.data.is_active,
@@ -748,498 +763,778 @@ export default function StaffIndex({
             </div>
 
             {/* MODAL 1: ADD TEAM MEMBER */}
-            <Dialog open={addModalOpen} onOpenChange={setAddModalOpen}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-                            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                                <UserPlus className="h-4 w-4" />
+            <Dialog
+                open={addModalOpen}
+                onOpenChange={(open) => {
+                    setAddModalOpen(open);
+                    if (!open) {
+                        addForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="max-w-4xl w-[95vw] max-h-[90vh] flex flex-col p-0 overflow-hidden bg-card border border-border shadow-2xl">
+                    <DialogHeader className="p-6 pb-4 border-b border-border/80 bg-card shrink-0">
+                        <DialogTitle className="flex items-center gap-3 text-lg font-bold text-foreground">
+                            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <UserPlus className="h-5 w-5" />
                             </div>
-                            Register Team Member
+                            <div>
+                                <span>Register Team Member</span>
+                                <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                                    Create an account with either full Administrator privileges or Field Staff specialist access.
+                                </DialogDescription>
+                            </div>
                         </DialogTitle>
-                        <DialogDescription className="text-xs">
-                            Create an account with either full Administrator privileges or Field Staff specialist access.
-                        </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleCreateUser} className="space-y-4 pt-2">
-                        {/* Role selection radio buttons */}
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold">Access Role</Label>
-                            <div className="grid grid-cols-2 gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => addForm.setData('role', 'admin')}
-                                    className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
-                                        addForm.data.role === 'admin'
-                                            ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
-                                            : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
-                                    }`}
-                                >
-                                    <Shield className="h-4 w-4 text-[#010736] dark:text-[#FCF1D0]" />
-                                    <div>
-                                        <p className="text-xs font-bold leading-tight">Administrator</p>
-                                        <p className="text-[10px] text-muted-foreground">Full access</p>
-                                    </div>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => addForm.setData('role', 'staff')}
-                                    className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
-                                        addForm.data.role === 'staff'
-                                            ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
-                                            : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
-                                    }`}
-                                >
-                                    <UserCheck className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />
-                                    <div>
-                                        <p className="text-xs font-bold leading-tight">Staff Specialist</p>
-                                        <p className="text-[10px] text-muted-foreground">Field technician</p>
-                                    </div>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="add_name" className="text-xs font-bold">Full Name</Label>
-                            <Input
-                                id="add_name"
-                                value={addForm.data.name}
-                                onChange={(e) => addForm.setData('name', e.target.value)}
-                                placeholder="e.g. Alex Morgan"
-                                required
-                            />
-                            {addForm.errors.name && (
-                                <p className="text-xs text-destructive">{addForm.errors.name}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="add_email" className="text-xs font-bold">Email Address (Login)</Label>
-                            <Input
-                                id="add_email"
-                                type="email"
-                                value={addForm.data.email}
-                                onChange={(e) => addForm.setData('email', e.target.value)}
-                                placeholder="alex@hscreations.com.au"
-                                required
-                            />
-                            {addForm.errors.email && (
-                                <p className="text-xs text-destructive">{addForm.errors.email}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="add_password" className="text-xs font-bold">Initial Password</Label>
-                            <Input
-                                id="add_password"
-                                type="password"
-                                value={addForm.data.password}
-                                onChange={(e) => addForm.setData('password', e.target.value)}
-                                placeholder="Minimum 8 characters"
-                                required
-                            />
-                            {addForm.errors.password && (
-                                <p className="text-xs text-destructive">{addForm.errors.password}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="add_dept" className="text-xs font-bold">Department</Label>
-                                <Input
-                                    id="add_dept"
-                                    value={addForm.data.department}
-                                    onChange={(e) => addForm.setData('department', e.target.value)}
-                                    placeholder="e.g. Signage Production"
-                                />
-                            </div>
-
-                            {/* Department Quick Presets */}
-                            {departmentPresets.length > 0 && (
-                                <div className="pt-0.5">
-                                    <p className="text-[10px] font-semibold text-muted-foreground mb-1.5">Quick Department Presets:</p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {departmentPresets.map((preset) => {
-                                            const isSelected = addForm.data.department === preset;
-                                            return (
-                                                <button
-                                                    key={preset}
-                                                    type="button"
-                                                    onClick={() => addForm.setData('department', preset)}
-                                                    className={`px-2 py-0.5 text-[11px] rounded-md border transition-all ${
-                                                        isSelected
-                                                            ? 'border-primary bg-primary/10 text-primary font-bold'
-                                                            : 'border-border/60 bg-accent/20 text-muted-foreground hover:bg-accent hover:text-foreground'
-                                                    }`}
-                                                >
-                                                    {preset}
-                                                </button>
-                                            );
-                                        })}
+                    <form onSubmit={handleCreateUser} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+                            {/* Validation Error Alert Banner */}
+                            {Object.keys(addForm.errors).length > 0 && (
+                                <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive flex items-start gap-2.5">
+                                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                                    <div className="space-y-1">
+                                        <p className="font-bold">Unable to register team member. Please correct the following:</p>
+                                        <ul className="list-disc list-inside space-y-0.5 text-[11px]">
+                                            {Object.entries(addForm.errors).map(([field, err]) => (
+                                                <li key={field}>
+                                                    <span className="capitalize font-semibold">{field}:</span> {err}
+                                                </li>
+                                            ))}
+                                        </ul>
                                     </div>
                                 </div>
                             )}
-                        </div>
 
-                        {/* PERMISSION ALLOCATION / DUTIES MANAGEMENT */}
-                        <div className="pt-2 border-t border-border/80 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <Label className="text-xs font-bold flex items-center gap-1.5">
-                                        <Shield className="h-3.5 w-3.5 text-primary" />
-                                        <span>Duties & Permissions Management</span>
-                                    </Label>
-                                    <p className="text-[11px] text-muted-foreground">
-                                        Select the specific duties this member can perform.
-                                    </p>
-                                </div>
+                            {/* 2-Column Wide Grid */}
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                                {/* Left Column: Account Credentials & Details */}
+                                <div className="md:col-span-6 space-y-4">
+                                    {/* Role selection radio buttons */}
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs font-bold text-foreground">Access Role *</Label>
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => addForm.setData('role', 'admin')}
+                                                className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
+                                                    addForm.data.role === 'admin'
+                                                        ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
+                                                        : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
+                                                }`}
+                                            >
+                                                <div className="h-8 w-8 rounded-lg bg-[#010736]/10 dark:bg-[#FCF1D0]/10 flex items-center justify-center shrink-0">
+                                                    <Shield className="h-4 w-4 text-[#010736] dark:text-[#FCF1D0]" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs font-bold leading-tight">Administrator</p>
+                                                    <p className="text-[10px] text-muted-foreground mt-0.5">Full access</p>
+                                                </div>
+                                            </button>
 
-                                {addForm.data.role !== 'admin' && (
-                                    <div className="flex items-center gap-1 text-[11px]">
-                                        <button
-                                            type="button"
-                                            onClick={() => addForm.setData('permissions', availablePermissions.map((p) => p.key))}
-                                            className="px-2 py-0.5 rounded text-primary hover:bg-primary/10 font-semibold"
-                                        >
-                                            Select All
-                                        </button>
-                                        <span className="text-muted-foreground">|</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => addForm.setData('permissions', [])}
-                                            className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold"
-                                        >
-                                            Clear
-                                        </button>
-                                        <span className="text-muted-foreground">|</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => addForm.setData('permissions', defaultPermissions)}
-                                            className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold flex items-center gap-1"
-                                            title="Reset to default staff permissions"
-                                        >
-                                            <RotateCcw className="h-2.5 w-2.5" />
-                                            <span>Default</span>
-                                        </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => addForm.setData('role', 'staff')}
+                                                className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
+                                                    addForm.data.role === 'staff'
+                                                        ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
+                                                        : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
+                                                }`}
+                                            >
+                                                <div className="h-8 w-8 rounded-lg bg-[#22396F]/10 dark:bg-[#FCF1D0]/10 flex items-center justify-center shrink-0">
+                                                    <UserCheck className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs font-bold leading-tight">Staff Specialist</p>
+                                                    <p className="text-[10px] text-muted-foreground mt-0.5">Role duties</p>
+                                                </div>
+                                            </button>
+                                        </div>
                                     </div>
-                                )}
-                            </div>
 
-                            {addForm.data.role === 'admin' ? (
-                                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs flex items-center gap-2.5 text-red-700 dark:text-red-300">
-                                    <Lock className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-                                    <span>
-                                        <strong>Full Administrator Privileges:</strong> Administrators have unrestricted access to all actions, quotes, leads, settings, and staff management automatically.
-                                    </span>
-                                </div>
-                            ) : (
-                                <div className="max-h-56 overflow-y-auto space-y-3 pr-1 border border-border/60 rounded-xl p-2.5 bg-accent/10">
-                                    {Object.entries(permissionGroups).map(([groupName, perms]) => (
-                                        <div key={groupName} className="space-y-1.5">
-                                            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1">
-                                                <Layers className="h-3 w-3 text-primary/70" />
-                                                <span>{groupName}</span>
+                                    {/* Full Name */}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="add_name" className="text-xs font-bold text-foreground">
+                                            Full Name <span className="text-destructive">*</span>
+                                        </Label>
+                                        <Input
+                                            id="add_name"
+                                            value={addForm.data.name}
+                                            onChange={(e) => addForm.setData('name', e.target.value)}
+                                            placeholder="e.g. Alex Morgan"
+                                            className={addForm.errors.name ? 'border-destructive' : ''}
+                                            required
+                                        />
+                                        {addForm.errors.name && (
+                                            <p className="text-xs text-destructive font-medium">{addForm.errors.name}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Email Address */}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="add_email" className="text-xs font-bold text-foreground">
+                                            Email Address (Login) <span className="text-destructive">*</span>
+                                        </Label>
+                                        <div className="relative">
+                                            <Input
+                                                id="add_email"
+                                                type="email"
+                                                value={addForm.data.email}
+                                                onChange={(e) => addForm.setData('email', e.target.value)}
+                                                placeholder="alex@hscreations.com.au"
+                                                className={`pl-9 ${addForm.errors.email ? 'border-destructive' : ''}`}
+                                                required
+                                            />
+                                            <Mail className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        </div>
+                                        {addForm.errors.email && (
+                                            <p className="text-xs text-destructive font-medium">{addForm.errors.email}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Phone Number */}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="add_phone" className="text-xs font-bold text-foreground">
+                                            Phone Number <span className="text-muted-foreground font-normal">(Optional)</span>
+                                        </Label>
+                                        <div className="relative">
+                                            <Input
+                                                id="add_phone"
+                                                type="tel"
+                                                value={addForm.data.phone || ''}
+                                                onChange={(e) => addForm.setData('phone', e.target.value)}
+                                                placeholder="e.g. 0412 345 678"
+                                                className={`pl-9 ${addForm.errors.phone ? 'border-destructive' : ''}`}
+                                            />
+                                            <Phone className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        </div>
+                                        {addForm.errors.phone && (
+                                            <p className="text-xs text-destructive font-medium">{addForm.errors.phone}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Initial Password */}
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between">
+                                            <Label htmlFor="add_password" className="text-xs font-bold text-foreground">
+                                                Initial Password <span className="text-destructive">*</span>
+                                            </Label>
+                                            <span className="text-[10px] text-muted-foreground font-semibold">Min 8 characters</span>
+                                        </div>
+                                        <div className="relative">
+                                            <Input
+                                                id="add_password"
+                                                type={showAddPassword ? 'text' : 'password'}
+                                                value={addForm.data.password}
+                                                onChange={(e) => addForm.setData('password', e.target.value)}
+                                                placeholder="Enter initial password (min 8 chars)"
+                                                className={`pr-10 ${addForm.errors.password ? 'border-destructive' : ''}`}
+                                                required
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowAddPassword(!showAddPassword)}
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                                tabIndex={-1}
+                                                title={showAddPassword ? 'Hide password' : 'Show password'}
+                                            >
+                                                {showAddPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </button>
+                                        </div>
+                                        {addForm.errors.password ? (
+                                            <p className="text-xs text-destructive font-medium">{addForm.errors.password}</p>
+                                        ) : (
+                                            <p className="text-[10px] text-muted-foreground">The team member will use this initial password to sign in.</p>
+                                        )}
+                                    </div>
+
+                                    {/* Department */}
+                                    <div className="space-y-2">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="add_dept" className="text-xs font-bold text-foreground">
+                                                Department <span className="text-muted-foreground font-normal">(Optional)</span>
+                                            </Label>
+                                            <Input
+                                                id="add_dept"
+                                                value={addForm.data.department}
+                                                onChange={(e) => addForm.setData('department', e.target.value)}
+                                                placeholder="e.g. Signage Production"
+                                            />
+                                        </div>
+
+                                        {/* Department Quick Presets */}
+                                        {departmentPresets.length > 0 && (
+                                            <div className="pt-0.5">
+                                                <p className="text-[10px] font-semibold text-muted-foreground mb-1.5">Quick Department Presets:</p>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {departmentPresets.map((preset) => {
+                                                        const isSelected = addForm.data.department === preset;
+                                                        return (
+                                                            <button
+                                                                key={preset}
+                                                                type="button"
+                                                                onClick={() => addForm.setData('department', preset)}
+                                                                className={`px-2 py-0.5 text-[11px] rounded-md border transition-all ${
+                                                                    isSelected
+                                                                        ? 'border-primary bg-primary/10 text-primary font-bold'
+                                                                        : 'border-border/60 bg-accent/20 text-muted-foreground hover:bg-accent hover:text-foreground'
+                                                                }`}
+                                                            >
+                                                                {preset}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
                                             </div>
-                                            <div className="grid grid-cols-1 gap-1.5">
-                                                {perms.map((perm) => {
-                                                    const isChecked = addForm.data.permissions.includes(perm.key);
-                                                    return (
-                                                        <label
-                                                            key={perm.key}
-                                                            onClick={() =>
-                                                                togglePermission(
-                                                                    addForm.data.permissions,
-                                                                    (next) => addForm.setData('permissions', next),
-                                                                    perm.key
-                                                                )
-                                                            }
-                                                            className={`flex items-start gap-2.5 p-2 rounded-lg border text-left cursor-pointer transition-all select-none ${
-                                                                isChecked
-                                                                    ? 'border-primary/50 bg-primary/5 text-foreground'
-                                                                    : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent/40'
-                                                            }`}
-                                                        >
-                                                            <div className="pt-0.5">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={isChecked}
-                                                                    onChange={() => {}} // handled by label onClick
-                                                                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-                                                                />
-                                                            </div>
-                                                            <div className="min-w-0 flex-1">
-                                                                <p className="text-xs font-bold leading-snug text-foreground flex items-center justify-between">
-                                                                    <span>{perm.label}</span>
-                                                                </p>
-                                                                <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                                                                    {perm.description}
-                                                                </p>
-                                                            </div>
-                                                        </label>
-                                                    );
-                                                })}
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Right Column: Duties & Operational Permissions */}
+                                <div className="md:col-span-6 flex flex-col space-y-3">
+                                    <div className="flex items-center justify-between pb-1 border-b border-border/60">
+                                        <div>
+                                            <Label className="text-xs font-bold flex items-center gap-1.5 text-foreground">
+                                                <Shield className="h-3.5 w-3.5 text-primary" />
+                                                <span>Duties & Permissions</span>
+                                            </Label>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                {addForm.data.role === 'admin'
+                                                    ? 'All operational privileges unlocked'
+                                                    : `${addForm.data.permissions.length} of ${availablePermissions.length} duties granted`}
+                                            </p>
+                                        </div>
+
+                                        {addForm.data.role !== 'admin' && (
+                                            <div className="flex items-center gap-1 text-[11px]">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => addForm.setData('permissions', availablePermissions.map((p) => p.key))}
+                                                    className="px-2 py-0.5 rounded text-primary hover:bg-primary/10 font-semibold transition-colors"
+                                                >
+                                                    Select All
+                                                </button>
+                                                <span className="text-muted-foreground">|</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => addForm.setData('permissions', [])}
+                                                    className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold transition-colors"
+                                                >
+                                                    Clear
+                                                </button>
+                                                <span className="text-muted-foreground">|</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => addForm.setData('permissions', defaultPermissions)}
+                                                    className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold flex items-center gap-1 transition-colors"
+                                                    title="Reset to default staff permissions"
+                                                >
+                                                    <RotateCcw className="h-2.5 w-2.5" />
+                                                    <span>Default</span>
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {addForm.data.role === 'admin' ? (
+                                        <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 text-xs space-y-2 text-foreground">
+                                            <div className="flex items-center gap-2 font-bold text-primary">
+                                                <Shield className="h-4 w-4" />
+                                                <span>Full Administrator Privileges</span>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                                Administrators possess unrestricted access across all jobs, quotes, leads, materials, site photos, settings, and staff management automatically.
+                                            </p>
+                                            <div className="pt-2 border-t border-primary/10 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Quotes & Pricing</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Workflow Control</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Lead Conversion</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Staff Administration</span>
+                                                </div>
                                             </div>
                                         </div>
-                                    ))}
+                                    ) : (
+                                        <div className="max-h-[360px] overflow-y-auto space-y-3 pr-1.5 border border-border/70 rounded-xl p-3 bg-accent/10">
+                                            {Object.entries(permissionGroups).map(([groupName, perms]) => (
+                                                <div key={groupName} className="space-y-1.5">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1">
+                                                        <Layers className="h-3 w-3 text-primary/70" />
+                                                        <span>{groupName}</span>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 gap-1.5">
+                                                        {perms.map((perm) => {
+                                                            const isChecked = addForm.data.permissions.includes(perm.key);
+                                                            return (
+                                                                <label
+                                                                    key={perm.key}
+                                                                    onClick={() =>
+                                                                        togglePermission(
+                                                                            addForm.data.permissions,
+                                                                            (next) => addForm.setData('permissions', next),
+                                                                            perm.key
+                                                                        )
+                                                                    }
+                                                                    className={`flex items-start gap-2.5 p-2 rounded-lg border text-left cursor-pointer transition-all select-none ${
+                                                                        isChecked
+                                                                            ? 'border-primary/50 bg-primary/5 text-foreground'
+                                                                            : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent/40'
+                                                                    }`}
+                                                                >
+                                                                    <div className="pt-0.5">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={isChecked}
+                                                                            onChange={() => {}} // handled by label onClick
+                                                                            className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <p className="text-xs font-bold leading-snug text-foreground flex items-center justify-between">
+                                                                            <span>{perm.label}</span>
+                                                                        </p>
+                                                                        <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
+                                                                            {perm.description}
+                                                                        </p>
+                                                                    </div>
+                                                                </label>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                            </div>
                         </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setAddModalOpen(false)}
-                                disabled={addForm.processing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="glow" disabled={addForm.processing}>
-                                {addForm.processing ? 'Registering...' : 'Register User'}
-                            </Button>
-                        </DialogFooter>
+                        {/* Sticky Dialog Footer */}
+                        <div className="p-4 px-6 border-t border-border/80 bg-card shrink-0 flex items-center justify-between gap-3">
+                            <p className="text-[11px] text-muted-foreground hidden sm:block">
+                                Account will be active immediately upon registration.
+                            </p>
+                            <div className="flex items-center gap-2.5 ml-auto">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setAddModalOpen(false)}
+                                    disabled={addForm.processing}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="submit" variant="glow" disabled={addForm.processing} className="min-w-[130px]">
+                                    {addForm.processing ? (
+                                        <span className="flex items-center gap-1.5">
+                                            <span className="h-3.5 w-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                                            Registering...
+                                        </span>
+                                    ) : (
+                                        <span className="flex items-center gap-1.5">
+                                            <UserPlus className="h-4 w-4" />
+                                            Register User
+                                        </span>
+                                    )}
+                                </Button>
+                            </div>
+                        </div>
                     </form>
                 </DialogContent>
             </Dialog>
 
             {/* MODAL 2: EDIT USER DETAILS & PERMISSIONS */}
-            <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-                            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                                <Edit2 className="h-4 w-4" />
+            <Dialog
+                open={editModalOpen}
+                onOpenChange={(open) => {
+                    setEditModalOpen(open);
+                    if (!open) {
+                        editForm.clearErrors();
+                    }
+                }}
+            >
+                <DialogContent className="max-w-4xl w-[95vw] max-h-[90vh] flex flex-col p-0 overflow-hidden bg-card border border-border shadow-2xl">
+                    <DialogHeader className="p-6 pb-4 border-b border-border/80 bg-card shrink-0">
+                        <DialogTitle className="flex items-center gap-3 text-lg font-bold text-foreground">
+                            <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <Edit2 className="h-5 w-5" />
                             </div>
-                            Edit User & Permissions
+                            <div>
+                                <span>Edit User & Permissions</span>
+                                <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                                    Modify credentials, access role, or set a new password for {editingUser?.name}.
+                                </DialogDescription>
+                            </div>
                         </DialogTitle>
-                        <DialogDescription className="text-xs">
-                            Modify credentials, access role, or set a new password for {editingUser?.name}.
-                        </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleUpdateUser} className="space-y-4 pt-2">
-                        {/* Role selection radio buttons */}
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold">Assigned Role</Label>
-                            <div className="grid grid-cols-2 gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => editForm.setData('role', 'admin')}
-                                    className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
-                                        editForm.data.role === 'admin'
-                                            ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
-                                            : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
-                                    }`}
-                                >
-                                    <Shield className="h-4 w-4 text-[#010736] dark:text-[#FCF1D0]" />
-                                    <div>
-                                        <p className="text-xs font-bold leading-tight">Administrator</p>
-                                        <p className="text-[10px] text-muted-foreground">Full access</p>
-                                    </div>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => editForm.setData('role', 'staff')}
-                                    className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
-                                        editForm.data.role === 'staff'
-                                            ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
-                                            : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
-                                    }`}
-                                >
-                                    <UserCheck className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />
-                                    <div>
-                                        <p className="text-xs font-bold leading-tight">Staff Specialist</p>
-                                        <p className="text-[10px] text-muted-foreground">Field technician</p>
-                                    </div>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="edit_name" className="text-xs font-bold">Full Name</Label>
-                            <Input
-                                id="edit_name"
-                                value={editForm.data.name}
-                                onChange={(e) => editForm.setData('name', e.target.value)}
-                                required
-                            />
-                            {editForm.errors.name && (
-                                <p className="text-xs text-destructive">{editForm.errors.name}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="edit_email" className="text-xs font-bold">Email Address</Label>
-                            <Input
-                                id="edit_email"
-                                type="email"
-                                value={editForm.data.email}
-                                onChange={(e) => editForm.setData('email', e.target.value)}
-                                required
-                            />
-                            {editForm.errors.email && (
-                                <p className="text-xs text-destructive">{editForm.errors.email}</p>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="edit_dept" className="text-xs font-bold">Department</Label>
-                                <Input
-                                    id="edit_dept"
-                                    value={editForm.data.department}
-                                    onChange={(e) => editForm.setData('department', e.target.value)}
-                                    placeholder="e.g. Signage Production"
-                                />
-                            </div>
-
-                            {/* Department Quick Presets */}
-                            {departmentPresets.length > 0 && (
-                                <div className="pt-0.5">
-                                    <p className="text-[10px] font-semibold text-muted-foreground mb-1.5">Quick Department Presets:</p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {departmentPresets.map((preset) => {
-                                            const isSelected = editForm.data.department === preset;
-                                            return (
-                                                <button
-                                                    key={preset}
-                                                    type="button"
-                                                    onClick={() => editForm.setData('department', preset)}
-                                                    className={`px-2 py-0.5 text-[11px] rounded-md border transition-all ${
-                                                        isSelected
-                                                            ? 'border-primary bg-primary/10 text-primary font-bold'
-                                                            : 'border-border/60 bg-accent/20 text-muted-foreground hover:bg-accent hover:text-foreground'
-                                                    }`}
-                                                >
-                                                    {preset}
-                                                </button>
-                                            );
-                                        })}
+                    <form onSubmit={handleUpdateUser} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+                            {/* Validation Error Alert Banner */}
+                            {Object.keys(editForm.errors).length > 0 && (
+                                <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-xs text-destructive flex items-start gap-2.5">
+                                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                                    <div className="space-y-1">
+                                        <p className="font-bold">Unable to save user changes. Please correct the following:</p>
+                                        <ul className="list-disc list-inside space-y-0.5 text-[11px]">
+                                            {Object.entries(editForm.errors).map(([field, err]) => (
+                                                <li key={field}>
+                                                    <span className="capitalize font-semibold">{field}:</span> {err}
+                                                </li>
+                                            ))}
+                                        </ul>
                                     </div>
                                 </div>
                             )}
-                        </div>
 
-                        {/* PERMISSION ALLOCATION / DUTIES MANAGEMENT */}
-                        <div className="pt-2 border-t border-border/80 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <Label className="text-xs font-bold flex items-center gap-1.5">
-                                        <Shield className="h-3.5 w-3.5 text-primary" />
-                                        <span>Duties & Permissions Management</span>
-                                    </Label>
-                                    <p className="text-[11px] text-muted-foreground">
-                                        Tick the specific duties this member can perform.
-                                    </p>
-                                </div>
+                            {/* 2-Column Wide Grid */}
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                                {/* Left Column: Account Credentials & Details */}
+                                <div className="md:col-span-6 space-y-4">
+                                    {/* Role selection radio buttons */}
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs font-bold text-foreground">Assigned Role *</Label>
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => editForm.setData('role', 'admin')}
+                                                className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
+                                                    editForm.data.role === 'admin'
+                                                        ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 text-foreground ring-1 ring-[#010736]'
+                                                        : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
+                                                }`}
+                                            >
+                                                <div className="h-8 w-8 rounded-lg bg-[#010736]/10 dark:bg-[#FCF1D0]/10 flex items-center justify-center shrink-0">
+                                                    <Shield className="h-4 w-4 text-[#010736] dark:text-[#FCF1D0]" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs font-bold leading-tight">Administrator</p>
+                                                    <p className="text-[10px] text-muted-foreground mt-0.5">Full access</p>
+                                                </div>
+                                            </button>
 
-                                {editForm.data.role !== 'admin' && (
-                                    <div className="flex items-center gap-1 text-[11px]">
-                                        <button
-                                            type="button"
-                                            onClick={() => editForm.setData('permissions', availablePermissions.map((p) => p.key))}
-                                            className="px-2 py-0.5 rounded text-primary hover:bg-primary/10 font-semibold"
-                                        >
-                                            Select All
-                                        </button>
-                                        <span className="text-muted-foreground">|</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => editForm.setData('permissions', [])}
-                                            className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold"
-                                        >
-                                            Clear
-                                        </button>
-                                        <span className="text-muted-foreground">|</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => editForm.setData('permissions', defaultPermissions)}
-                                            className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold flex items-center gap-1"
-                                            title="Reset to default staff permissions"
-                                        >
-                                            <RotateCcw className="h-2.5 w-2.5" />
-                                            <span>Default</span>
-                                        </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => editForm.setData('role', 'staff')}
+                                                className={`p-3 rounded-xl border text-left transition-all flex items-center gap-2.5 ${
+                                                    editForm.data.role === 'staff'
+                                                        ? 'border-[#22396F] bg-[#22396F]/10 text-foreground ring-1 ring-[#22396F]'
+                                                        : 'border-border/80 bg-accent/20 text-muted-foreground hover:bg-accent/40'
+                                                }`}
+                                            >
+                                                <div className="h-8 w-8 rounded-lg bg-[#22396F]/10 dark:bg-[#FCF1D0]/10 flex items-center justify-center shrink-0">
+                                                    <UserCheck className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-xs font-bold leading-tight">Staff Specialist</p>
+                                                    <p className="text-[10px] text-muted-foreground mt-0.5">Role duties</p>
+                                                </div>
+                                            </button>
+                                        </div>
                                     </div>
-                                )}
-                            </div>
 
-                            {editForm.data.role === 'admin' ? (
-                                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs flex items-center gap-2.5 text-red-700 dark:text-red-300">
-                                    <Lock className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-                                    <span>
-                                        <strong>Full Administrator Privileges:</strong> Administrators have unrestricted access to all actions, quotes, leads, settings, and staff management automatically.
-                                    </span>
-                                </div>
-                            ) : (
-                                <div className="max-h-56 overflow-y-auto space-y-3 pr-1 border border-border/60 rounded-xl p-2.5 bg-accent/10">
-                                    {Object.entries(permissionGroups).map(([groupName, perms]) => (
-                                        <div key={groupName} className="space-y-1.5">
-                                            <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1">
-                                                <Layers className="h-3 w-3 text-primary/70" />
-                                                <span>{groupName}</span>
+                                    {/* Full Name */}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="edit_name" className="text-xs font-bold text-foreground">
+                                            Full Name <span className="text-destructive">*</span>
+                                        </Label>
+                                        <Input
+                                            id="edit_name"
+                                            value={editForm.data.name}
+                                            onChange={(e) => editForm.setData('name', e.target.value)}
+                                            placeholder="e.g. Alex Morgan"
+                                            className={editForm.errors.name ? 'border-destructive' : ''}
+                                            required
+                                        />
+                                        {editForm.errors.name && (
+                                            <p className="text-xs text-destructive font-medium">{editForm.errors.name}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Email Address */}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="edit_email" className="text-xs font-bold text-foreground">
+                                            Email Address <span className="text-destructive">*</span>
+                                        </Label>
+                                        <div className="relative">
+                                            <Input
+                                                id="edit_email"
+                                                type="email"
+                                                value={editForm.data.email}
+                                                onChange={(e) => editForm.setData('email', e.target.value)}
+                                                placeholder="alex@hscreations.com.au"
+                                                className={`pl-9 ${editForm.errors.email ? 'border-destructive' : ''}`}
+                                                required
+                                            />
+                                            <Mail className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        </div>
+                                        {editForm.errors.email && (
+                                            <p className="text-xs text-destructive font-medium">{editForm.errors.email}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Phone Number */}
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="edit_phone" className="text-xs font-bold text-foreground">
+                                            Phone Number <span className="text-muted-foreground font-normal">(Optional)</span>
+                                        </Label>
+                                        <div className="relative">
+                                            <Input
+                                                id="edit_phone"
+                                                type="tel"
+                                                value={editForm.data.phone || ''}
+                                                onChange={(e) => editForm.setData('phone', e.target.value)}
+                                                placeholder="e.g. 0412 345 678"
+                                                className={`pl-9 ${editForm.errors.phone ? 'border-destructive' : ''}`}
+                                            />
+                                            <Phone className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        </div>
+                                        {editForm.errors.phone && (
+                                            <p className="text-xs text-destructive font-medium">{editForm.errors.phone}</p>
+                                        )}
+                                    </div>
+
+                                    {/* New Password (Optional) */}
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between">
+                                            <Label htmlFor="edit_password" className="text-xs font-bold text-foreground">
+                                                Reset Password <span className="text-muted-foreground font-normal">(Optional)</span>
+                                            </Label>
+                                            <span className="text-[10px] text-muted-foreground font-semibold">Leave blank to keep current</span>
+                                        </div>
+                                        <div className="relative">
+                                            <Input
+                                                id="edit_password"
+                                                type={showEditPassword ? 'text' : 'password'}
+                                                value={editForm.data.password}
+                                                onChange={(e) => editForm.setData('password', e.target.value)}
+                                                placeholder="Enter new password (min 8 chars)"
+                                                className={`pr-10 ${editForm.errors.password ? 'border-destructive' : ''}`}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowEditPassword(!showEditPassword)}
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                                tabIndex={-1}
+                                                title={showEditPassword ? 'Hide password' : 'Show password'}
+                                            >
+                                                {showEditPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </button>
+                                        </div>
+                                        {editForm.errors.password && (
+                                            <p className="text-xs text-destructive font-medium">{editForm.errors.password}</p>
+                                        )}
+                                    </div>
+
+                                    {/* Department */}
+                                    <div className="space-y-2">
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="edit_dept" className="text-xs font-bold text-foreground">
+                                                Department <span className="text-muted-foreground font-normal">(Optional)</span>
+                                            </Label>
+                                            <Input
+                                                id="edit_dept"
+                                                value={editForm.data.department}
+                                                onChange={(e) => editForm.setData('department', e.target.value)}
+                                                placeholder="e.g. Signage Production"
+                                            />
+                                        </div>
+
+                                        {/* Department Quick Presets */}
+                                        {departmentPresets.length > 0 && (
+                                            <div className="pt-0.5">
+                                                <p className="text-[10px] font-semibold text-muted-foreground mb-1.5">Quick Department Presets:</p>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {departmentPresets.map((preset) => {
+                                                        const isSelected = editForm.data.department === preset;
+                                                        return (
+                                                            <button
+                                                                key={preset}
+                                                                type="button"
+                                                                onClick={() => editForm.setData('department', preset)}
+                                                                className={`px-2 py-0.5 text-[11px] rounded-md border transition-all ${
+                                                                    isSelected
+                                                                        ? 'border-primary bg-primary/10 text-primary font-bold'
+                                                                        : 'border-border/60 bg-accent/20 text-muted-foreground hover:bg-accent hover:text-foreground'
+                                                                }`}
+                                                            >
+                                                                {preset}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
                                             </div>
-                                            <div className="grid grid-cols-1 gap-1.5">
-                                                {perms.map((perm) => {
-                                                    const isChecked = editForm.data.permissions.includes(perm.key);
-                                                    return (
-                                                        <label
-                                                            key={perm.key}
-                                                            onClick={() =>
-                                                                togglePermission(
-                                                                    editForm.data.permissions,
-                                                                    (next) => editForm.setData('permissions', next),
-                                                                    perm.key
-                                                                )
-                                                            }
-                                                            className={`flex items-start gap-2.5 p-2 rounded-lg border text-left cursor-pointer transition-all select-none ${
-                                                                isChecked
-                                                                    ? 'border-primary/50 bg-primary/5 text-foreground'
-                                                                    : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent/40'
-                                                            }`}
-                                                        >
-                                                            <div className="pt-0.5">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={isChecked}
-                                                                    onChange={() => {}} // handled by label onClick
-                                                                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-                                                                />
-                                                            </div>
-                                                            <div className="min-w-0 flex-1">
-                                                                <p className="text-xs font-bold leading-snug text-foreground flex items-center justify-between">
-                                                                    <span>{perm.label}</span>
-                                                                </p>
-                                                                <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                                                                    {perm.description}
-                                                                </p>
-                                                            </div>
-                                                        </label>
-                                                    );
-                                                })}
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Right Column: Duties & Permissions Management */}
+                                <div className="md:col-span-6 flex flex-col space-y-3">
+                                    <div className="flex items-center justify-between pb-1 border-b border-border/60">
+                                        <div>
+                                            <Label className="text-xs font-bold flex items-center gap-1.5 text-foreground">
+                                                <Shield className="h-3.5 w-3.5 text-primary" />
+                                                <span>Duties & Permissions</span>
+                                            </Label>
+                                            <p className="text-[11px] text-muted-foreground">
+                                                {editForm.data.role === 'admin'
+                                                    ? 'All operational privileges unlocked'
+                                                    : `${editForm.data.permissions.length} of ${availablePermissions.length} duties granted`}
+                                            </p>
+                                        </div>
+
+                                        {editForm.data.role !== 'admin' && (
+                                            <div className="flex items-center gap-1 text-[11px]">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => editForm.setData('permissions', availablePermissions.map((p) => p.key))}
+                                                    className="px-2 py-0.5 rounded text-primary hover:bg-primary/10 font-semibold transition-colors"
+                                                >
+                                                    Select All
+                                                </button>
+                                                <span className="text-muted-foreground">|</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => editForm.setData('permissions', [])}
+                                                    className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold transition-colors"
+                                                >
+                                                    Clear
+                                                </button>
+                                                <span className="text-muted-foreground">|</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => editForm.setData('permissions', defaultPermissions)}
+                                                    className="px-2 py-0.5 rounded text-muted-foreground hover:bg-muted font-semibold flex items-center gap-1 transition-colors"
+                                                    title="Reset to default staff permissions"
+                                                >
+                                                    <RotateCcw className="h-2.5 w-2.5" />
+                                                    <span>Default</span>
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {editForm.data.role === 'admin' ? (
+                                        <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 text-xs space-y-2 text-foreground">
+                                            <div className="flex items-center gap-2 font-bold text-primary">
+                                                <Shield className="h-4 w-4" />
+                                                <span>Full Administrator Privileges</span>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground leading-relaxed">
+                                                Administrators possess unrestricted access across all jobs, quotes, leads, materials, site photos, settings, and staff management automatically.
+                                            </p>
+                                            <div className="pt-2 border-t border-primary/10 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Quotes & Pricing</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Workflow Control</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Lead Conversion</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Check className="h-3 w-3 text-emerald-600" />
+                                                    <span>Staff Administration</span>
+                                                </div>
                                             </div>
                                         </div>
-                                    ))}
+                                    ) : (
+                                        <div className="max-h-[360px] overflow-y-auto space-y-3 pr-1.5 border border-border/70 rounded-xl p-3 bg-accent/10">
+                                            {Object.entries(permissionGroups).map(([groupName, perms]) => (
+                                                <div key={groupName} className="space-y-1.5">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1 flex items-center gap-1">
+                                                        <Layers className="h-3 w-3 text-primary/70" />
+                                                        <span>{groupName}</span>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 gap-1.5">
+                                                        {perms.map((perm) => {
+                                                            const isChecked = editForm.data.permissions.includes(perm.key);
+                                                            return (
+                                                                <label
+                                                                    key={perm.key}
+                                                                    onClick={() =>
+                                                                        togglePermission(
+                                                                            editForm.data.permissions,
+                                                                            (next) => editForm.setData('permissions', next),
+                                                                            perm.key
+                                                                        )
+                                                                    }
+                                                                    className={`flex items-start gap-2.5 p-2 rounded-lg border text-left cursor-pointer transition-all select-none ${
+                                                                        isChecked
+                                                                            ? 'border-primary/50 bg-primary/5 text-foreground'
+                                                                            : 'border-border/50 bg-card/60 text-muted-foreground hover:bg-accent/40'
+                                                                    }`}
+                                                                >
+                                                                    <div className="pt-0.5">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={isChecked}
+                                                                            onChange={() => {}} // handled by label onClick
+                                                                            className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <p className="text-xs font-bold leading-snug text-foreground flex items-center justify-between">
+                                                                            <span>{perm.label}</span>
+                                                                        </p>
+                                                                        <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
+                                                                            {perm.description}
+                                                                        </p>
+                                                                    </div>
+                                                                </label>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                            </div>
                         </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setEditModalOpen(false)}
-                                disabled={editForm.processing}
-                            >
-                                Cancel
-                            </Button>
-                            <Button type="submit" variant="glow" disabled={editForm.processing}>
-                                {editForm.processing ? 'Saving Changes...' : 'Save Changes'}
-                            </Button>
-                        </DialogFooter>
+                        {/* Sticky Dialog Footer */}
+                        <div className="p-4 px-6 border-t border-border/80 bg-card shrink-0 flex items-center justify-between gap-3">
+                            <p className="text-[11px] text-muted-foreground hidden sm:block">
+                                Updates take effect immediately across all sessions.
+                            </p>
+                            <div className="flex items-center gap-2.5 ml-auto">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setEditModalOpen(false)}
+                                    disabled={editForm.processing}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="submit" variant="glow" disabled={editForm.processing} className="min-w-[130px]">
+                                    {editForm.processing ? (
+                                        <span className="flex items-center gap-1.5">
+                                            <span className="h-3.5 w-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                                            Saving Changes...
+                                        </span>
+                                    ) : (
+                                        <span className="flex items-center gap-1.5">
+                                            <Check className="h-4 w-4" />
+                                            Save Changes
+                                        </span>
+                                    )}
+                                </Button>
+                            </div>
+                        </div>
                     </form>
                 </DialogContent>
             </Dialog>

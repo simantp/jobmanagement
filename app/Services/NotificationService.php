@@ -254,6 +254,55 @@ class NotificationService
     }
 
     /**
+     * Notify when client approves a design proof online.
+     */
+    public static function notifyDesignApproved(JobTicket $job, string $clientName, ?string $proofNumber = null, ?User $actor = null): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+        $approver = $actor ? $actor->name : $clientName;
+        $proofText = $proofNumber ? "Design Proof #{$proofNumber}" : 'Design proof';
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: $actor,
+            type: 'design_approved',
+            title: "Design Approved for Job #{$job->job_number}",
+            message: "{$approver} officially approved the {$proofText} for {$job->client_name}.",
+            actionUrl: $actionUrl,
+            data: [
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+                'proof_number' => $proofNumber,
+            ]
+        );
+    }
+
+    /**
+     * Notify when client requests changes or asks for review on a design proof.
+     */
+    public static function notifyDesignChangesRequested(JobTicket $job, string $clientName, string $feedback, ?string $proofNumber = null): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+        $snippet = Str::limit($feedback, 80, '...');
+        $proofText = $proofNumber ? "Proof #{$proofNumber}" : 'Design Proof';
+
+        self::notifyJobEvent(
+            job: $job,
+            actor: null,
+            type: 'design_changes_requested',
+            title: "Design Changes Requested: #{$job->job_number}",
+            message: "Client {$clientName} requested changes on {$proofText}: \"{$snippet}\"",
+            actionUrl: $actionUrl,
+            data: [
+                'job_number' => $job->job_number,
+                'client_name' => $job->client_name,
+                'proof_number' => $proofNumber,
+                'feedback' => $feedback,
+            ]
+        );
+    }
+
+    /**
      * Notify when a lead is converted into a confirmed job.
      */
     public static function notifyLeadConverted(JobTicket $job, User $actor): void

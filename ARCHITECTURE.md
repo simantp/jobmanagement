@@ -148,7 +148,37 @@ To streamline client pricing and sign-offs directly associated with jobs:
 
 ---
 
-## 5. Hosting & Infrastructure Constraints
+## 10. Geospatial Travel Estimation Architecture
+
+1. **Office Headquarter Configuration**:
+   - The primary origin is determined via `TravelTimeService::getOfficeAddress()`, which reads from cached company settings (`hs_company_settings`), application configuration (`config('app.office_address')`), or `.env` (`OFFICE_HEADQUARTER_ADDRESS`: `74A Belmore Rd, Riverwood NSW 2210, Australia`).
+   - Fast-path cached coordinates for headquarters (`lat: -33.9521109, lon: 151.0522176`) ensure zero-latency resolution for default routes.
+2. **Geocoding & Address Resolution Pipeline**:
+   - Uses OpenStreetMap **Nominatim** API with custom User-Agent headers, automated address sanitization (stripping suite/unit/floor tokens that confuse geocoders), and 7-day memory cache.
+   - Supports direct GPS coordinate input (`lat, lon`).
+3. **Multi-Modal Routing Engine**:
+   - **Driving**: Open Source Routing Machine (OSRM) driving network calculating accurate road vector duration, distance, and road summary.
+   - **Walking**: OpenStreetMap Foot router calculating dedicated pedestrian pathways and sidewalk duration.
+   - **Fault-Tolerant Fallbacks**: Automatic mathematical road network circuity models and standard 4.8 km/h pedestrian pace if remote routing services time out.
+   - **Navigation Deep-Linking**: Live dynamic links to Google Maps driving and walking directions.
+
+---
+
+## 12. Workflow Stage Transition Auditing & Real-Time Sydney Clock Architecture
+
+1. **Workflow Stage Transition Tracking (`JobStageHistory.php`)**:
+   - **Lifecycle Management**: Whenever a job advances or updates workflow stages (`JobTicket::transitionToStage()`), the currently open stage history record is automatically closed with an `exited_at` timestamp and calculated duration in seconds (`duration_seconds`) and hours (`duration_hours`).
+   - **Immediate Inception**: When any new job ticket is created, an Eloquent `created` hook seeds the initial stage history record, guaranteeing contiguous historical coverage for every job.
+   - **Eager-Loaded Timeline**: `JobTicketController::show` eager-loads `stageHistories.stage` and `stageHistories.user` chronologically, supplying `JobStageHistoryTable.tsx` with all timestamps, active/elapsed duration calculations, author notes, and cumulative project lifecycle hours.
+
+2. **Real-Time Sydney, Australia Topbar Clock (`SydneyClock.tsx`)**:
+   - **Timezone Native**: Operates using `Intl.DateTimeFormat` configured with `'Australia/Sydney'`, automatically handling Australian Eastern Standard Time (AEST, UTC+10) and Australian Eastern Daylight Time (AEDT, UTC+11) transitions.
+   - **Sub-Second Tick**: `setInterval` updates state every 1000ms with monospace font tokens preventing horizontal layout shifts.
+   - **Brand Cohesion**: Encased in solid high-contrast brand styling with live pulsing status indicator on both desktop and mobile app headers.
+
+---
+
+## 13. Hosting & Infrastructure Constraints
 
 1. **PHP Environment**: Requires PHP 8.5+ with `pdo_sqlite` or `pdo_mysql`, `mbstring`, `fileinfo`, `openssl`, and `tokenizer` extensions.
 2. **File Storage**: `storage/app/public` must be symbolically linked to `public/storage` via `php artisan storage:link`.
