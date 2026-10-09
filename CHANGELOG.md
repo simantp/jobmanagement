@@ -30,6 +30,12 @@ All notable changes and implementation steps are documented in this file.
   - Integrated into the desktop topbar of `AppLayout.tsx` with a live pulsing emerald dot, clock icon, and monospace time tokens to prevent layout shifts.
   - Compact Sydney clock widget embedded in the mobile top drawer header.
 
+### Default 115% Browser View Display Engine
+- **Calibrated Root Font & View Scaling (`app.css`)**:
+  - Configured `html { font-size: 115%; }` in `resources/css/app.css` to render the entire application at a comfortable **115% browser view as default**.
+  - Scales all rem-based typography, spacing, padding, component heights, modals, sidebars, tables, and buttons by 1.15x while maintaining full responsiveness and sharp borders across all devices and zoom levels.
+  - Recompiled production frontend assets (`npm run build`) and regenerated offline deployment archives (`hscreations_core.zip` and `public_html.zip`).
+
 ### Quality Assurance & Automated Testing
 - Added [`tests/Feature/StageHistoryTest.php`](file:///d:/jobmanagement/tests/Feature/StageHistoryTest.php) with 4 feature tests covering initial stage history creation, transition closing & duration computation, update-stage endpoint recording, and show page eager loading.
 - All 179 PHPUnit feature tests passing with 0 failures (`php artisan test`).

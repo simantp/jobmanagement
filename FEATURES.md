@@ -27,7 +27,7 @@
 | **Workflow Stage Dropdown & Confirmation Modal** | Prominent controller with mandatory confirmation modal, user authentication tick, optional audit notes, client email dispatch, and sent mail viewer | ✅ Completed | All Users |
 | **Workflow Stages Admin Management** | Dedicated Admin panel to add, edit, reorder via up/down controls, delete with active job safeguards | ✅ Completed | Admin |
 | **Full Team & User Access Control** | Manage both Administrators and Staff Specialists, create admins, promote/demote roles, reset passwords, delete users, and search | ✅ Completed | Admin |
-| **High-Density 75% Zoom Display Engine** | Calibrated 80% root font scaling matching 75% browser zoom view across all rem-based typography, tables, and cards | ✅ Completed | All Users |
+| **Optimized 115% Zoom Display Engine** | Calibrated 115% root font scaling matching 115% browser zoom view as default across all rem-based typography, components, tables, sidebars, and cards | ✅ Completed | All Users |
 | **Universal Ticket Assignment** | Both Administrators and Staff can be assigned to jobs and leads, self-assign, and toggle My Jobs vs All Jobs | ✅ Completed | All Users |
 | **Resilient Timeline Updates Engine** | Nullable note text with smart auto-caption fallbacks for photo-only and hours-only submissions, 25MB photo support, and inline error feedback | ✅ Completed | All Users |
 | **Streamlined Job Action Header** | Clean header action bar focusing exclusively on Workflow Stage Dropdown, Edit, and Delete | ✅ Completed | All Users |

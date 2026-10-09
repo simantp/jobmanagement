@@ -62,7 +62,7 @@
 
 @layer base {
     html {
-        font-size: 80%; /* Calibrated to match 75%-80% browser zoom view across all rem-based typography & spacing */
+        font-size: 115%; /* Calibrated to match 115% browser zoom view across all rem-based typography & spacing */
         -webkit-text-size-adjust: 100%;
     }
     * {
