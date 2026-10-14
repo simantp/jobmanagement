@@ -19,6 +19,7 @@ import {
 import { formatDate } from '@/lib/utils';
 import { StatusBadge, PriorityBadge } from '@/Components/ui/badge';
 import { PhotoLightbox } from '@/Components/PhotoLightbox';
+import { ThemeToggle } from '@/Components/ThemeToggle';
 
 interface PublicTrackingProps {
     job: JobTicket;
@@ -67,6 +68,9 @@ export default function PublicTracking({
                     </div>
 
                     <div className="flex items-center gap-2">
+                        <div className="p-0.5 rounded-full bg-white/10 border border-white/20">
+                            <ThemeToggle />
+                        </div>
                         <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-[#0D1C42] border border-[#22396F] text-[#FCF1D0]">
                             {job.job_number}
                         </span>

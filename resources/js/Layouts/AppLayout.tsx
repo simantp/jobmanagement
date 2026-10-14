@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import React, { useEffect, useState, useRef } from 'react';
+import { Link, usePage, router } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import {
     LayoutDashboard,
@@ -29,12 +29,13 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 import { SydneyClock } from '@/Components/SydneyClock';
-import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import { Button } from '@/Components/ui/button';
 import { BrandLogo, BrandIcon } from '@/Components/BrandLogo';
 import { ProfileModal } from '@/Components/ProfileModal';
 import { NotificationCenter } from '@/Components/NotificationCenter';
 import { ChatDrawer } from '@/Components/ChatDrawer';
+import { AuthTransitionOverlay } from '@/Components/AuthTransitionOverlay';
 import { usePanelTheme } from '@/lib/panelTheme';
 import {
     DropdownMenu,
@@ -63,8 +64,16 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
     const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
     const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
     const [initialChatChannel, setInitialChatChannel] = useState<number | null>(null);
-    const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+    const [isSigningOut, setIsSigningOut] = useState(false);
+    const [theme, setTheme] = useState<'light' | 'dark'>('light');
     const { themeConfig } = usePanelTheme();
+
+    const handleSignOut = () => {
+        setIsSigningOut(true);
+        router.post(route('logout'), {}, {
+            onError: () => setIsSigningOut(false),
+        });
+    };
 
     // Dynamically apply brandTheme variables whenever updated from server
     useEffect(() => {
@@ -76,6 +85,78 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
             if (brandTheme.cream) root.style.setProperty('--brand-cream', brandTheme.cream);
         }
     }, [brandTheme]);
+
+    // Smart Android Hardware / Gesture Back Button Handling for Mobile PWA
+    const [backToastVisible, setBackToastVisible] = useState(false);
+    const lastBackPressTimeRef = useRef<number>(0);
+    const hasPushedPwaRootRef = useRef<boolean>(false);
+
+    // Push history state whenever a drawer or modal opens so pressing back closes it first
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        if (chatDrawerOpen || mobileOpen || profileModalOpen || notificationCenterOpen) {
+            window.history.pushState({ hsModalOpen: true }, '', window.location.href);
+        }
+    }, [chatDrawerOpen, mobileOpen, profileModalOpen, notificationCenterOpen]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        // Ensure a history state entry exists on the root/dashboard to prevent immediate exit
+        if (!hasPushedPwaRootRef.current) {
+            hasPushedPwaRootRef.current = true;
+            window.history.pushState({ hsAppRoot: true }, '', window.location.href);
+        }
+
+        const handlePopState = (e: PopStateEvent) => {
+            // 1. If Chat Drawer is open, close it instead of exiting the app
+            if (chatDrawerOpen) {
+                setChatDrawerOpen(false);
+                return;
+            }
+            // 2. If Mobile Sidebar Menu is open, close it
+            if (mobileOpen) {
+                setMobileOpen(false);
+                return;
+            }
+            // 3. If Profile Modal is open, close it
+            if (profileModalOpen) {
+                setProfileModalOpen(false);
+                return;
+            }
+            // 4. If Notification Center is open, close it
+            if (notificationCenterOpen) {
+                setNotificationCenterOpen(false);
+                return;
+            }
+            // 5. If any modal dialog in DOM is open, trigger its close button
+            const openDialogClose = document.querySelector('[role="dialog"] button[aria-label="Close"], [role="dialog"] button.close-modal') as HTMLElement;
+            if (openDialogClose) {
+                openDialogClose.click();
+                return;
+            }
+
+            // 6. If at the dashboard or root path, intercept back press and require double tap to exit
+            const isRootPage = window.location.pathname === '/dashboard' || window.location.pathname === '/' || window.location.pathname.endsWith('/dashboard');
+            if (isRootPage) {
+                const now = Date.now();
+                if (now - lastBackPressTimeRef.current < 2500) {
+                    // Allowed double tap within 2.5s: minimize/exit app
+                    return;
+                }
+
+                // First back press: prevent close, re-push root state and show toast
+                lastBackPressTimeRef.current = now;
+                setBackToastVisible(true);
+                setTimeout(() => setBackToastVisible(false), 2400);
+
+                window.history.pushState({ hsAppRoot: true }, '', window.location.href);
+            }
+        };
+
+        window.addEventListener('popstate', handlePopState);
+        return () => window.removeEventListener('popstate', handlePopState);
+    }, [chatDrawerOpen, mobileOpen, profileModalOpen, notificationCenterOpen]);
 
     // Auto-open chat if URL query string has ?open_chat=id
     useEffect(() => {
@@ -91,8 +172,13 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
 
     useEffect(() => {
         const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
-        const isDark = document.documentElement.classList.contains('dark') || savedTheme === 'dark';
+        const isDark = savedTheme === 'dark'; // Default is light for all users
         setTheme(isDark ? 'dark' : 'light');
+        if (isDark) {
+            document.documentElement.classList.add('dark');
+        } else {
+            document.documentElement.classList.remove('dark');
+        }
     }, []);
 
     const applyTheme = (newTheme: 'light' | 'dark') => {
@@ -234,7 +320,8 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                                 type="button"
                                 className="flex items-center gap-3 p-1.5 pr-3 rounded-full bg-white dark:bg-brand-navy border border-slate-200/80 dark:border-brand-navy hover:bg-slate-100/80 dark:hover:bg-brand-blue/30 text-slate-800 dark:text-brand-cream transition-all shadow-2xs hover:shadow-xs cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
-                                <Avatar className="h-8.5 w-8.5 ring-2 ring-primary/40 shrink-0">
+                                <Avatar className="h-9 w-9 ring-2 ring-primary/40 shrink-0">
+                                    <AvatarImage src={user?.avatar || undefined} alt={user?.name} className="object-cover" />
                                     <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] text-xs font-black">
                                         {getInitials(user?.name)}
                                     </AvatarFallback>
@@ -279,18 +366,11 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                             <DropdownMenuSeparator />
 
                             <DropdownMenuItem
-                                asChild
+                                onClick={handleSignOut}
                                 className="gap-2.5 py-2 px-2.5 rounded-xl cursor-pointer text-destructive focus:text-destructive focus:bg-destructive/10 font-bold text-xs"
                             >
-                                <Link
-                                    href={route('logout')}
-                                    method="post"
-                                    as="button"
-                                    className="w-full flex items-center gap-2.5 text-left"
-                                >
-                                    <LogOut className="h-4 w-4 text-destructive" />
-                                    <span>Sign Out</span>
-                                </Link>
+                                <LogOut className="h-4 w-4 text-destructive" />
+                                <span>Sign Out</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -471,6 +551,7 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                                 className="flex items-center gap-3 flex-1 min-w-0 text-left focus:outline-none"
                             >
                                 <Avatar className="h-10 w-10 ring-2 ring-primary/40 shrink-0">
+                                    <AvatarImage src={user?.avatar || undefined} alt={user?.name} className="object-cover" />
                                     <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold text-xs">
                                         {getInitials(user?.name)}
                                     </AvatarFallback>
@@ -510,15 +591,17 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                                         ) : null}
                                     </Link>
                                 ))}
-                            <Link
-                                href={route('logout')}
-                                method="post"
-                                as="button"
-                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-destructive hover:bg-destructive/10"
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setMobileOpen(false);
+                                    handleSignOut();
+                                }}
+                                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-destructive hover:bg-destructive/10 text-left transition-colors"
                             >
                                 <LogOut className="h-4 w-4" />
                                 <span>Sign Out</span>
-                            </Link>
+                            </button>
                         </nav>
                     </motion.div>
                 )}
@@ -729,6 +812,30 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                 hideFloatingTrigger={true}
                 onUnreadCountChange={setUnreadAlerts}
             />
+
+            {/* High-energy Sign-Out Transition Overlay */}
+            <AuthTransitionOverlay
+                show={isSigningOut}
+                mode="signout"
+                userName={user?.name}
+                userRole={user?.role === 'admin' ? 'Administrator' : 'Staff Specialist'}
+            />
+
+            {/* Smart Android PWA Back Exit Toast */}
+            <AnimatePresence>
+                {backToastVisible && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 30, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 20, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[99999] px-5 py-2.5 rounded-full bg-[#010736] text-[#FCF1D0] border border-[#22396F] shadow-2xl text-xs font-bold tracking-wide flex items-center gap-2 pointer-events-none select-none"
+                    >
+                        <Shield className="h-4 w-4 text-[#FCF1D0]" />
+                        <span>Press back again to exit HS Creations</span>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }

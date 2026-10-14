@@ -308,11 +308,11 @@ Customer submits questions or requests revisions.
 
 ### `GET /design-proofs/view/{token}`
 Public customer page to view high-resolution design artwork mockups, download specification attachments, inspect full-screen previews, and provide design sign-off.
-- **Access**: Public (unauthenticated)
+- **Access**: Public (unauthenticated, rate-limited at 60 req/min via `throttle:60,1`)
 
 ### `POST /design-proofs/view/{token}/approve`
 Customer online approval of artwork/design proof.
-- **Access**: Public
+- **Access**: Public (rate-limited at 15 req/min via `throttle:15,1`)
 - **Payload**:
   - `name` (string, required): Authorized representative name.
   - `email` (string, optional): Contact email.
@@ -659,13 +659,14 @@ Fetches conversation history for the specified channel and immediately marks mes
 - **Responses**: `200 OK`
 
 ### `POST /api/chat/channels/{channel}/messages`
-Posts a new text message and/or file attachment to the channel. Automatically dispatches lock-screen push notifications to other members.
+Posts a new text message and/or file attachment to the channel. Automatically dispatches lock-screen push notifications to other members, giving high-priority notification to tagged colleagues.
 - **Access**: Authenticated (`auth` - channel member or admin)
 - **Content-Type**: `multipart/form-data`
 - **Payload Parameters**:
-  - `message` (string, optional, max:5000): Message text.
+  - `message` (string, optional, max:5000): Message text (supports `@Name` mention tagging).
   - `attachment` (file, optional, max:25MB): Supported formats include images (`jpeg, png, jpg, webp, gif, svg`) and files/documents (`pdf, doc, docx, xls, xlsx, csv, txt, zip, rar, 7z, ai, eps, psd`).
-- **Responses**: `200 OK`
+  - `mentions` (array of user IDs, optional): User IDs tagged via `@` mention.
+- **Responses**: `200 OK` with created message object including `seen_by` array and `mentions`.
 
 ### `PATCH /api/chat/channels/{channel}`
 Renames the chat tab / channel title for all members. Automatically records an audit announcement in the conversation.
@@ -674,6 +675,15 @@ Renames the chat tab / channel title for all members. Automatically records an a
   - `name` (string, required, min:1, max:100): New channel/tab title.
   - `description` (string, optional, max:255): Channel purpose description.
 - **Responses**: `200 OK`
+
+### `POST /api/chat/channels/{channel}/archive`
+Archives or restores a chat channel for the authenticated user. Note: The company-wide General Announcements channel (`type === 'general'`) cannot be archived. Archived channels automatically reactivate when a new unread message arrives.
+- **Access**: Authenticated (`auth`)
+- **Payload Parameters**:
+  - `archive` (boolean, optional): Set `true` to archive, `false` to unarchive. If omitted, toggles current state.
+- **Responses**:
+  - `200 OK` with `{ "success": true, "channel_id": 12, "is_archived": true, "message": "Channel archived." }`
+  - `422 Unprocessable Content` if attempting to archive the main general announcements channel.
 
 ### `POST /api/chat/channels/{channel}/read`
 Explicitly marks all messages in the channel as read.
@@ -696,6 +706,89 @@ Adds a staff member to the channel.
 - **Payload**:
   - `user_id` (integer, required, exists:users,id)
 - **Responses**: `200 OK`
+
+### `POST /api/chat/direct/{user}`
+Gets or creates a private 1-to-1 direct conversation channel between the authenticated user and another colleague.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK` with `channel` object, direct user presence, and unread counts.
+
+### `GET /api/chat/channels/{channel}/sync`
+Low-latency real-time heartbeat and synchronization endpoint. Delivers incoming messages, ephemeral typing events, online member statuses, WhatsApp delivery states (`sent`, `delivered`, `read`), and live `updated_seen_by` readers map with user profile images.
+- **Access**: Authenticated (`auth` - channel member or admin)
+- **Query Parameters**:
+  - `after_id` (integer, optional): Only fetch messages newer than this message ID.
+- **Responses**: `200 OK`
+  ```json
+  {
+    "messages": [],
+    "typing": [{ "id": 2, "name": "John Doe", "avatar": "/storage/avatars/john.jpg", "time": 1728876000 }],
+    "online_members": { "2": { "id": 2, "name": "John Doe", "is_online": true } },
+    "message_statuses": { "104": "read", "105": "delivered" },
+    "updated_seen_by": { "104": [{ "id": 2, "name": "John Doe", "avatar": "/storage/avatars/john.jpg", "role": "technician", "seen_at": "2026-10-14T03:00:00Z" }] },
+    "server_time": "2026-10-14T03:00:00Z"
+  }
+  ```
+
+### `POST /api/profile/avatar`
+Uploads or replaces the authenticated user's profile picture.
+- **Access**: Authenticated (`auth`)
+- **Content-Type**: `multipart/form-data`
+- **Payload Parameters**:
+  - `avatar` (file, required, image|mimes:jpeg,png,jpg,webp,gif|max:5120)
+- **Responses**: `200 OK` with `{ "success": true, "avatar": "/storage/avatars/..." }`
+
+### `DELETE /api/profile/avatar`
+Removes the authenticated user's profile picture and restores brand initials fallback.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK` with `{ "success": true }`
+
+### `POST /api/chat/channels/{channel}/typing`
+Broadcasts an ephemeral typing presence ping (cached for 5 seconds) so channel members see live animated typing dots.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK` (`{"success": true}`)
+
+### `POST /api/chat/upload`
+Presigned-style direct upload endpoint for large photos, job site proofs, audio notes, and documents to prevent backend JSON bottlenecks.
+- **Access**: Authenticated (`auth`)
+- **Content-Type**: `multipart/form-data`
+- **Payload**:
+  - `file` (file, required, max:50MB): Supported formats: `jpeg, png, jpg, webp, gif, svg, pdf, doc, docx, xls, xlsx, csv, txt, zip, rar, 7z, ai, eps, psd, webm, weba, mp3, wav, ogg, m4a`.
+- **Responses**: `200 OK` with `url`, `name`, `type`, `size`, and `mime`.
+
+### `PATCH /api/chat/channels/{channel}/customer-access`
+Toggles whether a Job-bound chat room's messages and attachments are accessible to the customer in their Public Tracking Portal.
+- **Access**: Admin or staff with `jobs.manage` permission
+- **Responses**: `200 OK` with updated `is_customer_accessible` boolean.
+
+### `POST /api/chat/channels/{channel}/call/start`
+Initiates a voice or video call in a channel, or joins an existing active call room. Emits an in-channel event message and dispatches notifications to participants.
+- **Access**: Authenticated (`auth` - channel member or admin)
+- **Payload**:
+  ```json
+  {
+    "call_type": "audio" // or "video"
+  }
+  ```
+- **Responses**: `200 OK`
+  ```json
+  {
+    "success": true,
+    "room": "HSCreations_Job_JOB-01001_a9fbc123",
+    "call_type": "video",
+    "started_at": "2026-10-14T03:30:00Z",
+    "user": { "id": 1, "name": "Darcy", "avatar": "..." }
+  }
+  ```
+
+### `POST /api/chat/channels/{channel}/call/end`
+Terminates the active call in a channel, clears active call room metadata, calculates total conference duration, and posts an automated *"📞 Call ended • Duration: Xm Ys"* message.
+- **Access**: Authenticated (`auth` - channel member or admin)
+- **Responses**: `200 OK` (`{"success": true}`)
+
+### `GET /api/chat/channels/{channel}/call/status`
+Fetches current active call room metadata for a channel.
+- **Access**: Authenticated (`auth`)
+- **Responses**: `200 OK` with `active_call` object or `null`.
 
 ### `DELETE /api/chat/channels/{channel}/members/{targetUser}`
 Removes a staff member from the channel or allows a member to leave.

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\MediaStorageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -176,6 +177,8 @@ class StaffController extends Controller
             'permissions' => 'nullable|array',
             'permissions.*' => 'string',
             'is_active' => 'nullable|boolean',
+            'avatar' => 'nullable|image|mimes:jpeg,png,jpg,webp,gif|max:5120',
+            'remove_avatar' => 'nullable|boolean',
         ]);
 
         $data = [
@@ -185,6 +188,19 @@ class StaffController extends Controller
             'department' => $request->department,
             'phone' => $request->phone,
         ];
+
+        if ($request->hasFile('avatar')) {
+            if ($user->avatar && str_starts_with($user->avatar, '/storage/')) {
+                MediaStorageService::deletePublicFile(str_replace('/storage/', '', $user->avatar));
+            }
+            $path = MediaStorageService::storePublicFile($request->file('avatar'), 'avatars');
+            $data['avatar'] = '/storage/'.ltrim($path, '/');
+        } elseif ($request->boolean('remove_avatar')) {
+            if ($user->avatar && str_starts_with($user->avatar, '/storage/')) {
+                MediaStorageService::deletePublicFile(str_replace('/storage/', '', $user->avatar));
+            }
+            $data['avatar'] = null;
+        }
 
         if ($request->has('permissions')) {
             $data['permissions'] = $request->input('permissions');

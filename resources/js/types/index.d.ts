@@ -391,8 +391,28 @@ export interface ChatChannel {
     id: number;
     name: string;
     slug: string;
-    type: 'general' | 'team' | 'job';
+    type: 'general' | 'team' | 'job' | 'direct';
     description?: string | null;
+    is_customer_accessible?: boolean;
+    active_call?: {
+        room: string;
+        type: 'audio' | 'video';
+        started_at: string;
+        user?: {
+            id: number;
+            name: string;
+            avatar?: string | null;
+        } | null;
+    } | null;
+    direct_user?: {
+        id: number;
+        name: string;
+        role: UserRole;
+        avatar?: string | null;
+        department?: string | null;
+        is_online?: boolean;
+        last_active_at?: string | null;
+    } | null;
     team?: {
         id: number;
         name: string;
@@ -402,9 +422,14 @@ export interface ChatChannel {
         id: number;
         job_number: string;
         title: string;
+        client_name?: string;
+        status?: string;
+        assigned_to?: number;
+        site_address?: string;
     } | null;
     unread_count: number;
     is_muted: boolean;
+    is_archived?: boolean;
     latest_message?: {
         id: number;
         message: string;
@@ -419,8 +444,25 @@ export interface ChatMessage {
     message: string;
     attachment_url?: string | null;
     attachment_name?: string | null;
-    attachment_type?: 'image' | 'document' | null;
+    attachment_type?: 'image' | 'document' | 'audio' | 'location' | 'call' | null;
+    voice_duration?: number | null;
+    location_data?: {
+        lat: number;
+        lng: number;
+        address?: string;
+        label?: string;
+    } | null;
+    delivered_at?: string | null;
+    status?: 'sending' | 'sent' | 'delivered' | 'read' | 'offline_queued' | 'received';
+    client_temp_id?: string;
     mentions?: number[] | null;
+    seen_by?: Array<{
+        id: number;
+        name: string;
+        avatar?: string | null;
+        role: UserRole;
+        seen_at?: string | null;
+    }>;
     created_at: string;
     updated_at?: string;
     user: {
@@ -429,6 +471,7 @@ export interface ChatMessage {
         role: UserRole;
         avatar?: string | null;
         department?: string | null;
+        is_online?: boolean;
     };
 }
 

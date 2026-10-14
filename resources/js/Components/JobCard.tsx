@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, router } from '@inertiajs/react';
 import { JobTicket, JobStatus } from '@/types';
 import { StatusBadge, PriorityBadge } from './ui/badge';
-import { Avatar, AvatarFallback } from './ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import {
     Calendar,
     Clock,
@@ -155,7 +155,8 @@ export function JobCard({ job, canQuickUpdateStatus = true }: JobCardProps) {
             <div className="pt-3 border-t border-border/60 flex items-center justify-between gap-2">
                 {/* Assignee */}
                 <div className="flex items-center gap-2 min-w-0">
-                    <Avatar className="h-7 w-7 text-[10px]">
+                    <Avatar className="h-7 w-7 text-[10px] shrink-0 overflow-hidden rounded-full">
+                        <AvatarImage src={job.assigned_user?.avatar || undefined} alt={job.assigned_user?.name} className="object-cover h-full w-full" />
                         <AvatarFallback>
                             {job.assigned_user
                                 ? job.assigned_user.name

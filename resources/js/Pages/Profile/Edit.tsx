@@ -1,10 +1,9 @@
 import AppLayout from '@/Layouts/AppLayout';
 import { PageProps } from '@/types';
 import { Head } from '@inertiajs/react';
-import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm';
-import { UserCircle, Shield } from 'lucide-react';
+import { UserCircle } from 'lucide-react';
 
 export default function Edit({
     mustVerifyEmail,
@@ -41,10 +40,6 @@ export default function Edit({
 
                 <div className="rounded-2xl border border-border/80 bg-card p-5 sm:p-7 shadow-sm backdrop-blur-sm">
                     <UpdatePasswordForm className="max-w-xl" />
-                </div>
-
-                <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-5 sm:p-7 shadow-sm">
-                    <DeleteUserForm className="max-w-xl" />
                 </div>
             </div>
         </AppLayout>

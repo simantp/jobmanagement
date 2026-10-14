@@ -185,3 +185,57 @@ To streamline client pricing and sign-offs directly associated with jobs:
 3. **Web Server**: Nginx, Apache (mod_rewrite enabled), or Laravel Cloud / Forge Caddy. Document root must point strictly to `public/`.
 4. **Storage & Permissions**: Write permissions required for `storage/` and `bootstrap/cache/`.
 5. **Vite Asset Deployment**: In production, frontend assets must be pre-compiled using `npm run build` into `public/build/manifest.json`.
+
+---
+
+## 14. Security Architecture & Threat Mitigation Framework
+
+1. **Storage Fallback Canonical Isolation**:
+   - The `/storage/{path}` fallback route is fortified with multi-layered path traversal prevention: immediately aborts on directory traversal sequences (`..`) and null bytes (`\0`).
+   - Uses `realpath()` assertion against `realpath(storage_path('app/public'))` and confirms regular file existence, stopping arbitrary file read vulnerabilities.
+   - Restricts MIME handling with `X-Content-Type-Options: nosniff` and sandbox CSP for vector images.
+2. **Self-Registration Elimination**:
+   - Public self-registration (`/register`) is permanently blocked. GET requests redirect to `/login` and POST requests abort with `403 Forbidden`.
+   - User account provisioning is restricted exclusively to authenticated Super Administrators via `/staff` (`StaffController`).
+3. **Maintenance Endpoint Protection**:
+   - `/shared-hosting-setup` is deactivated in production unless explicitly enabled via `ALLOW_WEB_SETUP=true` or invoked by an authenticated Super Administrator.
+   - Authentication tokens are verified with timing-safe `hash_equals()`.
+4. **Stored XSS Elimination in File Uploads**:
+   - Chat attachment processing in `ChatController` actively scans SVG XML content for embedded `<script>` tags, inline JavaScript handlers (`onload`, `onerror`, etc.), and executable URI schemes. Malicious files are rejected with `422 Unprocessable Entity`.
+5. **Rate Limiting & Abuse Prevention**:
+   - Public action endpoints (`/quotes/view/{token}/approve`, `/quotes/view/{token}/changes`, `/design-proofs/view/{token}/changes`) are throttled at 15 requests/minute (`throttle:15,1`).
+   - Tracking and view routes are throttled at 60 requests/minute (`throttle:60,1`).
+   - Authentication and password reset endpoints are guarded with `throttle:5,1` and `throttle:10,1`.
+6. **Defensive HTTP Security Headers**:
+   - `SecurityHeadersMiddleware` attaches `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy` to all web responses.
+
+---
+
+## 15. WhatsApp-Style Real-Time Team & Job Chat Architecture
+
+1. **Job-Context Binding & Dual Channel Modes**:
+   - **Job Channels (`type: 'job'`)**: Auto-created on-demand for work orders (`chat_channels.job_ticket_id`). Equipped with direct job ticket link deep-linking and a customer portal access toggle (`is_customer_accessible`).
+   - **Direct 1-on-1 Channels (`type: 'direct'`)**: Peer-to-peer conversations between team members using deterministic slugs (`direct-min(id1,id2)-max(id1,id2)`) to ensure singletons.
+   - **Squad Channels (`type: 'team'`)**: Tied to operational task teams and installation crews.
+   - **General Channel (`type: 'general'`)**: System-wide announcements.
+2. **Real-Time Delivery & Message States (WhatsApp Ticks)**:
+   - **Delivery State Lifecycle**:
+     - `sending`: Optimistic UI state rendered immediately with animated clock icon.
+     - `sent`: Message stored in database (single tick).
+     - `delivered`: Evaluated when any other member has active presence or opens channel (double tick).
+     - `read`: Evaluated when all other channel members (or the direct chat peer) have `last_read_at >= created_at` (highlighted double tick in `#FCF1D0`).
+   - **Heartbeat & Ephemeral Event Engine (`ChatController::syncChannel`)**: Low-latency 2.5s polling heartbeat delivering incoming messages, typing events (*"User is typing..."*), online presence dots, and updated message statuses without requiring complex external WebSocket daemons on shared hosting.
+3. **Rich Media & In-Chat Attachment Pipeline**:
+   - **Voice Notes**: Recorded directly in browser using HTML5 `MediaRecorder` API with waveform scrubber playback component (`ChatVoicePlayer.tsx` and `ChatVoiceRecorder.tsx`).
+   - **GPS Location Pins**: Real-time geolocation capture (`navigator.geolocation`) rendered via interactive cards (`ChatLocationPin.tsx`) with Google Maps directions link and coordinate copying.
+   - **Direct Media Uploads**: `/api/chat/upload` endpoint allowing direct pre-uploading of photos, documents, and CAD files with strict SVG script scanning.
+4. **Offline Resilience & Caching Architecture (`chatStorage.ts`)**:
+   - **Local Cache**: Caches recent channel conversations in `localStorage` so technicians on job sites with spotty mobile reception can immediately view history.
+   - **Outgoing Queue**: When offline or network fails, messages are enqueued locally with `client_temp_id` and displayed optimistically. An automatic listener on `window.addEventListener('online')` flushes and sends queued messages once reconnected.
+5. **Zero-Cost Voice & Video Conference Integration (Jitsi Meet External API)**:
+   - **Architecture**: Integrates open-source Jitsi Meet External API (`meet.jit.si/external_api.js`) seamlessly inside an HS Creations styled modal frame (`ChatCallModal.tsx`).
+   - **Cost & Zero Infrastructure Overhead**: 100% free with no monthly subscription fees, external API keys, or media server costs. Offloads heavy video mixing/encoding from shared hosting CPU.
+   - **Session Signaling**: Collision-resistant room names generated on demand by Laravel backend (`chat_channels.active_call_room`). Active calls sync automatically to all channel participants via the sync heartbeat (`/api/chat/channels/{channel}/sync`).
+   - **Picture-in-Picture Minimizer**: Technicians can collapse live calls into a floating pill widget at the bottom right corner of the screen, continuing their voice/video discussion while simultaneously viewing job ticket specs, measurement logs, or attachments.
+
+

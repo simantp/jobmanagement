@@ -362,8 +362,55 @@ erDiagram
 | `permissions` | `JSON` | Yes | `NULL` | Array of granted operational duties |
 | `avatar` | `VARCHAR(255)` | Yes | `NULL` | Profile picture URL/path |
 | `is_active` | `BOOLEAN` | No | `true` | Account active status toggle |
+| `last_active_at` | `TIMESTAMP` | Yes | `NULL` | Heartbeat timestamp for real-time WhatsApp online presence |
 | `email_verified_at` | `TIMESTAMP` | Yes | `NULL` | Email verification timestamp |
 | `deleted_at` | `TIMESTAMP` | Yes | `NULL` | SoftDeletes archival timestamp (Zero Data Loss vault) |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `chat_channels`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `name` | `VARCHAR(255)` | No | - | Channel or room title |
+| `slug` | `VARCHAR(255)` | No | - | Unique slug (`general`, `team-X`, `job-X`, `direct-X-Y`) |
+| `type` | `VARCHAR(50)` | No | `'general'` | Channel classification: `'general' | 'team' | 'job' | 'direct'` |
+| `description` | `TEXT` | Yes | `NULL` | Room purpose or briefing notes |
+| `team_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key to `teams.id` (null on delete) |
+| `job_ticket_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key to `job_tickets.id` (null on delete) |
+| `created_by` | `BIGINT UNSIGNED` | No | - | Foreign key to `users.id` |
+| `is_customer_accessible` | `BOOLEAN` | No | `false` | When true, job chat comments/proofs are viewable by customer |
+| `active_call_room` | `VARCHAR(120)` | Yes | `NULL` | Collision-resistant room ID for active Jitsi Meet conference |
+| `active_call_type` | `VARCHAR(20)` | Yes | `NULL` | `'audio'` or `'video'` |
+| `active_call_user_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key referencing `users.id` (call starter, null on delete) |
+| `active_call_started_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp when the current call conference was initiated |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `chat_channel_members`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `channel_id` | `BIGINT UNSIGNED` | No | - | Foreign key to `chat_channels.id` (cascade delete) |
+| `user_id` | `BIGINT UNSIGNED` | No | - | Foreign key to `users.id` (cascade delete) |
+| `last_read_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp of latest message viewed by user |
+| `is_muted` | `BOOLEAN` | No | `false` | When true, suppress sound notifications for user |
+| `is_archived` | `BOOLEAN` | No | `false` | When true, channel is archived for this user; auto-reactivates on new unread message |
+| `archived_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp when user archived the channel |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `chat_messages`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `channel_id` | `BIGINT UNSIGNED` | No | - | Foreign key to `chat_channels.id` (cascade delete) |
+| `user_id` | `BIGINT UNSIGNED` | No | - | Foreign key to `users.id` |
+| `message` | `TEXT` | Yes | `NULL` | Message content text |
+| `attachment_url` | `VARCHAR(1000)` | Yes | `NULL` | Storage path or CDN URL for attached photo, audio, or document |
+| `attachment_name` | `VARCHAR(255)` | Yes | `NULL` | Original upload file name |
+| `attachment_type` | `VARCHAR(50)` | Yes | `NULL` | `'image' | 'document' | 'audio' | 'location' | 'call'` |
+| `voice_duration` | `SMALLINT UNSIGNED` | Yes | `NULL` | Duration in seconds for recorded voice notes |
+| `location_data` | `JSON` | Yes | `NULL` | Structured GPS coordinates (`lat`, `lng`, `label`, `address`) |
+| `delivered_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp when first delivered to any active recipient |
+| `mentions` | `JSON` | Yes | `NULL` | User IDs tagged with `@` |
 | `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
 
 ---
@@ -387,3 +434,13 @@ To ensure sub-second response times on shared hosting environments with large ti
   - `idx_job_notes_ticket_created` (`job_ticket_id`, `created_at`)
 - **`job_attachments`**:
   - `idx_job_attachments_ticket_type` (`job_ticket_id`, `file_type`)
+
+---
+
+## 4. Master Schema Update Script (`update_schema_latest.sql`)
+
+> [!IMPORTANT]
+> **Canonical Database Migration Rule**: Moving forward, [`database/update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql) (mirrored to [`deploy_shared_hosting/update_schema_latest.sql`](file:///d:/jobmanagement/deploy_shared_hosting/update_schema_latest.sql)) is the **sole canonical script** for all future database schema migrations, column updates, and index additions.
+>
+> All statements from `apply_performance_indexes.sql` and `fix_missing_tables.sql` have been permanently consolidated into `update_schema_latest.sql`. When modifying the database in future tasks, ALWAYS update `database/update_schema_latest.sql`.
+

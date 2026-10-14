@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -41,13 +41,27 @@
         </style>
 
         <script>
-            // Theme initialization
+            // Theme initialization: Default is LIGHT for all users, including customers
             try {
+                // One-time migration: reset legacy default-dark cache so all users and customers start in clean light mode
+                if (localStorage.getItem('hs_theme_v2_initialized') !== 'true') {
+                    localStorage.setItem('hs_theme_v2_initialized', 'true');
+                    localStorage.removeItem('theme');
+                }
+
                 const theme = localStorage.getItem('theme');
-                if (theme === 'light') {
-                    document.documentElement.classList.remove('dark');
-                } else {
+                if (theme === 'dark') {
                     document.documentElement.classList.add('dark');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                }
+
+                // Detect installed mobile PWA standalone mode for compact font sizing
+                const isStandalone = window.matchMedia('(display-mode: standalone)').matches 
+                    || window.navigator.standalone === true 
+                    || document.referrer.includes('android-app://');
+                if (isStandalone && window.innerWidth <= 768) {
+                    document.documentElement.classList.add('pwa-standalone-mobile');
                 }
             } catch (e) {}
         </script>

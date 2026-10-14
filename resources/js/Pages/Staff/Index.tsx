@@ -5,7 +5,7 @@ import { PageProps, PaginatedData, User, PermissionDefinition } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
-import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import {
     Dialog,
     DialogContent,
@@ -538,12 +538,17 @@ export default function StaffIndex({
                                         {/* Member Identity & Department */}
                                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
                                             <Avatar
-                                                className={`h-11 w-11 text-xs font-bold ring-2 shrink-0 ${
+                                                className={`h-11 w-11 text-xs font-bold ring-2 shrink-0 overflow-hidden rounded-full ${
                                                     isAdminRole
                                                         ? 'ring-[#010736]/40 text-[#FCF1D0]'
                                                         : 'ring-[#22396F]/40 text-[#FCF1D0]'
                                                 }`}
                                             >
+                                                <AvatarImage
+                                                    src={member.avatar || undefined}
+                                                    alt={member.name}
+                                                    className="object-cover h-full w-full"
+                                                />
                                                 <AvatarFallback
                                                     className={
                                                         isAdminRole
@@ -1600,12 +1605,17 @@ export default function StaffIndex({
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="flex items-center gap-3">
                                             <Avatar
-                                                className={`h-14 w-14 text-sm font-bold ring-2 shrink-0 ${
+                                                className={`h-14 w-14 text-sm font-bold ring-2 shrink-0 overflow-hidden rounded-full ${
                                                     isAdminRole
                                                         ? 'ring-[#010736]/40 text-[#FCF1D0]'
                                                         : 'ring-[#22396F]/40 text-[#FCF1D0]'
                                                 }`}
                                             >
+                                                <AvatarImage
+                                                    src={selectedStaff.avatar || undefined}
+                                                    alt={selectedStaff.name}
+                                                    className="object-cover h-full w-full"
+                                                />
                                                 <AvatarFallback
                                                     className={
                                                         isAdminRole

@@ -18,15 +18,66 @@ ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
 error_reporting(E_ALL);
 
-$corePath = __DIR__.'/../hscreations_core';
+// Remove local dev 'hot' file if uploaded by mistake so production loads compiled Vite assets
+if (file_exists(__DIR__.'/hot')) {
+    @unlink(__DIR__.'/hot');
+}
 
-if (! file_exists($corePath.'/vendor/autoload.php')) {
+// Auto-detect Laravel core path across standard shared hosting & cPanel directory layouts
+$candidatePaths = [
+    __DIR__.'/../hscreations_core',                     // Subfolder in domain root (standard HS Creations deployment)
+    __DIR__.'/..',                                      // Standard Laravel structure: core directly in domain root
+    dirname(__DIR__, 2).'/hscreations_core',            // In /domains/hscreations_core/
+    dirname(__DIR__, 3).'/hscreations_core',            // In hosting account root (/home/u.../hscreations_core/)
+    __DIR__.'/../hscreations_core/hscreations_core',    // Double-nested zip extraction
+    __DIR__.'/hscreations_core',                        // Inside public_html/
+    __DIR__,                                            // Flat structure
+];
+
+$corePath = null;
+foreach ($candidatePaths as $candidate) {
+    if (file_exists($candidate.'/vendor/autoload.php') && file_exists($candidate.'/bootstrap/app.php')) {
+        $corePath = realpath($candidate) ?: $candidate;
+        break;
+    }
+}
+
+if (! $corePath) {
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     echo "HS CREATIONS SETUP ERROR:\n";
-    echo "Could not find 'vendor/autoload.php' in '$corePath'.\n";
-    echo "Please ensure the folder 'hscreations_core' is uploaded to the root of your hosting account (one level above public_html).\n";
+    echo "Could not locate Laravel core with 'vendor/autoload.php' and 'bootstrap/app.php'.\n\n";
+    echo 'Current public_html directory: '.__DIR__."\n\n";
+    echo "Checked candidate locations:\n";
+    foreach ($candidatePaths as $candidate) {
+        $exists = file_exists($candidate);
+        $status = $exists ? (is_dir($candidate) ? 'Directory exists (missing vendor/autoload.php or bootstrap/app.php)' : 'Is a file') : 'Directory not found';
+        echo " - $candidate\n   -> Status: $status\n";
+    }
+
+    $parentDir = dirname(__DIR__);
+    echo "\nFiles in domain root ($parentDir):\n";
+    $parentFiles = @scandir($parentDir);
+    if ($parentFiles) {
+        foreach ($parentFiles as $f) {
+            if ($f !== '.' && $f !== '..') {
+                $isD = is_dir($parentDir.'/'.$f) ? '[DIR] ' : '      ';
+                echo "   $isD $f\n";
+            }
+        }
+    }
+
+    echo "\nRemedy:\n";
+    echo "1. If your Laravel files are inside 'hscreations_core', make sure the folder is placed in either:\n";
+    echo "   - $parentDir/hscreations_core/  (domain directory)\n";
+    echo '   - '.dirname(__DIR__, 2)."/hscreations_core/  (domains directory)\n";
+    echo '   - '.dirname(__DIR__, 3)."/hscreations_core/  (account root)\n";
+    echo "2. If you uploaded the Laravel core directly into the domain directory ($parentDir), ensure the 'vendor' folder is uploaded completely.\n";
     exit(1);
+}
+
+if (file_exists($corePath.'/public/hot')) {
+    @unlink($corePath.'/public/hot');
 }
 
 // Check for maintenance mode

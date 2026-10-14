@@ -19,6 +19,7 @@ import {
     Mail,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 
 interface WorkflowStageTrackerProps {
     job: JobTicket;
@@ -38,6 +39,8 @@ export function WorkflowStageTracker({
     const [selectedStage, setSelectedStage] = useState<WorkflowStage | null>(null);
     const [transitionNotes, setTransitionNotes] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [submissionSuccess, setSubmissionSuccess] = useState(false);
+    const [submissionError, setSubmissionError] = useState<string | null>(null);
 
     // Email options
     const [sendEmail, setSendEmail] = useState(Boolean(job.client_email));
@@ -90,11 +93,24 @@ export function WorkflowStageTracker({
         }
     };
 
+    const handleCloseChangeModal = () => {
+        setChangeModalOpen(false);
+        setSelectedStage(null);
+        setTransitionNotes('');
+        setConfirmed(false);
+        setIsSubmitting(false);
+        setSubmissionSuccess(false);
+        setSubmissionError(null);
+    };
+
     const handleConfirmStageChange = (e: React.FormEvent) => {
         e.preventDefault();
         if (!selectedStage || !confirmed) return;
 
         setIsSubmitting(true);
+        setSubmissionSuccess(false);
+        setSubmissionError(null);
+
         router.patch(
             route('jobs.update-stage', job.id),
             {
@@ -111,11 +127,8 @@ export function WorkflowStageTracker({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setChangeModalOpen(false);
-                    setSelectedStage(null);
-                    setTransitionNotes('');
-                    setConfirmed(false);
                     setIsSubmitting(false);
+                    setSubmissionSuccess(true);
 
                     // Celebrate if reaching dispatch/install/completion
                     if (
@@ -124,14 +137,20 @@ export function WorkflowStageTracker({
                         selectedStage.slug.includes('approved')
                     ) {
                         confetti({
-                            particleCount: 50,
+                            particleCount: 70,
                             spread: 70,
                             origin: { y: 0.6 },
                         });
                     }
+
+                    setTimeout(() => {
+                        handleCloseChangeModal();
+                    }, 2200);
                 },
-                onError: () => {
+                onError: (errors) => {
                     setIsSubmitting(false);
+                    const firstErr = Object.values(errors)[0];
+                    setSubmissionError(typeof firstErr === 'string' ? firstErr : 'Failed to update workflow stage.');
                 },
             }
         );
@@ -211,7 +230,7 @@ export function WorkflowStageTracker({
             </div>
 
             {/* Stage Change Confirmation Modal */}
-            <Dialog open={changeModalOpen} onOpenChange={setChangeModalOpen}>
+            <Dialog open={changeModalOpen} onOpenChange={(open) => { if (!open && !isSubmitting) handleCloseChangeModal(); }}>
                 <DialogContent className="sm:max-w-xl md:max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto p-5 sm:p-7 rounded-2xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-lg font-bold">
@@ -225,7 +244,21 @@ export function WorkflowStageTracker({
                         </DialogDescription>
                     </DialogHeader>
 
-                    {selectedStage && (
+                    {isSubmitting || submissionSuccess || submissionError ? (
+                        <DeliveryAnimationState
+                            type="stage_email"
+                            isSubmitting={isSubmitting}
+                            isSuccess={submissionSuccess}
+                            recipientName={recipientName}
+                            recipientEmail={sendEmail ? recipientEmail : undefined}
+                            customTitle={sendEmail ? `Dispatching #${job.job_number} Stage Update to Customer...` : `Updating #${job.job_number} Workflow Stage...`}
+                            successTitle={sendEmail ? 'Stage Update & Email Delivered!' : 'Workflow Stage Updated Successfully!'}
+                            successMessage={sendEmail ? `Update email has been securely delivered to ${recipientEmail}.` : `Job #${job.job_number} has advanced to ${selectedStage?.name}.`}
+                            errorMessage={submissionError || undefined}
+                            onRetry={() => setSubmissionError(null)}
+                            onClose={() => handleCloseChangeModal()}
+                        />
+                    ) : selectedStage ? (
                         <form onSubmit={handleConfirmStageChange} className="space-y-4 py-2">
                             {/* Target Stage Summary */}
                             <div className="p-3 rounded-xl bg-accent/40 border border-border/80 flex items-center justify-between text-xs">
@@ -374,7 +407,7 @@ export function WorkflowStageTracker({
                                 </Button>
                             </DialogFooter>
                         </form>
-                    )}
+                    ) : null}
                 </DialogContent>
             </Dialog>
         </div>

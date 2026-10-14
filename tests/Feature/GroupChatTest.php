@@ -331,4 +331,336 @@ class GroupChatTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('message.message', 'Admin moderated content');
     }
+
+    public function test_user_can_create_or_get_direct_1_to_1_chat_channel(): void
+    {
+        $user1 = User::factory()->create(['name' => 'Alice Tech', 'role' => 'staff', 'is_active' => true]);
+        $user2 = User::factory()->create(['name' => 'Bob Manager', 'role' => 'staff', 'is_active' => true]);
+
+        $response = $this->actingAs($user1)->postJson(route('chat.direct', $user2->id));
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('channel.type', 'direct')
+            ->assertJsonPath('channel.name', 'Bob Manager');
+
+        $this->assertDatabaseHas('chat_channels', [
+            'type' => 'direct',
+        ]);
+
+        $channelId = $response->json('channel.id');
+        $this->assertDatabaseHas('chat_channel_members', ['channel_id' => $channelId, 'user_id' => $user1->id]);
+        $this->assertDatabaseHas('chat_channel_members', ['channel_id' => $channelId, 'user_id' => $user2->id]);
+
+        // Calling again returns the same singleton direct channel
+        $response2 = $this->actingAs($user2)->postJson(route('chat.direct', $user1->id));
+        $response2->assertOk()->assertJsonPath('channel.id', $channelId);
+    }
+
+    public function test_user_can_send_voice_note_and_gps_location_pin(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $channel = ChatChannel::create([
+            'name' => 'Job #101 Coordination',
+            'slug' => 'job-101-coord',
+            'type' => 'job',
+            'created_by' => $user->id,
+        ]);
+        $channel->members()->attach($user->id, ['last_read_at' => now()]);
+
+        // 1. Send GPS Location Pin
+        $locResponse = $this->actingAs($user)->postJson(route('chat.send-message', $channel->id), [
+            'message' => '📍 Shared GPS Location Pin',
+            'location_data' => [
+                'lat' => -33.8688,
+                'lng' => 151.2093,
+                'label' => 'Sydney CBD Site',
+                'address' => 'George St, Sydney NSW',
+            ],
+        ]);
+
+        $locResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message.location_data.lat', -33.8688);
+
+        $this->assertDatabaseHas('chat_messages', [
+            'channel_id' => $channel->id,
+            'attachment_type' => 'location',
+        ]);
+
+        // 2. Send Voice Note
+        $audioFile = UploadedFile::fake()->create('voicenote.webm', 120);
+        $voiceResponse = $this->actingAs($user)->postJson(route('chat.send-message', $channel->id), [
+            'message' => '🎙️ Voice Note (14s)',
+            'attachment' => $audioFile,
+            'voice_duration' => 14,
+        ]);
+
+        $voiceResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message.attachment_type', 'audio')
+            ->assertJsonPath('message.voice_duration', 14);
+
+        $this->assertDatabaseHas('chat_messages', [
+            'channel_id' => $channel->id,
+            'attachment_type' => 'audio',
+            'voice_duration' => 14,
+        ]);
+    }
+
+    public function test_user_can_sync_channel_heartbeat_with_typing_and_statuses(): void
+    {
+        $user1 = User::factory()->create(['name' => 'User One', 'role' => 'staff', 'is_active' => true]);
+        $user2 = User::factory()->create(['name' => 'User Two', 'role' => 'staff', 'is_active' => true]);
+
+        $channel = ChatChannel::create([
+            'name' => 'General',
+            'slug' => 'general-sync',
+            'type' => 'general',
+            'created_by' => $user1->id,
+        ]);
+        $channel->members()->attach([$user1->id, $user2->id], ['last_read_at' => now()]);
+
+        // User 2 sends a typing ping
+        $this->actingAs($user2)->postJson(route('chat.typing', $channel->id))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        // User 1 syncs channel
+        $syncResponse = $this->actingAs($user1)->getJson(route('chat.sync', $channel->id));
+
+        $syncResponse->assertOk()
+            ->assertJsonStructure([
+                'messages',
+                'typing',
+                'online_members',
+                'message_statuses',
+            ]);
+
+        $typingNames = collect($syncResponse->json('typing'))->pluck('name')->all();
+        $this->assertContains('User Two', $typingNames);
+    }
+
+    public function test_user_can_toggle_customer_portal_access_on_job_channel(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $channel = ChatChannel::create([
+            'name' => 'JOB-0123 Coordination',
+            'slug' => 'job-123',
+            'type' => 'job',
+            'is_customer_accessible' => false,
+            'created_by' => $user->id,
+        ]);
+        $channel->members()->attach($user->id, ['last_read_at' => now()]);
+
+        $response = $this->actingAs($user)->patchJson(route('chat.customer-access', $channel->id));
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('is_customer_accessible', true);
+
+        $this->assertDatabaseHas('chat_channels', [
+            'id' => $channel->id,
+            'is_customer_accessible' => 1,
+        ]);
+
+        // Toggle back off
+        $responseOff = $this->actingAs($user)->patchJson(route('chat.customer-access', $channel->id));
+        $responseOff->assertOk()
+            ->assertJsonPath('is_customer_accessible', false);
+    }
+
+    public function test_user_can_archive_and_unarchive_non_general_chat_channel(): void
+    {
+        $user = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $channel = ChatChannel::create([
+            'name' => 'Field Crew Alpha',
+            'slug' => 'team-alpha',
+            'type' => 'team',
+            'created_by' => $user->id,
+        ]);
+        $channel->members()->attach($user->id, ['last_read_at' => now(), 'is_archived' => false]);
+
+        // Archive the channel
+        $response = $this->actingAs($user)->postJson(route('chat.archive', $channel->id), [
+            'archive' => true,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('is_archived', true);
+
+        $this->assertDatabaseHas('chat_channel_members', [
+            'channel_id' => $channel->id,
+            'user_id' => $user->id,
+            'is_archived' => 1,
+        ]);
+
+        // Unarchive the channel
+        $unarchiveResponse = $this->actingAs($user)->postJson(route('chat.archive', $channel->id), [
+            'archive' => false,
+        ]);
+
+        $unarchiveResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('is_archived', false);
+
+        $this->assertDatabaseHas('chat_channel_members', [
+            'channel_id' => $channel->id,
+            'user_id' => $user->id,
+            'is_archived' => 0,
+        ]);
+    }
+
+    public function test_main_general_announcements_channel_cannot_be_archived(): void
+    {
+        $user = User::factory()->create(['role' => 'staff', 'is_active' => true]);
+        $generalChannel = ChatChannel::create([
+            'name' => 'General Announcements',
+            'slug' => 'general',
+            'type' => 'general',
+            'created_by' => $user->id,
+        ]);
+        $generalChannel->members()->attach($user->id, ['last_read_at' => now(), 'is_archived' => false]);
+
+        $response = $this->actingAs($user)->postJson(route('chat.archive', $generalChannel->id), [
+            'archive' => true,
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('error', 'The main announcements chat cannot be archived.');
+
+        $this->assertDatabaseHas('chat_channel_members', [
+            'channel_id' => $generalChannel->id,
+            'user_id' => $user->id,
+            'is_archived' => 0,
+        ]);
+    }
+
+    public function test_archived_chat_channel_becomes_active_when_new_message_arrives(): void
+    {
+        $user1 = User::factory()->create(['name' => 'Technician One', 'role' => 'staff', 'is_active' => true]);
+        $user2 = User::factory()->create(['name' => 'Technician Two', 'role' => 'staff', 'is_active' => true]);
+
+        $channel = ChatChannel::create([
+            'name' => 'Job #1024 Site Discussion',
+            'slug' => 'job-1024',
+            'type' => 'job',
+            'created_by' => $user1->id,
+        ]);
+
+        $channel->members()->attach($user1->id, ['last_read_at' => now()->subMinutes(5), 'is_archived' => true, 'archived_at' => now()]);
+        $channel->members()->attach($user2->id, ['last_read_at' => now()->subMinutes(5), 'is_archived' => false]);
+
+        // Verify user1 currently has it archived in database
+        $this->assertDatabaseHas('chat_channel_members', [
+            'channel_id' => $channel->id,
+            'user_id' => $user1->id,
+            'is_archived' => 1,
+        ]);
+
+        // User2 sends a new message to the channel
+        $sendResponse = $this->actingAs($user2)->postJson(route('chat.send-message', $channel->id), [
+            'message' => 'Site measurements updated for client review.',
+        ]);
+        $sendResponse->assertOk();
+
+        // The channel should now be automatically unarchived for User 1!
+        $this->assertDatabaseHas('chat_channel_members', [
+            'channel_id' => $channel->id,
+            'user_id' => $user1->id,
+            'is_archived' => 0,
+        ]);
+
+        // Fetching channels as user1 should also reflect is_archived = false
+        $channelsResponse = $this->actingAs($user1)->getJson(route('chat.channels'));
+        $channelsResponse->assertOk();
+
+        $jobChan = collect($channelsResponse->json('channels'))->firstWhere('id', $channel->id);
+        $this->assertNotNull($jobChan);
+        $this->assertFalse($jobChan['is_archived']);
+        $this->assertEquals(1, $jobChan['unread_count']);
+    }
+
+    public function test_message_seen_by_members_are_returned_with_profile_info(): void
+    {
+        $author = User::factory()->create(['name' => 'Alice Author', 'avatar' => '/storage/avatars/alice.png']);
+        $viewer = User::factory()->create(['name' => 'Bob Viewer', 'avatar' => '/storage/avatars/bob.png']);
+
+        $channel = ChatChannel::create([
+            'name' => 'General',
+            'slug' => 'general-seen-test',
+            'type' => 'general',
+            'created_by' => $author->id,
+        ]);
+
+        $channel->members()->attach($author->id, ['last_read_at' => now()]);
+        $channel->members()->attach($viewer->id, ['last_read_at' => now()->subMinutes(10)]);
+
+        // Author sends a message
+        $sendResponse = $this->actingAs($author)->postJson(route('chat.send-message', $channel->id), [
+            'message' => 'Important update for the whole team',
+        ]);
+        $sendResponse->assertOk();
+        $msgId = $sendResponse->json('message.id');
+
+        // Viewer hasn't read it yet, seen_by should be empty
+        $fetch1 = $this->actingAs($viewer)->getJson(route('chat.messages', $channel->id));
+        $fetch1->assertOk();
+
+        // After viewer fetched messages, channel is marked as read for viewer
+        // Now fetching as author should return viewer in seen_by list with avatar and name
+        $fetch2 = $this->actingAs($author)->getJson(route('chat.messages', $channel->id));
+        $fetch2->assertOk();
+
+        $messages = $fetch2->json('messages');
+        $targetMsg = collect($messages)->firstWhere('id', $msgId);
+        $this->assertNotNull($targetMsg);
+        $this->assertNotEmpty($targetMsg['seen_by']);
+
+        $seenMember = collect($targetMsg['seen_by'])->firstWhere('id', $viewer->id);
+        $this->assertNotNull($seenMember);
+        $this->assertEquals('Bob Viewer', $seenMember['name']);
+        $this->assertEquals('/storage/avatars/bob.png', $seenMember['avatar']);
+    }
+
+    public function test_user_can_tag_staff_member_with_mention(): void
+    {
+        $sender = User::factory()->create(['name' => 'John Boss']);
+        $taggedStaff = User::factory()->create(['name' => 'Sara Tech']);
+
+        $channel = ChatChannel::create([
+            'name' => 'Project Alpha',
+            'slug' => 'project-alpha-mention',
+            'type' => 'team',
+            'created_by' => $sender->id,
+        ]);
+
+        $channel->members()->attach($sender->id, ['last_read_at' => now()]);
+        $channel->members()->attach($taggedStaff->id, ['last_read_at' => now()]);
+
+        $response = $this->actingAs($sender)->postJson(route('chat.send-message', $channel->id), [
+            'message' => 'Hey @Sara Tech please review the architectural drawings.',
+            'mentions' => [$taggedStaff->id],
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('message.mentions', [$taggedStaff->id]);
+
+        $this->assertDatabaseHas('chat_messages', [
+            'channel_id' => $channel->id,
+            'user_id' => $sender->id,
+            'mentions' => json_encode([$taggedStaff->id]),
+        ]);
+
+        // Tagged staff should receive chat_mention notification
+        $this->assertDatabaseHas('app_notifications', [
+            'user_id' => $taggedStaff->id,
+            'actor_id' => $sender->id,
+            'type' => 'chat_mention',
+        ]);
+    }
 }

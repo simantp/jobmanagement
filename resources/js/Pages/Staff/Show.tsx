@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { PageProps, User, JobTicket, PermissionDefinition } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
-import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import { StatusBadge, PriorityBadge } from '@/Components/ui/badge';
 import {
     Dialog,
@@ -39,6 +39,8 @@ import {
     Activity,
     Clock,
     ExternalLink,
+    Camera,
+    Upload,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -69,6 +71,48 @@ export default function StaffShow({
 
     // Archive user modal state
     const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+
+    // Staff Avatar Upload state
+    const avatarInputRef = useRef<HTMLInputElement>(null);
+    const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+    const handleStaffAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setUploadingAvatar(true);
+        router.post(
+            route('staff.update', staffMember.id),
+            {
+                _method: 'patch',
+                avatar: file,
+                name: form.data.name,
+                email: form.data.email,
+                role: form.data.role,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setUploadingAvatar(false),
+            }
+        );
+    };
+
+    const handleRemoveStaffAvatar = () => {
+        setUploadingAvatar(true);
+        router.post(
+            route('staff.update', staffMember.id),
+            {
+                _method: 'patch',
+                remove_avatar: true,
+                name: form.data.name,
+                email: form.data.email,
+                role: form.data.role,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setUploadingAvatar(false),
+            }
+        );
+    };
 
     // Group available permissions by group
     const permissionGroups = availablePermissions.reduce<Record<string, PermissionDefinition[]>>((acc, perm) => {
@@ -298,28 +342,79 @@ export default function StaffShow({
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     {/* User Identity Card */}
                     <div className="md:col-span-2 p-5 rounded-2xl bg-card border border-border/80 shadow-sm flex items-center gap-4">
-                        <Avatar
-                            className={`h-16 w-16 text-lg font-black ring-2 shrink-0 ${
-                                form.data.role === 'admin'
-                                    ? 'ring-[#010736]/40 text-[#FCF1D0]'
-                                    : 'ring-[#22396F]/40 text-[#FCF1D0]'
-                            }`}
-                        >
-                            <AvatarFallback
-                                className={
+                        <input
+                            ref={avatarInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
+                            className="hidden"
+                            onChange={handleStaffAvatarUpload}
+                        />
+                        <div className="relative group shrink-0 h-16 w-16 overflow-hidden rounded-full">
+                            <Avatar
+                                className={`h-16 w-16 text-lg font-black ring-2 shrink-0 overflow-hidden rounded-full ${
                                     form.data.role === 'admin'
-                                        ? 'bg-[#010736] text-[#FCF1D0] font-black'
-                                        : 'bg-[#22396F] text-[#FCF1D0] font-black'
-                                }
+                                        ? 'ring-[#010736]/40 text-[#FCF1D0]'
+                                        : 'ring-[#22396F]/40 text-[#FCF1D0]'
+                                }`}
                             >
-                                {initials}
-                            </AvatarFallback>
-                        </Avatar>
+                                <AvatarImage
+                                    src={staffMember.avatar || undefined}
+                                    alt={staffMember.name}
+                                    className="object-cover h-full w-full"
+                                />
+                                <AvatarFallback
+                                    className={
+                                        form.data.role === 'admin'
+                                            ? 'bg-[#010736] text-[#FCF1D0] font-black'
+                                            : 'bg-[#22396F] text-[#FCF1D0] font-black'
+                                    }
+                                >
+                                    {initials}
+                                </AvatarFallback>
+                            </Avatar>
+                            <button
+                                type="button"
+                                onClick={() => avatarInputRef.current?.click()}
+                                disabled={uploadingAvatar}
+                                className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer"
+                                title="Change photo"
+                            >
+                                <Camera className="h-5 w-5 text-[#FCF1D0]" />
+                            </button>
+                        </div>
 
                         <div className="min-w-0 flex-1 space-y-1">
-                            <h2 className="text-base font-bold text-foreground truncate">
-                                {form.data.name || staffMember.name}
-                            </h2>
+                            <div className="flex items-center justify-between gap-2">
+                                <h2 className="text-base font-bold text-foreground truncate">
+                                    {form.data.name || staffMember.name}
+                                </h2>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={uploadingAvatar}
+                                        onClick={() => avatarInputRef.current?.click()}
+                                        className="h-7 px-2 text-[10px] rounded-lg gap-1 border-border"
+                                    >
+                                        <Upload className="h-3 w-3" />
+                                        <span>{staffMember.avatar ? 'Change Photo' : 'Upload Photo'}</span>
+                                    </Button>
+                                    {staffMember.avatar && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            disabled={uploadingAvatar}
+                                            onClick={handleRemoveStaffAvatar}
+                                            className="h-7 px-1.5 text-[10px] rounded-lg text-destructive hover:bg-destructive/10"
+                                            title="Remove photo"
+                                        >
+                                            <Trash2 className="h-3 w-3" />
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
                             <div className="flex items-center gap-2 text-xs text-muted-foreground truncate">
                                 <Mail className="h-3.5 w-3.5 text-primary shrink-0" />
                                 <span className="truncate">{form.data.email || staffMember.email}</span>

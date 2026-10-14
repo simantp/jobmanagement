@@ -3,25 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\MediaStorageService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
-use Inertia\Inertia;
-use Inertia\Response;
 
 class ProfileController extends Controller
 {
     /**
-     * Display the user's profile form.
+     * Display the user's profile form (redirects to dashboard).
      */
-    public function edit(Request $request): Response
+    public function edit(Request $request): RedirectResponse
     {
-        return Inertia::render('Profile/Edit', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
-            'status' => session('status'),
-        ]);
+        return Redirect::route('dashboard')->with('open_profile', true);
     }
 
     /**
@@ -29,35 +24,87 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $validated = $request->validated();
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        $user->fill([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+        ]);
+
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
         }
 
-        $request->user()->save();
+        if ($request->hasFile('avatar')) {
+            if ($user->avatar && str_starts_with($user->avatar, '/storage/')) {
+                MediaStorageService::deletePublicFile(str_replace('/storage/', '', $user->avatar));
+            }
+            $path = MediaStorageService::storePublicFile($request->file('avatar'), 'avatars');
+            $user->avatar = '/storage/'.ltrim($path, '/');
+        } elseif ($request->boolean('remove_avatar')) {
+            if ($user->avatar && str_starts_with($user->avatar, '/storage/')) {
+                MediaStorageService::deletePublicFile(str_replace('/storage/', '', $user->avatar));
+            }
+            $user->avatar = null;
+        }
 
-        return Redirect::route('profile.edit');
+        $user->save();
+
+        return Redirect::back()->with('success', 'Profile updated successfully.');
     }
 
     /**
-     * Delete the user's account.
+     * Directly upload a user profile avatar image via AJAX.
      */
-    public function destroy(Request $request): RedirectResponse
+    public function uploadAvatar(Request $request): JsonResponse
     {
         $request->validate([
-            'password' => ['required', 'current_password'],
+            'avatar' => ['required', 'image', 'mimes:jpeg,png,jpg,webp,gif', 'max:5120'],
         ]);
 
         $user = $request->user();
 
-        Auth::logout();
+        if ($user->avatar && str_starts_with($user->avatar, '/storage/')) {
+            MediaStorageService::deletePublicFile(str_replace('/storage/', '', $user->avatar));
+        }
 
-        $user->delete();
+        $path = MediaStorageService::storePublicFile($request->file('avatar'), 'avatars');
+        $avatarUrl = '/storage/'.ltrim($path, '/');
 
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        $user->update(['avatar' => $avatarUrl]);
 
-        return Redirect::to('/');
+        return response()->json([
+            'success' => true,
+            'avatar' => $avatarUrl,
+            'message' => 'Profile image updated successfully.',
+        ]);
+    }
+
+    /**
+     * Remove user profile avatar image via AJAX.
+     */
+    public function removeAvatar(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if ($user->avatar && str_starts_with($user->avatar, '/storage/')) {
+            MediaStorageService::deletePublicFile(str_replace('/storage/', '', $user->avatar));
+        }
+
+        $user->update(['avatar' => null]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profile image removed.',
+        ]);
+    }
+
+    /**
+     * Delete the user's account (Disabled).
+     */
+    public function destroy(Request $request): RedirectResponse
+    {
+        abort(403, 'Account deletion is disabled for this organization. Please contact your system administrator.');
     }
 }

@@ -378,23 +378,37 @@ class NotificationService
      */
     public static function notifyGroupChatMessage(ChatChannel $channel, ChatMessage $message, User $sender): void
     {
-        // Eligible recipients: All members of this channel who haven't muted it, excluding the sender
+        $mentionIds = is_array($message->mentions) ? array_map('intval', $message->mentions) : [];
+
+        // Eligible recipients: All members of this channel (or any mentioned user) excluding the sender
         $recipients = $channel->members()
             ->where('users.id', '!=', $sender->id)
-            ->wherePivot('is_muted', false)
-            ->get();
+            ->withPivot('is_muted')
+            ->get()
+            ->filter(function ($member) use ($mentionIds) {
+                $isMentioned = in_array((int) $member->id, $mentionIds, true);
+                $isMuted = (bool) ($member->pivot?->is_muted ?? false);
+
+                return $isMentioned || ! $isMuted;
+            });
 
         $snippet = Str::limit($message->message, 90, '...');
         $channelTitle = $channel->name;
 
         foreach ($recipients as $recipient) {
+            $isMentioned = in_array((int) $recipient->id, $mentionIds, true);
+
             AppNotification::create([
                 'user_id' => $recipient->id,
                 'job_ticket_id' => $channel->job_ticket_id,
                 'actor_id' => $sender->id,
-                'type' => 'chat_message',
-                'title' => "💬 New message in #{$channelTitle}",
-                'message' => "{$sender->name}: {$snippet}",
+                'type' => $isMentioned ? 'chat_mention' : 'chat_message',
+                'title' => $isMentioned
+                    ? "📣 {$sender->name} tagged you in #{$channelTitle}"
+                    : "💬 New message in #{$channelTitle}",
+                'message' => $isMentioned
+                    ? "{$sender->name} mentioned you: {$snippet}"
+                    : "{$sender->name}: {$snippet}",
                 'action_url' => route('dashboard')."?open_chat={$channel->id}",
                 'data' => [
                     'channel_id' => $channel->id,
@@ -402,6 +416,7 @@ class NotificationService
                     'channel_type' => $channel->type,
                     'message_id' => $message->id,
                     'sender_name' => $sender->name,
+                    'is_mention' => $isMentioned,
                 ],
             ]);
         }

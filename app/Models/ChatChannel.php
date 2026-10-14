@@ -16,12 +16,27 @@ class ChatChannel extends Model
     protected $fillable = [
         'name',
         'slug',
-        'type', // 'general', 'team', 'job'
+        'type', // 'general', 'team', 'job', 'direct'
         'description',
+        'is_customer_accessible',
         'team_id',
         'job_ticket_id',
         'created_by',
+        'active_call_room',
+        'active_call_type',
+        'active_call_user_id',
+        'active_call_started_at',
     ];
+
+    protected $casts = [
+        'is_customer_accessible' => 'boolean',
+        'active_call_started_at' => 'datetime',
+    ];
+
+    public function activeCallUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'active_call_user_id');
+    }
 
     public function team(): BelongsTo
     {
@@ -41,7 +56,7 @@ class ChatChannel extends Model
     public function members(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'chat_channel_members', 'channel_id', 'user_id')
-            ->withPivot('last_read_at', 'is_muted')
+            ->withPivot('last_read_at', 'is_muted', 'is_archived', 'archived_at')
             ->withTimestamps();
     }
 

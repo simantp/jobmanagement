@@ -14,6 +14,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import { AuthTransitionOverlay } from '@/Components/AuthTransitionOverlay';
 
 export default function Login({
     status,
@@ -57,6 +58,14 @@ export default function Login({
     return (
         <div className="min-h-screen relative flex items-center justify-center p-4 bg-background overflow-hidden selection:bg-primary/20 selection:text-primary">
             <Head title="Sign In - HS Creations" />
+
+            {/* High-energy Authentication Transition Overlay */}
+            <AuthTransitionOverlay
+                show={processing}
+                mode="signin"
+                userName={data.email || undefined}
+                userRole={selectedRoleTab === 'admin' ? 'Administrator' : 'Staff Specialist'}
+            />
 
             {/* Background brand glow matching navy without gradient */}
             <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-[#22396F]/10 rounded-full blur-3xl pointer-events-none -z-10 animate-pulse-slow" />

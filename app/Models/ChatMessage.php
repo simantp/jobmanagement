@@ -18,11 +18,17 @@ class ChatMessage extends Model
         'attachment_url',
         'attachment_name',
         'attachment_type',
+        'voice_duration',
+        'location_data',
+        'delivered_at',
         'mentions',
     ];
 
     protected $casts = [
         'mentions' => 'array',
+        'location_data' => 'array',
+        'delivered_at' => 'datetime',
+        'voice_duration' => 'integer',
     ];
 
     public function channel(): BelongsTo

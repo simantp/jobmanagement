@@ -2,6 +2,356 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.38.6] - 2026-10-14: Consolidated Master Database Schema (`update_schema_latest.sql`)
+
+### Single Canonical Database Migration Script
+- **Unified Master Migration (`update_schema_latest.sql`)**:
+  - Permanently consolidated all statements from `fix_missing_tables.sql` and `apply_performance_indexes.sql` into [`database/update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql) and mirrored to [`deploy_shared_hosting/update_schema_latest.sql`](file:///d:/jobmanagement/deploy_shared_hosting/update_schema_latest.sql).
+  - Includes full table definitions (`CREATE TABLE IF NOT EXISTS`) for `job_tickets`, `job_attachments`, `teams`, `team_user`, `clients`, `job_quotes`, `job_quote_items`, `job_quote_emails`, `job_stage_emails`, `app_notifications`, `chat_channels`, `chat_channel_members`, `chat_messages`, `push_subscriptions`, `job_design_proofs`, `job_design_proof_files`, `job_measurement_logs`, and `job_stage_histories`.
+  - Includes incremental column upgrades (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`) across `users` (`avatar`, `permissions`, `last_active_at`, `deleted_at`, etc.), `job_tickets` (`tracking_token`, `current_stage_id`, `deleted_at`), `job_stage_emails` (`email_type`), `chat_channels` (`is_customer_accessible`, active call rooms), and `chat_channel_members` (`is_archived`, `archived_at`).
+  - Includes all 10 composite performance indexes from `apply_performance_indexes.sql` (`idx_jobs_status_assigned`, `idx_jobs_status_created`, `idx_jobs_stage_status`, `idx_jobs_priority_status`, `idx_notif_user_read_type`, `idx_notif_user_created`, `idx_chat_channel_created`, `idx_chat_user_created`, `idx_notes_job_created`, `idx_attachments_job_type`).
+  - Includes essential seed data (`General Announcements` default channel).
+  - Enforced canonical rule: **From now on, `update_schema_latest.sql` is the sole script to be updated for all future database schema modifications.**
+- **Deployment Automation**:
+  - Updated [`package_deployment.ps1`](file:///d:/jobmanagement/package_deployment.ps1) to package `update_schema_latest.sql` into `deploy_shared_hosting/hscreations_core/database/update_schema_latest.sql` and `deploy_shared_hosting/update_schema_latest.sql`.
+  - Updated [`DATABASE.md`](file:///d:/jobmanagement/DATABASE.md) and [`DEPLOYMENT.md`](file:///d:/jobmanagement/DEPLOYMENT.md) documentation.
+
+
+### In-Place Profile Management & Elimination of Standalone Delete Profile Page
+- **In-Place Updates (Zero Navigation to `/profile`)**:
+  - In [`ProfileController.php`](file:///d:/jobmanagement/app/Http/Controllers/ProfileController.php), updated `ProfileController::update()` to return `Redirect::back()->with('success', 'Profile updated successfully.')`.
+  - When users update their name, email, or profile photo from the global Profile modal ([`ProfileModal.tsx`](file:///d:/jobmanagement/resources/js/Components/ProfileModal.tsx)), the application stays directly on the active page (Dashboard, Jobs, Leads, Chat, etc.) with in-place feedback and celebratory confetti, preventing unwanted redirection to `/profile`.
+- **Protected `/profile` Route**:
+  - `ProfileController::edit()` now redirects directly to `route('dashboard')` with `open_profile = true`, completely eliminating the standalone `/profile` page.
+- **Account Deletion Disabled**:
+  - Removed `<DeleteUserForm>` from [`Profile/Edit.tsx`](file:///d:/jobmanagement/resources/js/Pages/Profile/Edit.tsx).
+  - Hardened `ProfileController::destroy()` to return `abort(403, 'Account deletion is disabled for this organization.')`.
+  - Updated automated test suite in `tests/Feature/ProfileTest.php` to verify account deletion is forbidden and profile updates redirect back in-place (201 tests passing).
+
+## [1.38.4] - 2026-10-14: Chat Read Receipts ("Seen By" Avatars), User Profile Pictures & Staff @ Mentions
+
+### 1. "Seen By" Read Receipts & Reader Avatars
+- **Message Reader Avatars**:
+  - In [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx), outgoing and incoming messages display small stacked profile avatars (`-space-x-1.5`) in the footer of each message bubble showing which colleagues have seen and read the message.
+  - Hovering over individual avatars displays a high-contrast tooltip with their name, role, and exact time read.
+  - When more than 3 members read a message, an avatar count badge (`+N`) is shown.
+- **Detailed "Seen By" Modal**:
+  - Clicking on the reader avatar cluster opens a dedicated **"Seen by (X)" modal**.
+  - Lists every reader with their uploaded profile photo (or fallback brand initials), full name, role badge, and humanized read timestamp (`Just now`, `5m ago`, `Oct 14, 2:30 PM`).
+- **Backend & Heartbeat Synchronization**:
+  - In [`ChatController.php`](file:///d:/jobmanagement/app/Http/Controllers/ChatController.php), computed `seen_by` array for each message based on `chat_channel_members.last_read_at >= message.created_at` (excluding the author).
+  - Included `updated_seen_by` in the real-time heartbeat polling response (`GET /api/chat/channels/{channel}/sync`), dynamically refreshing read receipts on the client without re-fetching or reloading the conversation feed.
+
+### 2. User Profile Image (Avatar) Management
+- **All Users Avatar Upload & Removal**:
+  - Added profile picture management in the user Profile modal ([`ProfileModal.tsx`](file:///d:/jobmanagement/resources/js/Components/ProfileModal.tsx)).
+  - Users can upload images (`JPEG, PNG, WEBP, GIF` up to 5MB) directly via an image picker with instant live preview.
+  - Added dedicated endpoints: `POST /api/profile/avatar` and `DELETE /api/profile/avatar` in [`ProfileController.php`](file:///d:/jobmanagement/app/Http/Controllers/ProfileController.php).
+  - Also supported via standard profile updates in `ProfileUpdateRequest.php` and `StaffController.php`.
+- **System-Wide Avatar Rendering**:
+  - Updated Radix UI `<AvatarImage src={user.avatar} />` across all components:
+    - Desktop topbar and mobile navigation drawer in [`AppLayout.tsx`](file:///d:/jobmanagement/resources/js/Layouts/AppLayout.tsx).
+    - Chat message headers, active channel bars, user lists, and reader pills in [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx).
+    - Staff detail profile in [`Staff/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Staff/Show.tsx).
+    - Job card technician assignment avatar in [`JobCard.tsx`](file:///d:/jobmanagement/resources/js/Components/JobCard.tsx).
+    - Autocomplete mention options in [`StaffMentionInput.tsx`](file:///d:/jobmanagement/resources/js/Components/StaffMentionInput.tsx).
+  - Seamlessly falls back to high-contrast brand initials if no photo is uploaded or if an image fails to load.
+
+### 3. Staff @ Mention Tagging in Team Chat
+- **Interactive Autocomplete Dropdown**:
+  - Typing `@` in the chat composer triggers an interactive autocomplete popup listing channel colleagues with their profile picture, name, and role/department.
+  - Supports keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Tab`, `Escape`) to quickly pick a staff member.
+  - Automatically inserts `@FirstName LastName ` into the composer text and tracks tagged staff user IDs.
+- **Persistent Storage & Mention Styling**:
+  - Mentions are stored in the `chat_messages.mentions` column.
+  - Mentions within messages are rendered as high-contrast branded tag pills (`@Name`) with an `@` badge.
+- **Priority Notifications**:
+  - In [`NotificationService.php`](file:///d:/jobmanagement/app/Services/NotificationService.php), tagged staff members receive a prioritized push notification: `📣 [Sender] tagged you in #[ChannelName]` with `type: 'chat_mention'`, bypassing channel mutes for tagged users.
+
+### 4. Quality Assurance & Packaging
+- Automated test suite expanded to 202 tests in `tests/Feature/GroupChatTest.php` and `tests/Feature/ProfileTest.php` with **202 passed, 0 failures**.
+- Strict formatting enforced with `vendor/bin/pint`.
+- Production bundle compiled with `npm run build` (0 errors).
+- Shared-hosting deployment packages regenerated in `deploy_shared_hosting/` (`public_html.zip` and `hscreations_core.zip`).
+
+## [1.38.3] - 2026-10-14: Chat Channel Archiving & Dynamic Auto-Unarchive on New Messages
+
+### WhatsApp-Style Chat Channel Archiving Engine
+- **Per-User Channel Archiving**:
+  - Added `is_archived` (boolean) and `archived_at` (nullable timestamp) to `chat_channel_members` pivot table.
+  - Added `POST /api/chat/channels/{channel}/archive` endpoint in [`ChatController.php`](file:///d:/jobmanagement/app/Http/Controllers/ChatController.php) (`chat.archive`).
+  - Allows staff and admins to archive any direct 1-to-1 chat, squad channel, or job-specific channel to keep their active inbox clean.
+- **Main Chat Safeguard**:
+  - Enforced server-side restriction prohibiting archiving the company-wide General Announcements channel (`type === 'general'` or `slug === 'general'`). Returns `422 Unprocessable Entity` if attempted.
+  - UI automatically omits the archive button for the general announcements chat.
+- **Dynamic Auto-Unarchive on New Unread Messages**:
+  - **On Message Dispatch**: Whenever a new message is posted to a channel in `ChatController::sendMessage()`, all channel members who had the channel archived are automatically unarchived (`is_archived = false`, `archived_at = null`).
+  - **On Channels Query**: In `ChatController::channels()`, if any channel has unread messages (`unread_count > 0`), it automatically resets `is_archived = false` and pops back into active channels.
+  - **Real-Time Client Sync**: The incoming message sync handler in [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx) immediately updates local channel state to active (`is_archived = false`) when an incoming message is received.
+- **Intuitive UI & Navigation ([`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx))**:
+  - Added an **"Arch" (Archived)** category pill displaying the live count of archived channels.
+  - Added a WhatsApp-style **"Archived Chats" banner** at the top of the channel list whenever archived chats exist.
+  - Added quick **Archive / Unarchive** action buttons on channel cards (visible on hover or focus).
+  - Added an **Archive / Unarchive** toggle button in the active conversation header.
+  - Added an in-pane notice banner when viewing an archived chat: *"This chat is archived. It will automatically return to active if a new message arrives."*
+- **Database & Automated Test Suite**:
+  - Created migration `2026_10_14_114500_add_is_archived_to_chat_channel_members_table.php`.
+  - Added comprehensive automated PHPUnit test suite in `tests/Feature/GroupChatTest.php` verifying archiving, general channel protection, and automatic unarchiving upon new message receipt (all 199 tests passing).
+
+## [1.38.2] - 2026-10-14: Chat Simplification (Removed Calls, Audio Recording, Location Sharing & Themes)
+
+### Team Chat Streamlining & Simplification
+- **Removed Location Sharing**:
+  - Completely stripped location pin button (`MapPin`), GPS coordinate retrieval handlers, location payload generation, and `<ChatLocationPin />` message cards from [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx).
+- **Removed Audio / Voice Note Recording**:
+  - Removed microphone trigger button (`Mic`), recording states (`isRecordingVoice`, `voiceStream`), recording cancellation/start handlers, and `<ChatVoiceRecorder />` from the input composer.
+  - Removed audio playback rendering component `<ChatVoicePlayer />` from the chat message feed.
+- **Removed Audio & Video Calling**:
+  - Removed Voice Call (`Phone`) and Video Call (`Video`) action buttons from the conversation header.
+  - Removed active call banner, call modal trigger (`<ChatCallModal />`), permission modal triggers (`<MediaPermissionModal />`), and client-side call dispatch handlers (`handleStartCall`, `handleJoinActiveCall`, `handleEndCall`).
+  - Backend call endpoints and test suites remain intact to maintain backend regression stability.
+- **Strict Brand Design System (Removed Chat Palette / Theme Modal)**:
+  - Removed the palette button (`Palette`), `usePanelTheme` hooks, `themeConfig` inline style overrides, and `<PanelThemeModal />` from [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx).
+  - Standardized chat headers, sidebars, active tabs, buttons, and message bubbles to strict HS Creations brand design standards (`#010736`, `#0D1C42`, `#22396F`, `#FCF1D0`) with zero gradients.
+
+## [1.38.1] - 2026-10-14: Mobile App (Android & iOS iPhone) Calling Permissions & Iframe Delegation Fix
+
+### Mobile Audio & Video Calling Reliability
+- **Removed Pre-Flight WebRTC Stream Blocker ([`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx))**:
+  - Eliminated the redundant pre-flight `navigator.mediaDevices.getUserMedia` call from `handleStartCall` and `handleJoinActiveCall`.
+  - Previously, mobile Chrome and iOS Safari threw errors when attempting to probe hardware without a mounted video DOM element, triggering the `MediaPermissionModal` blocker and aborting calls even when system permissions were fully granted in Chrome/Safari settings.
+  - Now, tapping Audio Call or Video Call directly connects to the call session and lets Jitsi Meet's native WebRTC engine handle device negotiation seamlessly.
+- **Cross-Origin Iframe Permissions Policy ([`ChatCallModal.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatCallModal.tsx))**:
+  - Configured full wildcard permission policy delegation: `allow="camera *; microphone *; display-capture *; autoplay *; clipboard-write *; fullscreen *"`.
+  - Added `playsinline="true"` and `webkit-playsinline="true"` attributes to ensure inline video rendering on iOS Safari and mobile WebKit.
+  - Attached a `MutationObserver` on the call container to dynamically apply permission attributes as soon as the Jitsi iframe mounts.
+- **iOS Apple iPhone Fallback Action**:
+  - Added an **"Open in Browser"** (`ExternalLink`) action in the call header and the connecting overlay linking directly to `https://meet.jit.si/${roomName}`.
+  - On iOS Home-Screen PWAs where WebKit sandboxes strictly restrict cross-origin iframe media access, technicians can easily pop open the room in Safari/Chrome with 1 tap.
+- **Cross-Platform Permissions Guidance ([`MediaPermissionModal.tsx`](file:///d:/jobmanagement/resources/js/Components/MediaPermissionModal.tsx))**:
+  - Updated step-by-step permission instructions for both **Android (Chrome)** and **iOS Apple iPhones (Safari / Home Screen App)**.
+- **iOS Voice Note Recording Compatibility ([`ChatVoiceRecorder.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatVoiceRecorder.tsx))**:
+  - Improved MIME type codec detection with fallbacks across `audio/webm;codecs=opus`, `audio/mp4`, `audio/webm`, `audio/ogg`, and `audio/aac`, gracefully defaulting to `new MediaRecorder(stream)` for Safari on iOS.
+
+## [1.38.0] - 2026-10-14: Native Mobile PWA Experience Hardening & Smart Media Permissions
+
+### Mobile PWA Native Behavior Hardening
+- **Smart Android Hardware & Gesture Back Button Handling ([`AppLayout.tsx`](file:///d:/jobmanagement/resources/js/Layouts/AppLayout.tsx))**:
+  - Intercepted Android hardware/gesture back actions via a reactive `popstate` pipeline.
+  - Priority closure order: active Chat Drawer $\to$ Mobile Sidebar Navigation Menu $\to$ Profile Modal $\to$ Notification Center $\to$ Open Radix Dialog Overlays.
+  - Root exit guard on `/dashboard`: Tapping back on the root dashboard displays an animated native-app toast (*"Press back again to exit HS Creations"*). Double-tapping within 2.5s allows deliberate app exit, completely preventing accidental exits when swiping back.
+- **Persistent User Session (Never Auto-Logout)**:
+  - Extended Laravel session lifetime to 525,600 minutes (1 full year) in `config/session.php`, `.env`, and production templates.
+  - Updated [`LoginRequest.php`](file:///d:/jobmanagement/app/Http/Requests/Auth/LoginRequest.php) so `$request->authenticate()` always defaults `remember: true`, ensuring encrypted `remember_web_*` long-lived authentication cookies are consistently issued.
+- **Branded Media Permissions Guide Modal ([`MediaPermissionModal.tsx`](file:///d:/jobmanagement/resources/js/Components/MediaPermissionModal.tsx))**:
+  - Replaced browser `alert()` popups with an elegant, brand-compliant modal styled in HS Creations obsidian navy (`#010736`) and warm cream (`#FCF1D0`).
+  - Pre-flight checks permissions for microphone and camera before starting voice recordings, audio calls, and video calls.
+  - Provides clear step-by-step instructions specifically for mobile app / Chrome on Android (Settings $\to$ Apps $\to$ Chrome / HS Creations $\to$ Permissions $\to$ Allow).
+  - Explicitly delegated `camera; microphone; display-capture; autoplay; clipboard-write` permissions to the Jitsi Meet iframe in [`ChatCallModal.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatCallModal.tsx).
+- **Proportional Font Size Calibration for Mobile Installed PWA**:
+  - Added `@media (display-mode: standalone) and (max-width: 768px)` and `.pwa-standalone-mobile` rule in `resources/css/app.css` scaling base font size to `92%`.
+  - Added zero-flicker head detector in `resources/views/app.blade.php`. Desktop and browser web views remain at standard 115% scale, while the installed mobile app receives a compact native proportion.
+- **PWA Manifest Brand Color Alignment**:
+  - Corrected `public/manifest.json` `theme_color` and `background_color` to `#010736` (Obsidian Midnight Navy).
+
+## [1.37.1] - 2026-10-14: Chat Re-render Stabilization & Loading Conversation Blinking Fix
+
+### Bug Fixes & Rendering Stability
+- **Eliminated Chat Flickering & Repeated "Loading conversation..." Loop**:
+  - **Primitive Dependency in Heartbeat**: Changed `useEffect` dependency in [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx) from the `selectedChannel` object to primitive `selectedChannel?.id`. Previously, object reference churn caused the effect to re-run every 2.5s heartbeat cycle.
+  - **State Reference Memoization**: Updated `syncActiveChannel` to check whether `active_call` properties (`room`, `type`, `status`, `initiated_by`) actually changed before invoking `setSelectedChannel` or `setChannels`, preserving state references and preventing cascade re-renders.
+  - **Decoupled `fetchChannels`**: Replaced direct dependency on `selectedChannel` with a functional state updater `setSelectedChannel((current) => ...)`.
+  - **Optimistic Cache Preservation**: `fetchMessages` only flags `loadingMessages = true` when there are no locally cached messages to display.
+  - **Non-destructive Message DOM**: Modified the message viewport to render `{loadingMessages && messages.length === 0 ? (...) : ...}` so existing conversations remain completely stable on-screen during background syncs.
+  - **Smooth Scroll Restraint**: Guarded message auto-scroll with a message-count comparison ref to prevent scroll position resetting during read/delivery status updates.
+
+## [1.37.0] - 2026-10-14: Free Group & 1-on-1 Voice & Video Calling (Jitsi Meet Integration)
+
+### Zero-Cost Voice & Video Conference Integration
+- **Direct & Group Calling within Chat**:
+  - Integrated 1-tap **Voice Call** (`Phone`) and **Video Call** (`Video`) buttons in the conversation header of [`ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx).
+  - Works seamlessly across **1-on-1 direct staff chats**, **Job work order rooms**, and **Team squad channels**.
+- **Jitsi Meet Open-Source API ([`ChatCallModal.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatCallModal.tsx))**:
+  - 100% free with zero ongoing server or API subscription fees.
+  - Generates secure, collision-resistant room names (`HSCreations_Job_{JobNumber}_{hash}` or `HSCreations_Direct_{ChannelId}_{hash}`).
+  - Passes user profile automatically (display name and avatar).
+  - Includes camera/mic mute controls, screen sharing (ideal for reviewing job site proofs and drawings live), tile view, and raise hand.
+- **Picture-in-Picture / Floating Call Minimizer**:
+  - Technicians can minimize an active call into a floating pill at the bottom right corner with duration counter and return-to-call actions, allowing them to browse work orders, materials, or tickets while on the call.
+- **Automated Event Cards & Real-Time Sync**:
+  - Automatically posts WhatsApp-style event cards into the chat feed (*"📞 Started an audio call"*, *"📹 Started a video call"*, *"📞 Call ended • Duration: Xm Ys"*).
+  - When a call is active in the channel, an animated glowing banner (*"Active Call started by [Name] • [Join Call]"*) displays for all channel members and syncs in real time via the low-latency sync heartbeat.
+- **Backend Signaling & Authorization**:
+  - Added `active_call_room`, `active_call_type`, `active_call_user_id`, and `active_call_started_at` to `chat_channels`.
+  - Added endpoints:
+    - `POST /api/chat/channels/{channel}/call/start`
+    - `POST /api/chat/channels/{channel}/call/end`
+    - `GET /api/chat/channels/{channel}/call/status`
+- **Quality Assurance & Automated Verification**:
+  - Added comprehensive test suite in [`GroupChatCallTest.php`](file:///d:/jobmanagement/tests/Feature/GroupChatCallTest.php) verifying call initiation, room joining, call termination with duration logging, unauthorized rejection, and sync metadata.
+  - 100% test pass rate: 196 tests passing with 1,046 assertions.
+  - Fully compliant with HS Creations strict 4-color palette and zero-gradient standard.
+
+## [1.36.1] - 2026-10-14: Chat UI Refinements & User-Gesture Audio Permission
+
+### Chat Refinements & Permission Hardening
+- **User-Gesture Audio Permissions for Voice Notes**:
+  - Re-architected microphone permission handling so `navigator.mediaDevices.getUserMedia({ audio: true })` triggers synchronously inside the user's click gesture handler on the microphone button.
+  - Added interactive fallback dialog with an explicit `[Allow Microphone]` button and helpful troubleshooting hints if permission was previously dismissed or blocked.
+- **Removed Client Portal Option from Chat**:
+  - Removed the Client Portal ON/OFF toggle button from the conversation header.
+  - Cleaned up related UI states and handlers to keep discussions private and streamlined.
+- **Streamlined Sidebar Navigation**:
+  - Removed the separate "Active Job Rooms" list section from the bottom of the chat drawer sidebar; job channels remain easily accessible through the unified channel list and the dedicated "Jobs" tab.
+
+## [1.36.0] - 2026-10-14: WhatsApp-Style Enterprise Team & Job Chat System
+
+### WhatsApp-Style Chat Architecture & Features
+- **Job Context & Channel Types**:
+  - **Job-Bound Rooms (`type: 'job'`)**: Automatic creation & linking of dedicated chat channels to Job Tickets (`route('jobs.show', $job)`).
+  - **Customer Portal Accessibility Toggle**: Admin & managers can toggle whether job site discussions are visible in the Customer Tracking Portal via `PATCH /api/chat/channels/{channel}/customer-access`.
+  - **Direct 1-to-1 Chats (`type: 'direct'`)**: Private peer-to-peer messaging between team members with deterministic slugs and online presence indicators.
+  - **Filter Tabs**: Filter by `All`, `Direct`, `Jobs`, `Squads`, and `Main Announcements`.
+- **Real-Time Delivery & Message States (WhatsApp Status Ticks)**:
+  - 🕒 `sending`: Optimistic UI state with clock indicator while message is inflight or queued offline.
+  - ✓ `sent`: Single tick indicating message was committed to the server.
+  - ✓✓ `delivered`: Double tick indicating message has reached recipients (or active recipient presence).
+  - ✓✓ (Highlight / Ivory `#FCF1D0`): Double highlighted tick when all channel members / 1-on-1 recipient have read the message (`last_read_at >= created_at`).
+  - Low-latency heartbeat sync endpoint (`GET /api/chat/channels/{channel}/sync?after_id={id}`) syncing read receipts, message states, and new messages every 2.5s.
+- **Rich Media & Attachments**:
+  - **In-Chat Voice Notes**: Audio recording via HTML5 `MediaRecorder` API with waveform scrubber playback component ([`ChatVoicePlayer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatVoicePlayer.tsx) and [`ChatVoiceRecorder.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatVoiceRecorder.tsx)).
+  - **GPS Location Pins**: Real-time geolocation sharing with interactive navigation card component ([`ChatLocationPin.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatLocationPin.tsx)), Google Maps directions link, and coordinate copying.
+  - **Direct Media Uploads**: Direct upload handler (`POST /api/chat/upload`) supporting images, PDFs, docs, audio, and CAD files with strict SVG XSS security scanning.
+- **Presence & Ephemeral Typing Indicators**:
+  - Ephemeral typing broadcasts (`POST /api/chat/channels/{channel}/typing`) with animated bouncing dots in the chat interface (*"John Doe is typing..."*).
+  - Real-time online/offline presence tracking (`last_active_at` and cache heartbeats) with green indicators on user avatars.
+- **Offline Resilience & Caching**:
+  - Local caching layer ([`chatStorage.ts`](file:///d:/jobmanagement/resources/js/lib/chatStorage.ts)) storing recent conversation history for offline job sites with spotty connectivity.
+  - Outgoing message queue that caches offline submissions and automatically flushes and sends them once connectivity is restored.
+- **Quality Assurance & Verification**:
+  - Added full test suite in [`GroupChatTest.php`](file:///d:/jobmanagement/tests/Feature/GroupChatTest.php) covering 1-on-1 direct channels, voice note/location attachments, sync heartbeat with typing presence, and customer portal toggling.
+  - 100% test pass rate: 190 tests passing with 1,028 assertions.
+  - Fully compliant with HS Creations strict 4-color palette and zero-gradient standard.
+
+
+
+### High-Energy Session Handshake & Disconnect Animations
+- **Dedicated Component ([`AuthTransitionOverlay.tsx`](file:///d:/jobmanagement/resources/js/Components/AuthTransitionOverlay.tsx))**:
+  - Created a full-screen, backdrop-blurred (`#010736`/85) animation suite with solid brand cards (`#0D1C42`, `#22396F`, `#FCF1D0`, zero gradients).
+  - **Sign In Animation Mode (`mode="signin"`)**:
+    - Central animated security badge with pulsing radar waves, rotating orbit track with satellite key/shield chips, and live handshake percentage indicator.
+    - Synchronized step-by-step progress ticker:
+      1. *"Validating encrypted credentials..."*
+      2. *"Verifying role access & department duties..."*
+      3. *"Synchronizing active jobs, quotes & team channels..."*
+      4. *"Authentication confirmed! Launching workspace..."*
+  - **Sign Out Animation Mode (`mode="signout"`)**:
+    - Central vault locking animation with animated padlock seal and clean disconnect indicators.
+    - Synchronized step-by-step logout ticker:
+      1. *"Saving active workspace state & views..."*
+      2. *"Disconnecting live job alerts & chat feeds..."*
+      3. *"Revoking active session tokens & cookies..."*
+      4. *"Session safely secured. Redirecting to login..."*
+  - Live authenticated user name and role badge display.
+  - Zero-gradient compliance: strictly uses solid brand color tokens with high contrast.
+- **Login Portal Integration ([`Login.tsx`](file:///d:/jobmanagement/resources/js/Pages/Auth/Login.tsx))**:
+  - Wired into Inertia's `processing` state so that during slow network roundtrips on live hosting, users enjoy an engaging, informative session loading experience rather than an unresponsive frozen button.
+  - Automatically cleans up and recovers if invalid credentials are submitted.
+- **Application Shell & Navigation Integration ([`AppLayout.tsx`](file:///d:/jobmanagement/resources/js/Layouts/AppLayout.tsx))**:
+  - Replaced raw form link submissions on both the desktop user dropdown and the mobile drawer with interactive programmatic `handleSignOut()` calls.
+  - Renders `<AuthTransitionOverlay>` instantly upon clicking Sign Out, providing seamless visual feedback while the server terminates the session.
+
+## [1.35.23] - 2026-10-13: Comprehensive Security Hardening & Vulnerability Remediation
+
+### Autonomous Security Hardening & Defenses (Strix-Inspired Assessment)
+- **Path Traversal Elimination on Storage Fallback ([`routes/web.php`](file:///d:/jobmanagement/routes/web.php))**:
+  - Guarded `/storage/{path}` route with immediate rejection of directory traversal sequences (`..`), null bytes, or invalid patterns.
+  - Enforced canonical path validation using `realpath()`: strictly asserts that resolved file targets reside inside `realpath(storage_path('app/public'))` and are verified regular files.
+  - Added defensive headers (`X-Content-Type-Options: nosniff`, and restricted `Content-Security-Policy: default-src 'none'` for SVGs served via fallback).
+- **Public Registration Surface Lockdown ([`routes/auth.php`](file:///d:/jobmanagement/routes/auth.php) & [`RegistrationTest.php`](file:///d:/jobmanagement/tests/Feature/Auth/RegistrationTest.php))**:
+  - Permanently blocked unauthenticated self-registration: GET `/register` now safely redirects to `/login` and POST `/register` aborts with `403 Forbidden`.
+  - Enforced policy that staff and administrator accounts must be created exclusively by Super Administrators through the protected `/staff` management suite.
+- **Maintenance Endpoint Hardening ([`routes/web.php`](file:///d:/jobmanagement/routes/web.php))**:
+  - Secured `/shared-hosting-setup` to return `404 Not Found` in production environments unless explicitly authorized via `ALLOW_WEB_SETUP=true` in `.env` or invoked by an authenticated Super Administrator.
+  - Applied timing-safe token verification using `hash_equals()` across query parameters and `X-Setup-Key` headers.
+- **SVG Stored Cross-Site Scripting (XSS) Prevention ([`ChatController.php`](file:///d:/jobmanagement/app/Http/Controllers/ChatController.php))**:
+  - Implemented pre-storage content inspection for uploaded SVG attachments.
+  - Disallows files containing embedded `<script>` blocks, inline event handlers (`onload`, `onerror`, `onclick`), or `javascript:` / `data:` URI payloads, returning a clear `422 Unprocessable Entity` response.
+- **Endpoint Rate Limiting & Abuse Prevention ([`routes/web.php`](file:///d:/jobmanagement/routes/web.php) & [`routes/auth.php`](file:///d:/jobmanagement/routes/auth.php))**:
+  - Added `throttle:60,1` on public customer tracking and quote/proof view routes.
+  - Added `throttle:15,1` on public quote approvals, revision requests, and design proof reviews to prevent email spam and SMTP quota exhaustion.
+  - Added `throttle:5,1` and `throttle:10,1` on `forgot-password` and `reset-password` requests.
+- **Global Defensive HTTP Security Headers ([`SecurityHeadersMiddleware.php`](file:///d:/jobmanagement/app/Http/Middleware/SecurityHeadersMiddleware.php) & [`bootstrap/app.php`](file:///d:/jobmanagement/bootstrap/app.php))**:
+  - Created and registered `SecurityHeadersMiddleware` attaching `X-Frame-Options: SAMEORIGIN` (Clickjacking prevention), `X-Content-Type-Options: nosniff` (MIME sniffing prevention), `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`.
+- **Quality Assurance & Verification**:
+  - Added comprehensive `SecurityHardeningTest` covering path traversal, security headers, setup authorization, and SVG script detection.
+  - 100% of test suite passing: 186 feature tests passing with 996 assertions.
+  - Formatted codebase cleanly with Laravel Pint.
+
+## [1.35.22] - 2026-10-09: Universal Light Theme Default for All Users and Customers
+
+### Light Theme Default Across Entire Platform
+- **Root Shell Initializer ([`app.blade.php`](file:///d:/jobmanagement/resources/views/app.blade.php))**:
+  - Removed hardcoded `class="dark"` from root `<html>` tag.
+  - Implemented automatic migration (`hs_theme_v2_initialized`) clearing legacy default-dark caches in local storage.
+  - Defaulted theme evaluation to clean, crisp light mode (`--background: #F8FAFC`, white cards, slate ink) for all visitors and customers.
+- **Theme Toggles & Layouts ([`ThemeToggle.tsx`](file:///d:/jobmanagement/resources/js/Components/ThemeToggle.tsx) & [`AppLayout.tsx`](file:///d:/jobmanagement/resources/js/Layouts/AppLayout.tsx))**:
+  - Set default state to `'light'` for all authenticated users (Super Admin & Staff Specialists).
+  - Preserves optional user choice if a user explicitly toggles to dark mode via topbar button or user profile menu.
+- **Customer Portals & Public Pages ([`Quotes/PublicView.tsx`](file:///d:/jobmanagement/resources/js/Pages/Quotes/PublicView.tsx), [`DesignProofs/PublicView.tsx`](file:///d:/jobmanagement/resources/js/Pages/DesignProofs/PublicView.tsx), [`Jobs/PublicTracking.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/PublicTracking.tsx))**:
+  - Guaranteed light theme as the out-of-the-box experience for clients accessing quote review links, design proof sign-offs, and live order tracking.
+  - Added accessible `ThemeToggle` controls to the public quote, proof review, and tracking headers for client convenience.
+- **Rebuilt & Packaged**:
+  - Recompiled production bundle with Vite (`npm run build`).
+  - Ran automated test suite: 179 feature tests passing (976 assertions).
+  - Re-packaged updated offline deployment zip archives in `deploy_shared_hosting/`.
+
+## [1.35.21] - 2026-10-09: Animated Delivery Highway & Customer Interaction Suite
+
+### Animated Transmission & Delivery Highway Visuals
+- **Dedicated Component ([`DeliveryAnimationState.tsx`](file:///d:/jobmanagement/resources/js/Components/DeliveryAnimationState.tsx))**:
+  - Developed a Framer Motion transmission animation featuring a source origin node (e.g. HS Creations HQ or Customer), a glowing particle highway track, an animated vehicle icon traversing between nodes (customized by context: mail envelope, approval shield/stamp, revision conversation bubble, or measurement tick), and a destination mailbox/studio node.
+  - Dynamic cycling step indicators with animated progress meter informing users during asynchronous email transfer (e.g. *"Connecting to secure mail transport..."*, *"Transmitting stage update to customer..."*, *"Logging audit trail..."*).
+  - High-energy celebratory success state with spring bounce icon, recipient badge pill, and celebratory particle burst.
+  - Zero-gradient compliance: strictly uses solid tokens (`#010736`, `#0D1C42`, `#22396F`, `#FCF1D0`), plus clean solid emerald, amber, and sky accents.
+  - Graceful inline error recovery with retry trigger.
+- **Workflow Stage Transitions ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx) & [`WorkflowStageTracker.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageTracker.tsx))**:
+  - Replaced static submitting spinner with `DeliveryAnimationState` (`type="stage_email"`) whenever stage transitions and notification emails are transmitted.
+  - Seamless in-place modal transition that displays real-time transmission, recipient address confirmation, and success feedback before modal auto-dismiss.
+- **Customer Quote Approval & Revision Requests ([`Quotes/PublicView.tsx`](file:///d:/jobmanagement/resources/js/Pages/Quotes/PublicView.tsx))**:
+  - Integrated `DeliveryAnimationState` (`type="quote_approve"`) when clients click *"Confirm & Authorize Quote"*.
+  - Integrated `DeliveryAnimationState` (`type="quote_feedback"`) when clients submit revision notes or questions to the estimator desk.
+- **Customer Design Proof Approval & Revision Feedback ([`DesignProofs/PublicView.tsx`](file:///d:/jobmanagement/resources/js/Pages/DesignProofs/PublicView.tsx))**:
+  - Integrated `DeliveryAnimationState` (`type="design_approve"`) upon client digital sign-off of design proofs for workshop fabrication.
+  - Integrated `DeliveryAnimationState` (`type="design_feedback"`) upon client revision requests sent to the design studio.
+- **Quotation Email & Admin Approval ([`JobQuotesManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobQuotesManager.tsx))**:
+  - Integrated `DeliveryAnimationState` (`type="quote_send"`) when estimators email quotes to clients.
+  - Integrated `DeliveryAnimationState` (`type="quote_approve"`) when admin staff manually log verbal client approvals.
+- **Rebuilt & Packaged**:
+  - Compiled production bundle with Vite (`npm run build`).
+  - Executed full test suite: 179 tests, 976 assertions passing with 0 failures.
+  - Packaged fresh deployment archives in `deploy_shared_hosting/`.
+
+## [1.35.20] - 2026-10-09: Production Vite HMR Loopback Resolution & Clean Deployment Packaging
+
+### Resolved Hostinger CORS / Loopback Error
+- **Root Cause**: When running local development (`npm run dev`), Vite writes a temporary `public/hot` pointer file containing `http://[::1]:5173`. When uploaded to production or shared hosting, Laravel's `@vite` Blade directive attempts to connect to the local loopback development server (`http://[::1]:5173/@vite/client`) instead of reading compiled production assets from `public/build/manifest.json`. Modern browsers block this as a CORS / Private Network Access policy violation.
+- **Packaging Pipeline Safeguards (`package_deployment.ps1`)**:
+  - Automatically unlinks and removes any `hot` file in `public_html/` and `hscreations_core/public/` prior to archiving.
+  - Verified 0 instances of `hot` in `deploy_shared_hosting/public_html.zip` and `hscreations_core.zip`.
+- **Runtime Hostinger Failsafe (`public/index.shared-hosting.php`)**:
+  - Added auto-unlink safeguards on shared hosting entry point: checks if `__DIR__.'/hot'` or `$corePath.'/public/hot'` exists and immediately removes it on request initialization.
+- **Vite Watcher Optimization (`vite.config.js`)**:
+  - Configured Vite watcher to ignore `deploy_shared_hosting/**`, `storage/**`, and `vendor/**` to prevent file locks during packaging.
+- **Service Worker v1.2.0 Safe Passthrough (`public/sw.js`)**:
+  - Eliminated `TypeError: Failed to convert value to 'Response'` in service worker fetch events.
+  - Restricted `event.respondWith()` exclusively to static versioned assets (`/build/*`, `/images/*`, `/manifest.json`, webfonts) with guaranteed valid fallback Response objects.
+  - Allowed all dynamic authenticated routes (`/dashboard`, `/login`, `/jobs`, `/leads`, etc.) to pass through directly to native browser HTTP networking, preserving Inertia headers, session state, and redirects.
+  - Removed `'/'` from `PRECACHE_ASSETS` to prevent session poisoning across admin/staff roles.
+- **Verified Production Asset Pipeline**:
+  - Assets compiled and present in `deploy_shared_hosting/public_html/build/`.
+  - All 179 PHPUnit automated tests passing (976 assertions).
+
 ## [1.35.19] - 2026-10-08: Workflow Stage Transition Timestamps Table & Real-Time Sydney Clock
 
 ### Real Timestamps & Stage Duration Table in Job Details

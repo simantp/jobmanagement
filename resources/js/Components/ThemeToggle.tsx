@@ -3,12 +3,11 @@ import { Moon, Sun } from 'lucide-react';
 import { Button } from './ui/button';
 
 export function ThemeToggle() {
-    const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+    const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
     useEffect(() => {
         const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        const initial = savedTheme || (prefersDark ? 'dark' : 'dark'); // default dark for high-tech look
+        const initial = savedTheme === 'dark' ? 'dark' : 'light'; // Default is light for all users and customers
         setTheme(initial);
         if (initial === 'dark') {
             document.documentElement.classList.add('dark');

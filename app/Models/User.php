@@ -30,6 +30,7 @@ class User extends Authenticatable
         'permissions',
         'avatar',
         'is_active',
+        'last_active_at',
     ];
 
     /**
@@ -61,6 +62,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'permissions' => 'array',
+            'last_active_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }
@@ -258,7 +260,7 @@ class User extends Authenticatable
     public function chatChannels(): BelongsToMany
     {
         return $this->belongsToMany(ChatChannel::class, 'chat_channel_members', 'user_id', 'channel_id')
-            ->withPivot('last_read_at', 'is_muted')
+            ->withPivot('last_read_at', 'is_muted', 'is_archived', 'archived_at')
             ->withTimestamps();
     }
 

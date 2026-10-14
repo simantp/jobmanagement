@@ -35,6 +35,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate } from '@/lib/utils';
 import confetti from 'canvas-confetti';
 import { hasPermission } from '@/lib/permissions';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 
 interface JobQuotesManagerProps {
     job: JobTicket;
@@ -63,6 +64,8 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [sendEmailModalOpen, setSendEmailModalOpen] = useState(false);
     const [adminApproveModalOpen, setAdminApproveModalOpen] = useState(false);
+    const [sendEmailSuccess, setSendEmailSuccess] = useState(false);
+    const [adminApproveSuccess, setAdminApproveSuccess] = useState(false);
     const [copiedToken, setCopiedToken] = useState(false);
 
     // Initial item row template
@@ -162,7 +165,11 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
         emailForm.post(route('jobs.quotes.send-email', [job.id, activeQuote.id]), {
             preserveScroll: true,
             onSuccess: () => {
-                setSendEmailModalOpen(false);
+                setSendEmailSuccess(true);
+                setTimeout(() => {
+                    setSendEmailSuccess(false);
+                    setSendEmailModalOpen(false);
+                }, 2200);
             },
         });
     };
@@ -173,12 +180,16 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
         adminApproveForm.patch(route('jobs.quotes.admin-approve', [job.id, activeQuote.id]), {
             preserveScroll: true,
             onSuccess: () => {
-                setAdminApproveModalOpen(false);
+                setAdminApproveSuccess(true);
                 confetti({
                     particleCount: 70,
                     spread: 60,
                     origin: { y: 0.7 },
                 });
+                setTimeout(() => {
+                    setAdminApproveSuccess(false);
+                    setAdminApproveModalOpen(false);
+                }, 2200);
             },
         });
     };
@@ -1084,151 +1095,181 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
             {/* MODAL 3: Send Quote via Email with Editable Content */}
             <Dialog open={sendEmailModalOpen} onOpenChange={setSendEmailModalOpen}>
                 <DialogContent className="max-w-xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Mail className="h-5 w-5 text-primary" />
-                            <span>Send Quote to Customer via Email</span>
-                        </DialogTitle>
-                        <DialogDescription>
-                            Review or customize the email content before sending to {job.client_name}.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <form onSubmit={handleSendEmail} className="space-y-3.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <Label htmlFor="recipient_email">Customer Email Address</Label>
-                                <Input
-                                    id="recipient_email"
-                                    type="email"
-                                    required
-                                    value={emailForm.data.recipient_email}
-                                    onChange={(e) => emailForm.setData('recipient_email', e.target.value)}
-                                    placeholder="client@example.com"
-                                    className="rounded-xl mt-1 text-xs"
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="recipient_name">Recipient Name</Label>
-                                <Input
-                                    id="recipient_name"
-                                    value={emailForm.data.recipient_name}
-                                    onChange={(e) => emailForm.setData('recipient_name', e.target.value)}
-                                    placeholder="Customer or Business Name"
-                                    className="rounded-xl mt-1 text-xs"
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <Label htmlFor="email_subject">Subject Line</Label>
-                            <Input
-                                id="email_subject"
-                                required
-                                value={emailForm.data.subject}
-                                onChange={(e) => emailForm.setData('subject', e.target.value)}
-                                className="rounded-xl mt-1 text-xs"
+                    {emailForm.processing || sendEmailSuccess ? (
+                        <div className="py-2">
+                            <DeliveryAnimationState
+                                type="quote_send"
+                                isSubmitting={emailForm.processing}
+                                isSuccess={sendEmailSuccess}
+                                recipientName={emailForm.data.recipient_name || job.client_name || 'Customer'}
+                                recipientEmail={emailForm.data.recipient_email || job.client_email}
                             />
                         </div>
+                    ) : (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle className="flex items-center gap-2">
+                                    <Mail className="h-5 w-5 text-primary" />
+                                    <span>Send Quote to Customer via Email</span>
+                                </DialogTitle>
+                                <DialogDescription>
+                                    Review or customize the email content before sending to {job.client_name}.
+                                </DialogDescription>
+                            </DialogHeader>
 
-                        <div>
-                            <div className="flex items-center justify-between mb-1">
-                                <Label htmlFor="message_body">Email Message Content (Editable)</Label>
-                                <span className="text-[11px] text-muted-foreground">
-                                    You can adjust the text before sending
-                                </span>
-                            </div>
-                            <Textarea
-                                id="message_body"
-                                required
-                                rows={8}
-                                value={emailForm.data.message_body}
-                                onChange={(e) => emailForm.setData('message_body', e.target.value)}
-                                className="rounded-xl text-xs font-mono leading-relaxed"
-                            />
-                        </div>
+                            <form onSubmit={handleSendEmail} className="space-y-3.5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <Label htmlFor="recipient_email">Customer Email Address</Label>
+                                        <Input
+                                            id="recipient_email"
+                                            type="email"
+                                            required
+                                            value={emailForm.data.recipient_email}
+                                            onChange={(e) => emailForm.setData('recipient_email', e.target.value)}
+                                            placeholder="client@example.com"
+                                            className="rounded-xl mt-1 text-xs"
+                                        />
+                                    </div>
+                                    <div>
+                                        <Label htmlFor="recipient_name">Recipient Name</Label>
+                                        <Input
+                                            id="recipient_name"
+                                            value={emailForm.data.recipient_name}
+                                            onChange={(e) => emailForm.setData('recipient_name', e.target.value)}
+                                            placeholder="Customer or Business Name"
+                                            className="rounded-xl mt-1 text-xs"
+                                        />
+                                    </div>
+                                </div>
 
-                        <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-xs text-sky-800 dark:text-sky-300">
-                            <strong>Note:</strong> The email will also automatically embed an official HS Creations branded header, quote summary card, and a one-click &ldquo;Review &amp; Approve Quote Online&rdquo; button.
-                        </div>
+                                <div>
+                                    <Label htmlFor="email_subject">Subject Line</Label>
+                                    <Input
+                                        id="email_subject"
+                                        required
+                                        value={emailForm.data.subject}
+                                        onChange={(e) => emailForm.setData('subject', e.target.value)}
+                                        className="rounded-xl mt-1 text-xs"
+                                    />
+                                </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setSendEmailModalOpen(false)}
-                                className="rounded-xl text-xs"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={emailForm.processing}
-                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs gap-1.5"
-                            >
-                                <Send className="h-3.5 w-3.5" />
-                                <span>{emailForm.processing ? 'Sending...' : 'Confirm & Send Email'}</span>
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <Label htmlFor="message_body">Email Message Content (Editable)</Label>
+                                        <span className="text-[11px] text-muted-foreground">
+                                            You can adjust the text before sending
+                                        </span>
+                                    </div>
+                                    <Textarea
+                                        id="message_body"
+                                        required
+                                        rows={8}
+                                        value={emailForm.data.message_body}
+                                        onChange={(e) => emailForm.setData('message_body', e.target.value)}
+                                        className="rounded-xl text-xs font-mono leading-relaxed"
+                                    />
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-xs text-sky-800 dark:text-sky-300">
+                                    <strong>Note:</strong> The email will also automatically embed an official HS Creations branded header, quote summary card, and a one-click &ldquo;Review &amp; Approve Quote Online&rdquo; button.
+                                </div>
+
+                                <DialogFooter className="pt-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => setSendEmailModalOpen(false)}
+                                        className="rounded-xl text-xs"
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        disabled={emailForm.processing}
+                                        className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs gap-1.5"
+                                    >
+                                        <Send className="h-3.5 w-3.5" />
+                                        <span>{emailForm.processing ? 'Sending...' : 'Confirm & Send Email'}</span>
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        </>
+                    )}
                 </DialogContent>
             </Dialog>
 
             {/* MODAL 4: Admin Manual Approval */}
             <Dialog open={adminApproveModalOpen} onOpenChange={setAdminApproveModalOpen}>
                 <DialogContent className="max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                            <span>Mark Quote Approved</span>
-                        </DialogTitle>
-                        <DialogDescription>
-                            Record verbal, telephone, or in-person acceptance from the client.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <form onSubmit={handleAdminApprove} className="space-y-3 pt-2">
-                        <div>
-                            <Label htmlFor="admin_approved_by">Authorized Client Contact Name</Label>
-                            <Input
-                                id="admin_approved_by"
-                                value={adminApproveForm.data.approved_by_name}
-                                onChange={(e) => adminApproveForm.setData('approved_by_name', e.target.value)}
-                                placeholder="Contact person name"
-                                className="rounded-xl mt-1 text-xs"
+                    {adminApproveForm.processing || adminApproveSuccess ? (
+                        <div className="py-2">
+                            <DeliveryAnimationState
+                                type="quote_approve"
+                                isSubmitting={adminApproveForm.processing}
+                                isSuccess={adminApproveSuccess}
+                                recipientName={adminApproveForm.data.approved_by_name || job.client_name || 'Authorized Client'}
+                                recipientEmail={job.client_email}
+                                successTitle="Quote Approved by Authorization"
+                                successMessage="Quote approval recorded and updated across the workflow system."
                             />
                         </div>
+                    ) : (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle className="flex items-center gap-2">
+                                    <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                                    <span>Mark Quote Approved</span>
+                                </DialogTitle>
+                                <DialogDescription>
+                                    Record verbal, telephone, or in-person acceptance from the client.
+                                </DialogDescription>
+                            </DialogHeader>
 
-                        <div>
-                            <Label htmlFor="admin_approval_notes">Approval Notes / Reference</Label>
-                            <Textarea
-                                id="admin_approval_notes"
-                                rows={3}
-                                value={adminApproveForm.data.notes}
-                                onChange={(e) => adminApproveForm.setData('notes', e.target.value)}
-                                placeholder="e.g. Approved via phone call on 5/10/2026. PO #10492."
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                            <form onSubmit={handleAdminApprove} className="space-y-3 pt-2">
+                                <div>
+                                    <Label htmlFor="admin_approved_by">Authorized Client Contact Name</Label>
+                                    <Input
+                                        id="admin_approved_by"
+                                        value={adminApproveForm.data.approved_by_name}
+                                        onChange={(e) => adminApproveForm.setData('approved_by_name', e.target.value)}
+                                        placeholder="Contact person name"
+                                        className="rounded-xl mt-1 text-xs"
+                                    />
+                                </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setAdminApproveModalOpen(false)}
-                                className="rounded-xl text-xs"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={adminApproveForm.processing}
-                                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-                            >
-                                {adminApproveForm.processing ? 'Saving...' : 'Confirm Approval'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                                <div>
+                                    <Label htmlFor="admin_approval_notes">Approval Notes / Reference</Label>
+                                    <Textarea
+                                        id="admin_approval_notes"
+                                        rows={3}
+                                        value={adminApproveForm.data.notes}
+                                        onChange={(e) => adminApproveForm.setData('notes', e.target.value)}
+                                        placeholder="e.g. Approved via phone call on 5/10/2026. PO #10492."
+                                        className="rounded-xl mt-1 text-xs"
+                                    />
+                                </div>
+
+                                <DialogFooter className="pt-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => setAdminApproveModalOpen(false)}
+                                        className="rounded-xl text-xs"
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        disabled={adminApproveForm.processing}
+                                        className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                                    >
+                                        {adminApproveForm.processing ? 'Saving...' : 'Confirm Approval'}
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        </>
+                    )}
                 </DialogContent>
             </Dialog>
         </div>

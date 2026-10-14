@@ -4,13 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_page_is_displayed(): void
+    public function test_profile_page_redirects_to_dashboard(): void
     {
         $user = User::factory()->create();
 
@@ -18,7 +20,7 @@ class ProfileTest extends TestCase
             ->actingAs($user)
             ->get('/profile');
 
-        $response->assertOk();
+        $response->assertRedirect(route('dashboard'));
     }
 
     public function test_profile_information_can_be_updated(): void
@@ -27,6 +29,7 @@ class ProfileTest extends TestCase
 
         $response = $this
             ->actingAs($user)
+            ->from('/dashboard')
             ->patch('/profile', [
                 'name' => 'Test User',
                 'email' => 'test@example.com',
@@ -34,7 +37,7 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+            ->assertRedirect('/dashboard');
 
         $user->refresh();
 
@@ -49,6 +52,7 @@ class ProfileTest extends TestCase
 
         $response = $this
             ->actingAs($user)
+            ->from('/dashboard')
             ->patch('/profile', [
                 'name' => 'Test User',
                 'email' => $user->email,
@@ -56,12 +60,12 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+            ->assertRedirect('/dashboard');
 
         $this->assertNotNull($user->refresh()->email_verified_at);
     }
 
-    public function test_user_can_delete_their_account(): void
+    public function test_account_deletion_is_disabled(): void
     {
         $user = User::factory()->create();
 
@@ -71,29 +75,36 @@ class ProfileTest extends TestCase
                 'password' => 'password',
             ]);
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
-
-        $this->assertGuest();
-        $this->assertSoftDeleted($user);
-    }
-
-    public function test_correct_password_must_be_provided_to_delete_account(): void
-    {
-        $user = User::factory()->create();
-
-        $response = $this
-            ->actingAs($user)
-            ->from('/profile')
-            ->delete('/profile', [
-                'password' => 'wrong-password',
-            ]);
-
-        $response
-            ->assertSessionHasErrors('password')
-            ->assertRedirect('/profile');
+        $response->assertForbidden();
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_user_can_upload_and_delete_profile_avatar(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+
+        $file = UploadedFile::fake()->create('my-avatar.png', 50, 'image/png');
+
+        $response = $this->actingAs($user)->postJson(route('profile.avatar.upload'), [
+            'avatar' => $file,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true);
+
+        $user->refresh();
+        $this->assertNotNull($user->avatar);
+        $this->assertStringStartsWith('/storage/avatars/', $user->avatar);
+
+        // Delete avatar
+        $deleteResponse = $this->actingAs($user)->deleteJson(route('profile.avatar.remove'));
+        $deleteResponse->assertOk()
+            ->assertJsonPath('success', true);
+
+        $user->refresh();
+        $this->assertNull($user->avatar);
     }
 }

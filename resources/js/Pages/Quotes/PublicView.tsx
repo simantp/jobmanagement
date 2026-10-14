@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import confetti from 'canvas-confetti';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
+import { ThemeToggle } from '@/Components/ThemeToggle';
 
 interface PublicViewProps {
     quote: JobQuote;
@@ -45,6 +47,8 @@ interface PublicViewProps {
 export default function PublicView({ quote, job, flash }: PublicViewProps) {
     const [approveModalOpen, setApproveModalOpen] = useState(false);
     const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+    const [approveSuccess, setApproveSuccess] = useState(false);
+    const [feedbackSuccess, setFeedbackSuccess] = useState(false);
 
     // Form for client approval
     const approveForm = useForm({
@@ -63,26 +67,31 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
 
     const handleApprove = (e: React.FormEvent) => {
         e.preventDefault();
+        setApproveSuccess(false);
         approveForm.post(route('quotes.public.approve', quote.public_token), {
             preserveScroll: true,
             onSuccess: () => {
-                setApproveModalOpen(false);
-                confetti({
-                    particleCount: 100,
-                    spread: 70,
-                    origin: { y: 0.6 },
-                });
+                setApproveSuccess(true);
+                setTimeout(() => {
+                    setApproveModalOpen(false);
+                    setApproveSuccess(false);
+                }, 2200);
             },
         });
     };
 
     const handleFeedback = (e: React.FormEvent) => {
         e.preventDefault();
+        setFeedbackSuccess(false);
         feedbackForm.post(route('quotes.public.changes', quote.public_token), {
             preserveScroll: true,
             onSuccess: () => {
-                setFeedbackModalOpen(false);
+                setFeedbackSuccess(true);
                 feedbackForm.reset('feedback');
+                setTimeout(() => {
+                    setFeedbackModalOpen(false);
+                    setFeedbackSuccess(false);
+                }, 2200);
             },
         });
     };
@@ -110,6 +119,7 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <ThemeToggle />
                         <Button
                             variant="outline"
                             size="sm"
@@ -402,7 +412,7 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
             </div>
 
             {/* MODAL: Customer Approval */}
-            <Dialog open={approveModalOpen} onOpenChange={setApproveModalOpen}>
+            <Dialog open={approveModalOpen} onOpenChange={(open) => { if (!open && !approveForm.processing) setApproveModalOpen(false); }}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -414,80 +424,93 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleApprove} className="space-y-3.5 pt-2">
-                        <div>
-                            <Label htmlFor="client_name">Your Full Name / Authorized Representative</Label>
-                            <Input
-                                id="client_name"
-                                required
-                                value={approveForm.data.name}
-                                onChange={(e) => approveForm.setData('name', e.target.value)}
-                                placeholder="e.g. John Smith"
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                    {approveForm.processing || approveSuccess ? (
+                        <DeliveryAnimationState
+                            type="quote_approve"
+                            isSubmitting={approveForm.processing}
+                            isSuccess={approveSuccess}
+                            recipientName={approveForm.data.name || 'Customer'}
+                            customTitle={`Authorizing Quotation #${quote.quote_number}...`}
+                            successTitle="Quotation Officially Approved!"
+                            successMessage="Thank you! Your authorized acceptance has been logged. Job order transferred to HS Creations production queue."
+                            onClose={() => setApproveModalOpen(false)}
+                        />
+                    ) : (
+                        <form onSubmit={handleApprove} className="space-y-3.5 pt-2">
+                            <div>
+                                <Label htmlFor="client_name">Your Full Name / Authorized Representative</Label>
+                                <Input
+                                    id="client_name"
+                                    required
+                                    value={approveForm.data.name}
+                                    onChange={(e) => approveForm.setData('name', e.target.value)}
+                                    placeholder="e.g. John Smith"
+                                    className="rounded-xl mt-1 text-xs"
+                                />
+                            </div>
 
-                        <div>
-                            <Label htmlFor="client_email">Confirmation Email (Optional)</Label>
-                            <Input
-                                id="client_email"
-                                type="email"
-                                value={approveForm.data.email}
-                                onChange={(e) => approveForm.setData('email', e.target.value)}
-                                placeholder="john@company.com"
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                            <div>
+                                <Label htmlFor="client_email">Confirmation Email (Optional)</Label>
+                                <Input
+                                    id="client_email"
+                                    type="email"
+                                    value={approveForm.data.email}
+                                    onChange={(e) => approveForm.setData('email', e.target.value)}
+                                    placeholder="john@company.com"
+                                    className="rounded-xl mt-1 text-xs"
+                                />
+                            </div>
 
-                        <div>
-                            <Label htmlFor="client_notes">Order Comments / PO Number (Optional)</Label>
-                            <Textarea
-                                id="client_notes"
-                                rows={3}
-                                value={approveForm.data.notes}
-                                onChange={(e) => approveForm.setData('notes', e.target.value)}
-                                placeholder="Add PO number, site access instructions, or preferred delivery timing..."
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                            <div>
+                                <Label htmlFor="client_notes">Order Comments / PO Number (Optional)</Label>
+                                <Textarea
+                                    id="client_notes"
+                                    rows={3}
+                                    value={approveForm.data.notes}
+                                    onChange={(e) => approveForm.setData('notes', e.target.value)}
+                                    placeholder="Add PO number, site access instructions, or preferred delivery timing..."
+                                    className="rounded-xl mt-1 text-xs"
+                                />
+                            </div>
 
-                        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-secondary/40 border border-border/80">
-                            <input
-                                type="checkbox"
-                                id="accept_terms"
-                                required
-                                checked={approveForm.data.accept_terms}
-                                onChange={(e) => approveForm.setData('accept_terms', e.target.checked)}
-                                className="mt-0.5 rounded border-border text-emerald-600 focus:ring-emerald-500"
-                            />
-                            <label htmlFor="accept_terms" className="text-xs text-foreground leading-snug cursor-pointer">
-                                I confirm acceptance of Quotation #{quote.quote_number} and agree to HS Creations standard trading terms.
-                            </label>
-                        </div>
+                            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-secondary/40 border border-border/80">
+                                <input
+                                    type="checkbox"
+                                    id="accept_terms"
+                                    required
+                                    checked={approveForm.data.accept_terms}
+                                    onChange={(e) => approveForm.setData('accept_terms', e.target.checked)}
+                                    className="mt-0.5 rounded border-border text-emerald-600 focus:ring-emerald-500"
+                                />
+                                <label htmlFor="accept_terms" className="text-xs text-foreground leading-snug cursor-pointer">
+                                    I confirm acceptance of Quotation #{quote.quote_number} and agree to HS Creations standard trading terms.
+                                </label>
+                            </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setApproveModalOpen(false)}
-                                className="rounded-xl text-xs"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={approveForm.processing || !approveForm.data.accept_terms}
-                                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-                            >
-                                {approveForm.processing ? 'Submitting...' : 'Confirm & Authorize Quote'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                            <DialogFooter className="pt-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setApproveModalOpen(false)}
+                                    className="rounded-xl text-xs"
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={approveForm.processing || !approveForm.data.accept_terms}
+                                    className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+                                >
+                                    Confirm & Authorize Quote
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
                 </DialogContent>
             </Dialog>
 
             {/* MODAL: Request Changes / Comment */}
-            <Dialog open={feedbackModalOpen} onOpenChange={setFeedbackModalOpen}>
+            <Dialog open={feedbackModalOpen} onOpenChange={(open) => { if (!open && !feedbackForm.processing) setFeedbackModalOpen(false); }}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -499,60 +522,74 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleFeedback} className="space-y-3.5 pt-2">
-                        <div>
-                            <Label htmlFor="feedback_name">Your Name</Label>
-                            <Input
-                                id="feedback_name"
-                                required
-                                value={feedbackForm.data.name}
-                                onChange={(e) => feedbackForm.setData('name', e.target.value)}
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                    {feedbackForm.processing || feedbackSuccess ? (
+                        <DeliveryAnimationState
+                            type="quote_feedback"
+                            isSubmitting={feedbackForm.processing}
+                            isSuccess={feedbackSuccess}
+                            recipientName={feedbackForm.data.name || 'Customer'}
+                            recipientEmail={feedbackForm.data.email}
+                            customTitle="Transmitting Question & Revisions..."
+                            successTitle="Delivered to HS Creations Desk!"
+                            successMessage="Your revision request or inquiry has been received. Our team will review and reply shortly."
+                            onClose={() => setFeedbackModalOpen(false)}
+                        />
+                    ) : (
+                        <form onSubmit={handleFeedback} className="space-y-3.5 pt-2">
+                            <div>
+                                <Label htmlFor="feedback_name">Your Name</Label>
+                                <Input
+                                    id="feedback_name"
+                                    required
+                                    value={feedbackForm.data.name}
+                                    onChange={(e) => feedbackForm.setData('name', e.target.value)}
+                                    className="rounded-xl mt-1 text-xs"
+                                />
+                            </div>
 
-                        <div>
-                            <Label htmlFor="feedback_email">Your Email</Label>
-                            <Input
-                                id="feedback_email"
-                                type="email"
-                                value={feedbackForm.data.email}
-                                onChange={(e) => feedbackForm.setData('email', e.target.value)}
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                            <div>
+                                <Label htmlFor="feedback_email">Your Email</Label>
+                                <Input
+                                    id="feedback_email"
+                                    type="email"
+                                    value={feedbackForm.data.email}
+                                    onChange={(e) => feedbackForm.setData('email', e.target.value)}
+                                    className="rounded-xl mt-1 text-xs"
+                                />
+                            </div>
 
-                        <div>
-                            <Label htmlFor="feedback_content">Questions / Requested Changes</Label>
-                            <Textarea
-                                id="feedback_content"
-                                required
-                                rows={4}
-                                value={feedbackForm.data.feedback}
-                                onChange={(e) => feedbackForm.setData('feedback', e.target.value)}
-                                placeholder="e.g. Can we adjust the vinyl substrate to matte finish, or provide an alternate size option?"
-                                className="rounded-xl mt-1 text-xs"
-                            />
-                        </div>
+                            <div>
+                                <Label htmlFor="feedback_content">Questions / Requested Changes</Label>
+                                <Textarea
+                                    id="feedback_content"
+                                    required
+                                    rows={4}
+                                    value={feedbackForm.data.feedback}
+                                    onChange={(e) => feedbackForm.setData('feedback', e.target.value)}
+                                    placeholder="e.g. Can we adjust the vinyl substrate to matte finish, or provide an alternate size option?"
+                                    className="rounded-xl mt-1 text-xs"
+                                />
+                            </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setFeedbackModalOpen(false)}
-                                className="rounded-xl text-xs"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={feedbackForm.processing}
-                                className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs"
-                            >
-                                {feedbackForm.processing ? 'Sending...' : 'Send Message'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                            <DialogFooter className="pt-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setFeedbackModalOpen(false)}
+                                    className="rounded-xl text-xs"
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={feedbackForm.processing}
+                                    className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs"
+                                >
+                                    Send Message
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
                 </DialogContent>
             </Dialog>
         </div>

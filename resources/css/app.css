@@ -65,6 +65,17 @@
         font-size: 115%; /* Calibrated to match 115% browser zoom view across all rem-based typography & spacing */
         -webkit-text-size-adjust: 100%;
     }
+
+    /* Mobile App (Installed PWA Standalone Mode) Font Size Calibration */
+    @media (display-mode: standalone) and (max-width: 768px) {
+        html {
+            font-size: 92% !important;
+        }
+    }
+    html.pwa-standalone-mobile {
+        font-size: 92% !important;
+    }
+
     * {
         @apply border-border;
     }

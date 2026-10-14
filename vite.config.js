@@ -10,4 +10,9 @@ export default defineConfig({
         }),
         react(),
     ],
+    server: {
+        watch: {
+            ignored: ['**/deploy_shared_hosting/**', '**/storage/**', '**/vendor/**'],
+        },
+    },
 });

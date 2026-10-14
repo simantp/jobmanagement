@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
+import { ThemeToggle } from '@/Components/ThemeToggle';
 
 interface PublicViewProps {
     proof: JobDesignProof;
@@ -47,6 +49,8 @@ interface PublicViewProps {
 export default function PublicView({ proof, job, flash }: PublicViewProps) {
     const [approveModalOpen, setApproveModalOpen] = useState(false);
     const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+    const [approveSuccess, setApproveSuccess] = useState(false);
+    const [feedbackSuccess, setFeedbackSuccess] = useState(false);
     const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
     // Form for client approval
@@ -66,26 +70,31 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
 
     const handleApprove = (e: React.FormEvent) => {
         e.preventDefault();
+        setApproveSuccess(false);
         approveForm.post(route('design-proofs.public.approve', proof.public_token), {
             preserveScroll: true,
             onSuccess: () => {
-                setApproveModalOpen(false);
-                confetti({
-                    particleCount: 100,
-                    spread: 70,
-                    origin: { y: 0.6 },
-                });
+                setApproveSuccess(true);
+                setTimeout(() => {
+                    setApproveModalOpen(false);
+                    setApproveSuccess(false);
+                }, 2200);
             },
         });
     };
 
     const handleFeedback = (e: React.FormEvent) => {
         e.preventDefault();
+        setFeedbackSuccess(false);
         feedbackForm.post(route('design-proofs.public.changes', proof.public_token), {
             preserveScroll: true,
             onSuccess: () => {
-                setFeedbackModalOpen(false);
+                setFeedbackSuccess(true);
                 feedbackForm.reset('feedback');
+                setTimeout(() => {
+                    setFeedbackModalOpen(false);
+                    setFeedbackSuccess(false);
+                }, 2200);
             },
         });
     };
@@ -118,6 +127,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <ThemeToggle />
                         <Button
                             variant="outline"
                             size="sm"
@@ -528,7 +538,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
             )}
 
             {/* MODAL 1: Client Approval Dialog */}
-            <Dialog open={approveModalOpen} onOpenChange={setApproveModalOpen}>
+            <Dialog open={approveModalOpen} onOpenChange={(open) => { if (!open && !approveForm.processing) setApproveModalOpen(false); }}>
                 <DialogContent className="max-w-md p-6 rounded-2xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -540,88 +550,101 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleApprove} className="space-y-4 pt-2">
-                        <div>
-                            <Label htmlFor="approver_name" className="text-xs">
-                                Your Full Name *
-                            </Label>
-                            <Input
-                                id="approver_name"
-                                required
-                                value={approveForm.data.name}
-                                onChange={(e) => approveForm.setData('name', e.target.value)}
-                                placeholder="e.g. Jane Doe"
-                                className="h-9 text-xs rounded-lg mt-1"
-                            />
-                        </div>
-
-                        <div>
-                            <Label htmlFor="approver_email" className="text-xs">
-                                Confirmation Email (Optional)
-                            </Label>
-                            <Input
-                                id="approver_email"
-                                type="email"
-                                value={approveForm.data.email}
-                                onChange={(e) => approveForm.setData('email', e.target.value)}
-                                placeholder="client@company.com"
-                                className="h-9 text-xs rounded-lg mt-1"
-                            />
-                        </div>
-
-                        <div>
-                            <Label htmlFor="approval_notes" className="text-xs">
-                                Notes / Sign-Off Comments (Optional)
-                            </Label>
-                            <Textarea
-                                id="approval_notes"
-                                rows={2}
-                                value={approveForm.data.notes}
-                                onChange={(e) => approveForm.setData('notes', e.target.value)}
-                                placeholder="e.g. Approved with satin finish; proceed as per mockup."
-                                className="text-xs rounded-lg resize-none mt-1"
-                            />
-                        </div>
-
-                        <div className="p-3 rounded-xl bg-accent/40 border border-border/80">
-                            <label className="flex items-start gap-2.5 cursor-pointer text-xs">
-                                <input
-                                    type="checkbox"
+                    {approveForm.processing || approveSuccess ? (
+                        <DeliveryAnimationState
+                            type="design_approve"
+                            isSubmitting={approveForm.processing}
+                            isSuccess={approveSuccess}
+                            recipientName={approveForm.data.name || 'Customer'}
+                            customTitle={`Authorizing Design Proof #${proof.proof_number}...`}
+                            successTitle="Design Proof Approved!"
+                            successMessage="Manufacturing clearance granted. Specifications have been transferred to HS Creations fabrication workshop."
+                            onClose={() => setApproveModalOpen(false)}
+                        />
+                    ) : (
+                        <form onSubmit={handleApprove} className="space-y-4 pt-2">
+                            <div>
+                                <Label htmlFor="approver_name" className="text-xs">
+                                    Your Full Name *
+                                </Label>
+                                <Input
+                                    id="approver_name"
                                     required
-                                    checked={approveForm.data.accept_terms}
-                                    onChange={(e) => approveForm.setData('accept_terms', e.target.checked)}
-                                    className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                                    value={approveForm.data.name}
+                                    onChange={(e) => approveForm.setData('name', e.target.value)}
+                                    placeholder="e.g. Jane Doe"
+                                    className="h-9 text-xs rounded-lg mt-1"
                                 />
-                                <span className="text-[11px] text-muted-foreground leading-relaxed">
-                                    I confirm that I have reviewed the design proofs and approve them for production. I understand that subsequent changes may impact timeline and cost.
-                                </span>
-                            </label>
-                        </div>
+                            </div>
 
-                        <DialogFooter className="gap-2 pt-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setApproveModalOpen(false)}
-                                className="rounded-xl text-xs"
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={approveForm.processing || !approveForm.data.accept_terms}
-                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs gap-1.5"
-                            >
-                                <Check className="h-3.5 w-3.5" />
-                                <span>{approveForm.processing ? 'Approving...' : 'Confirm Design Approval'}</span>
-                            </Button>
-                        </DialogFooter>
-                    </form>
+                            <div>
+                                <Label htmlFor="approver_email" className="text-xs">
+                                    Confirmation Email (Optional)
+                                </Label>
+                                <Input
+                                    id="approver_email"
+                                    type="email"
+                                    value={approveForm.data.email}
+                                    onChange={(e) => approveForm.setData('email', e.target.value)}
+                                    placeholder="client@company.com"
+                                    className="h-9 text-xs rounded-lg mt-1"
+                                />
+                            </div>
+
+                            <div>
+                                <Label htmlFor="approval_notes" className="text-xs">
+                                    Notes / Sign-Off Comments (Optional)
+                                </Label>
+                                <Textarea
+                                    id="approval_notes"
+                                    rows={2}
+                                    value={approveForm.data.notes}
+                                    onChange={(e) => approveForm.setData('notes', e.target.value)}
+                                    placeholder="e.g. Approved with satin finish; proceed as per mockup."
+                                    className="text-xs rounded-lg resize-none mt-1"
+                                />
+                            </div>
+
+                            <div className="p-3 rounded-xl bg-accent/40 border border-border/80">
+                                <label className="flex items-start gap-2.5 cursor-pointer text-xs">
+                                    <input
+                                        type="checkbox"
+                                        required
+                                        checked={approveForm.data.accept_terms}
+                                        onChange={(e) => approveForm.setData('accept_terms', e.target.checked)}
+                                        className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                                    />
+                                    <span className="text-[11px] text-muted-foreground leading-relaxed">
+                                        I confirm that I have reviewed the design proofs and approve them for production. I understand that subsequent changes may impact timeline and cost.
+                                    </span>
+                                </label>
+                            </div>
+
+                            <DialogFooter className="gap-2 pt-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setApproveModalOpen(false)}
+                                    className="rounded-xl text-xs"
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={approveForm.processing || !approveForm.data.accept_terms}
+                                    className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs gap-1.5"
+                                >
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Confirm Design Approval</span>
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
                 </DialogContent>
             </Dialog>
 
             {/* MODAL 2: Client Revision Request Dialog */}
-            <Dialog open={feedbackModalOpen} onOpenChange={setFeedbackModalOpen}>
+            <Dialog open={feedbackModalOpen} onOpenChange={(open) => { if (!open && !feedbackForm.processing) setFeedbackModalOpen(false); }}>
                 <DialogContent className="max-w-md p-6 rounded-2xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -633,7 +656,20 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form onSubmit={handleFeedback} className="space-y-4 pt-2">
+                    {feedbackForm.processing || feedbackSuccess ? (
+                        <DeliveryAnimationState
+                            type="design_feedback"
+                            isSubmitting={feedbackForm.processing}
+                            isSuccess={feedbackSuccess}
+                            recipientName={feedbackForm.data.name || 'Customer'}
+                            recipientEmail={feedbackForm.data.email}
+                            customTitle="Sending Revisions to Design Studio..."
+                            successTitle="Revisions Delivered to Studio!"
+                            successMessage="Your revision request has been securely delivered to the HS Creations design team."
+                            onClose={() => setFeedbackModalOpen(false)}
+                        />
+                    ) : (
+                        <form onSubmit={handleFeedback} className="space-y-4 pt-2">
                         <div>
                             <Label htmlFor="feedback_name" className="text-xs">
                                 Your Full Name *
@@ -696,6 +732,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                             </Button>
                         </DialogFooter>
                     </form>
+                    )}
                 </DialogContent>
             </Dialog>
         </div>

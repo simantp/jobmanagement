@@ -1,9 +1,8 @@
-// HS Creations Service Worker v1.1.0 (High-Speed Mobile PWA Caching)
-const CACHE_NAME = 'hs-creations-cache-v1.1.0';
+// HS Creations Service Worker v1.2.0 (High-Speed Mobile PWA Caching & Safe Session Passthrough)
+const CACHE_NAME = 'hs-creations-cache-v1.2.0';
 
-// Static assets to pre-cache on install
+// Static immutable assets to pre-cache on install (never pre-cache dynamic authenticated routes)
 const PRECACHE_ASSETS = [
-  '/',
   '/manifest.json',
   '/images/logo.png',
   '/images/icon-192.png',
@@ -43,22 +42,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Skip dynamic API calls, csrf tokens, and user actions to ensure fresh data
-  if (
-    url.pathname.startsWith('/api') ||
-    url.pathname.includes('/setup') ||
-    url.pathname.includes('/livewire') ||
-    url.pathname.includes('/_boost')
-  ) {
-    return;
-  }
-
-  // 1. CACHE-FIRST for Static Hashed Assets (Build JS, CSS, Logos, Fonts)
+  // 1. CACHE-FIRST for Static Hashed Assets (Build JS, CSS, Logos, Manifest, Webfonts)
   // These files are versioned/hashed and never change between builds.
-  // Serving from cache gives 0ms instant load times on installed mobile app!
   const isStaticHashedAsset =
     url.pathname.startsWith('/build/') ||
     url.pathname.startsWith('/images/') ||
+    url.pathname === '/manifest.json' ||
     url.hostname.includes('fonts.gstatic.com') ||
     url.hostname.includes('fonts.googleapis.com');
 
@@ -76,30 +65,19 @@ self.addEventListener('fetch', (event) => {
             });
           }
           return networkResponse;
+        }).catch(() => {
+          // Guaranteed valid Response fallback so respondWith never resolves to undefined
+          return cachedResponse || new Response('', { status: 408, statusText: 'Request Timeout' });
         });
       })
     );
     return;
   }
 
-  // 2. NETWORK-FIRST WITH CACHE FALLBACK for HTML / Inertia pages
-  event.respondWith(
-    fetch(event.request)
-      .then((networkResponse) => {
-        return networkResponse;
-      })
-      .catch(() => {
-        // If device is offline or connection drops, serve from cache
-        return caches.match(event.request).then((cachedResponse) => {
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          if (event.request.headers.get('accept')?.includes('text/html')) {
-            return caches.match('/');
-          }
-        });
-      })
-  );
+  // 2. All dynamic routes (HTML pages, Inertia requests, API endpoints, /dashboard, /jobs, /login, etc.)
+  // Let the browser handle them directly via native HTTP networking.
+  // This preserves Inertia XHR headers, CSRF tokens, session redirects, and role authentication,
+  // completely preventing "TypeError: Failed to convert value to 'Response'".
 });
 
 // Real-Time Push Notification Listener (Alerts & Team Chat)

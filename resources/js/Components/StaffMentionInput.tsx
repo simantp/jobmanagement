@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { User } from '@/types';
-import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import { Shield, UserCheck, AtSign, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -199,7 +199,8 @@ export const StaffMentionInput = forwardRef<HTMLTextAreaElement, StaffMentionInp
                                         )}
                                     >
                                         <div className="flex items-center gap-2.5 min-w-0">
-                                            <Avatar className="h-7 w-7 text-[10px] font-bold ring-1 ring-border/80 shrink-0">
+                                            <Avatar className="h-7 w-7 text-[10px] font-bold ring-1 ring-border/80 shrink-0 overflow-hidden rounded-full">
+                                                <AvatarImage src={candidate.user.avatar || undefined} alt={candidate.user.name} className="object-cover h-full w-full" />
                                                 <AvatarFallback
                                                     className={
                                                         isAdmin

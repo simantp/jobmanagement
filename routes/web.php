@@ -26,32 +26,67 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 // Public customer job tracking route (no login required)
-Route::get('/tracking/{token}', [PublicJobTrackingController::class, 'show'])->name('jobs.public.tracking');
+Route::get('/tracking/{token}', [PublicJobTrackingController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('jobs.public.tracking');
 
 // Public customer quote view & approval routes (no login required)
-Route::get('/quotes/view/{token}', [PublicQuoteController::class, 'show'])->name('quotes.public.show');
-Route::post('/quotes/view/{token}/approve', [PublicQuoteController::class, 'approve'])->name('quotes.public.approve');
-Route::post('/quotes/view/{token}/changes', [PublicQuoteController::class, 'requestChanges'])->name('quotes.public.changes');
+Route::middleware('throttle:60,1')->group(function (): void {
+    Route::get('/quotes/view/{token}', [PublicQuoteController::class, 'show'])->name('quotes.public.show');
+    Route::post('/quotes/view/{token}/approve', [PublicQuoteController::class, 'approve'])
+        ->middleware('throttle:15,1')
+        ->name('quotes.public.approve');
+    Route::post('/quotes/view/{token}/changes', [PublicQuoteController::class, 'requestChanges'])
+        ->middleware('throttle:15,1')
+        ->name('quotes.public.changes');
 
-// Public customer design proof review & approval routes (no login required)
-Route::get('/design-proofs/view/{token}', [PublicDesignProofController::class, 'show'])->name('design-proofs.public.show');
-Route::post('/design-proofs/view/{token}/approve', [PublicDesignProofController::class, 'approve'])->name('design-proofs.public.approve');
-Route::post('/design-proofs/view/{token}/changes', [PublicDesignProofController::class, 'requestChanges'])->name('design-proofs.public.changes');
-Route::get('/design-proofs/view/{token}/download/{fileId}', [PublicDesignProofController::class, 'downloadFile'])->name('design-proofs.public.download');
+    // Public customer design proof review & approval routes (no login required)
+    Route::get('/design-proofs/view/{token}', [PublicDesignProofController::class, 'show'])->name('design-proofs.public.show');
+    Route::post('/design-proofs/view/{token}/approve', [PublicDesignProofController::class, 'approve'])
+        ->middleware('throttle:15,1')
+        ->name('design-proofs.public.approve');
+    Route::post('/design-proofs/view/{token}/changes', [PublicDesignProofController::class, 'requestChanges'])
+        ->middleware('throttle:15,1')
+        ->name('design-proofs.public.changes');
+    Route::get('/design-proofs/view/{token}/download/{fileId}', [PublicDesignProofController::class, 'downloadFile'])->name('design-proofs.public.download');
+});
 
 // Direct storage fallback route for shared hosting when symlinks are broken/unsupported
 Route::get('/storage/{path}', function (string $path) {
-    $filePath = storage_path('app/public/'.$path);
-    if (! file_exists($filePath)) {
+    // 1. Immediately reject directory traversal sequences or null bytes
+    if (str_contains($path, '..') || str_contains($path, "\0")) {
         abort(404);
     }
 
-    $mime = mime_content_type($filePath) ?: 'application/octet-stream';
+    $baseStorage = realpath(storage_path('app/public'));
+    if (! $baseStorage) {
+        abort(404);
+    }
 
-    return response()->file($filePath, [
+    $fullPath = storage_path('app/public/'.ltrim($path, '/\\'));
+    if (! file_exists($fullPath)) {
+        abort(404);
+    }
+
+    $realFilePath = realpath($fullPath);
+    // 2. Ensure canonical path is a regular file strictly inside storage/app/public/
+    if (! $realFilePath || ! is_file($realFilePath) || ! str_starts_with($realFilePath, $baseStorage.DIRECTORY_SEPARATOR)) {
+        abort(404);
+    }
+
+    $mime = mime_content_type($realFilePath) ?: 'application/octet-stream';
+
+    $headers = [
         'Content-Type' => $mime,
         'Cache-Control' => 'public, max-age=86400',
-    ]);
+        'X-Content-Type-Options' => 'nosniff',
+    ];
+
+    if ($mime === 'image/svg+xml') {
+        $headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'";
+    }
+
+    return response()->file($realFilePath, $headers);
 })->where('path', '.*')->name('storage.fallback');
 
 // Redirect root to dashboard (if authenticated) or login
@@ -100,17 +135,26 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('/api/push/unsubscribe', [PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe');
     Route::post('/api/push/test', [PushSubscriptionController::class, 'test'])->name('push.test');
 
-    // Real-Time Group & Job Chat System
+    // Real-Time Group, Direct & Job Chat System ("WhatsApp-Style")
     Route::get('/api/chat/channels', [ChatController::class, 'channels'])->name('chat.channels');
+    Route::post('/api/chat/direct/{user}', [ChatController::class, 'getOrCreateDirectChannel'])->name('chat.direct');
     Route::get('/api/chat/channels/{channel}/messages', [ChatController::class, 'messages'])->name('chat.messages');
     Route::post('/api/chat/channels/{channel}/messages', [ChatController::class, 'sendMessage'])->name('chat.send-message');
+    Route::get('/api/chat/channels/{channel}/sync', [ChatController::class, 'syncChannel'])->name('chat.sync');
+    Route::post('/api/chat/channels/{channel}/typing', [ChatController::class, 'sendTypingIndicator'])->name('chat.typing');
     Route::post('/api/chat/channels/{channel}/read', [ChatController::class, 'markAsRead'])->name('chat.mark-read');
     Route::post('/api/chat/jobs/{job}/room', [ChatController::class, 'createJobRoom'])->name('chat.job-room');
+    Route::patch('/api/chat/channels/{channel}/customer-access', [ChatController::class, 'toggleCustomerAccess'])->name('chat.customer-access');
+    Route::post('/api/chat/upload', [ChatController::class, 'uploadAttachment'])->name('chat.upload');
     Route::get('/api/chat/channels/{channel}/members', [ChatController::class, 'members'])->name('chat.members');
     Route::post('/api/chat/channels/{channel}/members', [ChatController::class, 'addMember'])->name('chat.add-member');
     Route::delete('/api/chat/channels/{channel}/members/{targetUser}', [ChatController::class, 'removeMember'])->name('chat.remove-member');
     Route::patch('/api/chat/channels/{channel}', [ChatController::class, 'updateChannel'])->name('chat.update-channel');
+    Route::post('/api/chat/channels/{channel}/archive', [ChatController::class, 'toggleArchive'])->name('chat.archive');
     Route::patch('/api/chat/channels/{channel}/messages/{message}', [ChatController::class, 'updateMessage'])->name('chat.update-message');
+    Route::post('/api/chat/channels/{channel}/call/start', [ChatController::class, 'startCall'])->name('chat.call.start');
+    Route::post('/api/chat/channels/{channel}/call/end', [ChatController::class, 'endCall'])->name('chat.call.end');
+    Route::get('/api/chat/channels/{channel}/call/status', [ChatController::class, 'callStatus'])->name('chat.call.status');
 
     // Client Search for Lead/Job creation autocompletion
     Route::get('/api/clients/search', [ClientController::class, 'search'])->name('clients.search');
@@ -186,15 +230,29 @@ Route::middleware(['auth'])->group(function (): void {
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/api/profile/avatar', [ProfileController::class, 'uploadAvatar'])->name('profile.avatar.upload');
+    Route::delete('/api/profile/avatar', [ProfileController::class, 'removeAvatar'])->name('profile.avatar.remove');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
 // One-time Setup Helper for Shared Hosting without SSH access
-// Usage: Visit /shared-hosting-setup?key=YOUR_APP_KEY to run migrations, link storage, and cache routes
+// Usage: Visit /shared-hosting-setup?key=YOUR_APP_KEY (or authenticated as Admin)
 Route::get('/shared-hosting-setup', function (Request $request) {
-    $expectedKey = config('app.key');
-    if (empty($expectedKey) || $request->query('key') !== $expectedKey) {
-        abort(403, 'Unauthorized setup access. Please provide valid ?key=APP_KEY matching your .env file.');
+    // Defense-in-depth: Require explicit ALLOW_WEB_SETUP=true in production OR authenticated Admin user
+    $isSetupEnabled = config('app.allow_web_setup', env('ALLOW_WEB_SETUP', false)) || app()->isLocal();
+    $isAdmin = auth()->check() && auth()->user()->role === 'admin';
+
+    if (! $isSetupEnabled && ! $isAdmin) {
+        abort(404);
+    }
+
+    $expectedKey = (string) config('app.key');
+    $providedKey = (string) ($request->query('key') ?? $request->header('X-Setup-Key', ''));
+
+    if (! $isAdmin) {
+        if (empty($expectedKey) || ! hash_equals($expectedKey, $providedKey)) {
+            abort(403, 'Unauthorized setup access. Valid setup key required.');
+        }
     }
 
     if ($request->query('action') === 'php_info') {
