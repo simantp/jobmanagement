@@ -342,4 +342,73 @@ class DesignAssignmentTest extends TestCase
 
         $response->assertForbidden();
     }
+
+    public function test_advancing_to_design_sent_for_approval_copies_existing_designer_files(): void
+    {
+        Storage::fake('public');
+
+        $completedStage = WorkflowStage::firstOrCreate(
+            ['slug' => 'design-completed'],
+            [
+                'name' => 'Design Completed',
+                'color' => '#0D9488',
+                'sort_order' => 65,
+                'is_active' => true,
+            ]
+        );
+
+        $sentStage = WorkflowStage::firstOrCreate(
+            ['slug' => 'design-sent-for-approval'],
+            [
+                'name' => 'Design Sent For Approval',
+                'color' => '#8B5CF6',
+                'sort_order' => 70,
+                'is_active' => true,
+            ]
+        );
+
+        // Simulate existing design proof uploaded by designer
+        $proof = JobDesignProof::create([
+            'job_ticket_id' => $this->job->id,
+            'proof_number' => 'DP-V1',
+            'version' => 1,
+            'title' => 'Initial Designer Artwork',
+            'status' => 'pending',
+            'public_token' => 'token-test-1234',
+            'sent_at' => now(),
+            'sent_by' => $this->designerA->id,
+            'created_by' => $this->designerA->id,
+        ]);
+
+        $file1 = $proof->files()->create([
+            'file_path' => 'design_proofs/test1.pdf',
+            'file_name' => 'sign_drawing.pdf',
+            'file_type' => 'application/pdf',
+            'file_size' => 102400,
+        ]);
+
+        $file2 = $proof->files()->create([
+            'file_path' => 'design_proofs/test2.png',
+            'file_name' => 'fascia_render.png',
+            'file_type' => 'image/png',
+            'file_size' => 204800,
+        ]);
+
+        // Advance to design-sent-for-approval with existing_design_file_ids passed
+        $response = $this->actingAs($this->admin)->patch(route('jobs.update-stage', $this->job), [
+            'stage_id' => $sentStage->id,
+            'confirmed' => true,
+            'confirmed_by_name' => $this->admin->name,
+            'existing_design_file_ids' => [$file1->id, $file2->id],
+        ]);
+
+        $response->assertRedirect();
+
+        // A new proof should exist for the sent stage containing the copied files
+        $latestProof = JobDesignProof::where('job_ticket_id', $this->job->id)->latest('id')->first();
+        $this->assertNotNull($latestProof);
+        $this->assertEquals(2, $latestProof->files()->count());
+        $this->assertTrue($latestProof->files()->where('file_name', 'sign_drawing.pdf')->exists());
+        $this->assertTrue($latestProof->files()->where('file_name', 'fascia_render.png')->exists());
+    }
 }

@@ -1,7 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { JobStageHistory, WorkflowStage } from '@/types';
 import { formatDateTime } from '@/lib/utils';
-import { Clock, History, CheckCircle2, PlayCircle } from 'lucide-react';
+import { Clock, History, CheckCircle2, PlayCircle, ChevronDown } from 'lucide-react';
 
 interface JobStageHistoryTableProps {
     stageHistories?: JobStageHistory[];
@@ -14,6 +14,8 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
     currentStage,
     createdAt,
 }) => {
+    const [isOpen, setIsOpen] = useState(false);
+
     // Ensure histories list is sorted chronologically
     const sortedHistories = useMemo(() => {
         if (!stageHistories || stageHistories.length === 0) {
@@ -58,15 +60,18 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
 
     return (
         <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
+            {/* Header (Accordion Toggle) */}
+            <div
+                onClick={() => setIsOpen(!isOpen)}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60 cursor-pointer select-none group"
+            >
                 <div className="flex items-center gap-2.5">
-                    <div className="h-8 w-8 rounded-xl bg-[#22396F]/10 dark:bg-[#22396F]/30 flex items-center justify-center text-primary">
+                    <div className="h-8 w-8 rounded-xl bg-[#22396F]/10 dark:bg-[#22396F]/30 flex items-center justify-center text-primary shrink-0">
                         <History className="h-4 w-4" />
                     </div>
                     <div>
-                        <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                            Workflow Stage Transition History
+                        <h3 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                            <span>Workflow Stage Transition History</span>
                             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#0D1C42] text-muted-foreground border border-border/60">
                                 {sortedHistories.length > 0 ? sortedHistories.length : 1}
                             </span>
@@ -77,18 +82,35 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div className="flex items-center gap-2 self-start sm:self-auto" onClick={(e) => e.stopPropagation()}>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D1C42] text-[#FCF1D0] font-mono text-xs font-bold shadow-2xs border border-[#22396F]/40">
                         <Clock className="h-3.5 w-3.5 text-[#FCF1D0]/80 shrink-0" />
                         <span>
                             Total Elapsed: {totalHours.toFixed(2)} hrs ({totalDays.toFixed(2)} {totalDays === 1 ? 'day' : 'days'})
                         </span>
                     </span>
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setIsOpen(!isOpen);
+                        }}
+                        className="p-1 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors cursor-pointer"
+                        aria-label={isOpen ? 'Collapse Workflow History' : 'Expand Workflow History'}
+                    >
+                        <ChevronDown
+                            className={`h-5 w-5 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-primary' : 'text-muted-foreground'
+                            }`}
+                        />
+                    </button>
                 </div>
             </div>
 
             {/* Table Container */}
-            <div className="overflow-x-auto rounded-xl border border-border/60">
+            {isOpen && (
+                <div className="overflow-x-auto rounded-xl border border-border/60">
                 <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 dark:bg-[#0D1C42]/80 text-muted-foreground font-semibold border-b border-border/60 uppercase tracking-wider text-[10px]">
                         <tr>
@@ -242,6 +264,7 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
                     </tbody>
                 </table>
             </div>
+            )}
         </div>
     );
 };

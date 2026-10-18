@@ -107,7 +107,11 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
         }
     };
 
-    if (proofs.length === 0) {
+    const isDesignCompletedStage =
+        job.current_stage?.slug === 'design-completed' ||
+        Boolean(job.current_stage?.name?.toLowerCase().includes('design completed'));
+
+    if (proofs.length === 0 || isDesignCompletedStage) {
         return null;
     }
 

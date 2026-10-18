@@ -70,6 +70,7 @@ import {
     Compass,
     Palette,
     Eye,
+    ChevronDown,
 } from 'lucide-react';
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -112,6 +113,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [isSubmittingDesignComplete, setIsSubmittingDesignComplete] = useState(false);
     const [viewingPdfModalFile, setViewingPdfModalFile] = useState<{ file_url: string; file_name: string } | null>(null);
     const [viewingImageModalUrl, setViewingImageModalUrl] = useState<string | null>(null);
+    const [isScheduleOpen, setIsScheduleOpen] = useState(false);
 
     const handleClaimDesign = () => {
         setIsClaimingDesign(true);
@@ -1034,142 +1036,185 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                     {/* Quotation & Pricing Section */}
                     <JobQuotesManager job={job} isAdmin={isAdmin} />
 
-                    {/* Design Proofs & Artwork Approval Section */}
-                    <JobDesignProofManager job={job} isAdmin={isAdmin} />
+                    {/* Design Proofs & Artwork Approval Section (Hidden during Design Completed stage) */}
+                    {job.current_stage?.slug !== 'design-completed' &&
+                        !job.current_stage?.name?.toLowerCase().includes('design completed') && (
+                            <JobDesignProofManager job={job} isAdmin={isAdmin} />
+                        )}
 
                     {/* Materials Used & Inventory Section */}
                     <JobMaterialsManager job={job} isAdmin={isAdmin} />
 
-                    {/* Job Schedule, Hours & Assignment Details Card */}
+                    {/* Job Schedule, Hours & Assignment Details Card (Accordion) */}
                     <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
-                        <div className="flex items-center justify-between pb-2 border-b border-border/60">
-                            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                                <Calendar className="h-4 w-4 text-primary" />
-                                Assignment, Schedule & Budget
-                            </h3>
-                            {canEditScheduleDetails && (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setEditModalOpen(true)}
-                                    className="h-7 text-xs text-primary hover:text-primary"
-                                >
-                                    <Edit3 className="h-3.5 w-3.5 mr-1" />
-                                    Adjust
-                                </Button>
-                            )}
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                            {/* Assigned Staff */}
-                            <div className="flex items-center gap-3">
-                                <Avatar className="h-10 w-10 ring-1 ring-border">
-                                    <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
-                                        {getInitials(job.assigned_user?.name)}
-                                    </AvatarFallback>
-                                </Avatar>
-                                <div>
-                                    <span className="text-muted-foreground block text-[11px] font-medium">Assigned Staff</span>
-                                    <p className="font-bold text-foreground text-sm">
-                                        {job.assigned_user?.name || 'Unassigned (Queue)'}
-                                    </p>
-                                    {job.assigned_user?.department && (
-                                        <span className="text-[11px] text-muted-foreground">
-                                            {job.assigned_user.department}
+                        <div
+                            onClick={() => setIsScheduleOpen(!isScheduleOpen)}
+                            className="flex items-center justify-between pb-2 border-b border-border/60 cursor-pointer select-none group"
+                        >
+                            <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                                    <Calendar className="h-4 w-4 text-primary" />
+                                    <span>Assignment, Schedule &amp; Budget</span>
+                                </h3>
+                                {!isScheduleOpen && (
+                                    <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground ml-2">
+                                        <span className="font-semibold text-foreground">
+                                            {job.assigned_user?.name || 'Unassigned'}
                                         </span>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Assigned Specialized Team */}
-                            <div className="flex items-center gap-3">
-                                <div
-                                    className="h-10 w-10 rounded-full flex items-center justify-center text-white font-bold shadow-xs shrink-0"
-                                    style={{ backgroundColor: job.team?.color || '#EA580C' }}
-                                >
-                                    <Briefcase className="h-5 w-5" />
-                                </div>
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="text-muted-foreground block text-[11px] font-medium">Assigned Team / Crew</span>
-                                        {canEditScheduleDetails && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    teamAssignForm.setData('team_id', job.team_id ? String(job.team_id) : '');
-                                                    setTeamAssignModalOpen(true);
-                                                }}
-                                                className="text-[10px] text-primary hover:underline font-bold"
-                                            >
-                                                Change
-                                            </button>
+                                        {job.due_date && (
+                                            <>
+                                                <span>&bull;</span>
+                                                <span>Due: {formatDate(job.due_date)}</span>
+                                            </>
                                         )}
                                     </div>
-                                    {job.team ? (
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                {canEditScheduleDetails && (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => setEditModalOpen(true)}
+                                        className="h-7 text-xs text-primary hover:text-primary"
+                                    >
+                                        <Edit3 className="h-3.5 w-3.5 mr-1" />
+                                        Adjust
+                                    </Button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsScheduleOpen(!isScheduleOpen);
+                                    }}
+                                    className="p-1 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors cursor-pointer"
+                                    aria-label={isScheduleOpen ? 'Collapse Assignment & Schedule section' : 'Expand Assignment & Schedule section'}
+                                >
+                                    <ChevronDown
+                                        className={`h-5 w-5 transition-transform duration-200 ${
+                                            isScheduleOpen ? 'rotate-180 text-primary' : 'text-muted-foreground'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                        </div>
+
+                        {isScheduleOpen && (
+                            <>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                                    {/* Assigned Staff */}
+                                    <div className="flex items-center gap-3">
+                                        <Avatar className="h-10 w-10 ring-1 ring-border">
+                                            <AvatarFallback className="bg-[#22396F] text-[#FCF1D0] font-bold">
+                                                {getInitials(job.assigned_user?.name)}
+                                            </AvatarFallback>
+                                        </Avatar>
                                         <div>
-                                            <Link
-                                                href={route('teams.show', job.team.id)}
-                                                className="font-bold text-foreground hover:text-primary transition-colors text-sm truncate block"
-                                            >
-                                                {job.team.name}
-                                            </Link>
+                                            <span className="text-muted-foreground block text-[11px] font-medium">Assigned Staff</span>
+                                            <p className="font-bold text-foreground text-sm">
+                                                {job.assigned_user?.name || 'Unassigned (Queue)'}
+                                            </p>
+                                            {job.assigned_user?.department && (
+                                                <span className="text-[11px] text-muted-foreground">
+                                                    {job.assigned_user.department}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Assigned Specialized Team */}
+                                    <div className="flex items-center gap-3">
+                                        <div
+                                            className="h-10 w-10 rounded-full flex items-center justify-center text-white font-bold shadow-xs shrink-0"
+                                            style={{ backgroundColor: job.team?.color || '#EA580C' }}
+                                        >
+                                            <Briefcase className="h-5 w-5" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-muted-foreground block text-[11px] font-medium">Assigned Team / Crew</span>
+                                                {canEditScheduleDetails && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            teamAssignForm.setData('team_id', job.team_id ? String(job.team_id) : '');
+                                                            setTeamAssignModalOpen(true);
+                                                        }}
+                                                        className="text-[10px] text-primary hover:underline font-bold"
+                                                    >
+                                                        Change
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {job.team ? (
+                                                <div>
+                                                    <Link
+                                                        href={route('teams.show', job.team.id)}
+                                                        className="font-bold text-foreground hover:text-primary transition-colors text-sm truncate block"
+                                                    >
+                                                        {job.team.name}
+                                                    </Link>
+                                                    <span className="text-[11px] text-muted-foreground">
+                                                        {job.team.specialty || (job.team.type === 'job_specific' ? 'Job Squad' : 'Task Crew')}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <p className="text-xs text-muted-foreground italic">
+                                                    No team assigned
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Captured By */}
+                                    <div className="flex items-center gap-3">
+                                        <Avatar className="h-10 w-10 ring-1 ring-border">
+                                            <AvatarFallback className="bg-secondary text-foreground font-bold">
+                                                {getInitials(job.creator?.name)}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                        <div>
+                                            <span className="text-muted-foreground block text-[11px] font-medium">Recorded By</span>
+                                            <p className="font-bold text-foreground text-sm">
+                                                {job.creator?.name || 'Staff Member'}
+                                            </p>
                                             <span className="text-[11px] text-muted-foreground">
-                                                {job.team.specialty || (job.team.type === 'job_specific' ? 'Job Squad' : 'Task Crew')}
+                                                {formatDate(job.created_at)}
                                             </span>
                                         </div>
-                                    ) : (
-                                        <p className="text-xs text-muted-foreground italic">
-                                            No team assigned
-                                        </p>
-                                    )}
+                                    </div>
                                 </div>
-                            </div>
 
-                            {/* Captured By */}
-                            <div className="flex items-center gap-3">
-                                <Avatar className="h-10 w-10 ring-1 ring-border">
-                                    <AvatarFallback className="bg-secondary text-foreground font-bold">
-                                        {getInitials(job.creator?.name)}
-                                    </AvatarFallback>
-                                </Avatar>
-                                <div>
-                                    <span className="text-muted-foreground block text-[11px] font-medium">Recorded By</span>
-                                    <p className="font-bold text-foreground text-sm">
-                                        {job.creator?.name || 'Staff Member'}
-                                    </p>
-                                    <span className="text-[11px] text-muted-foreground">
-                                        {formatDate(job.created_at)}
-                                    </span>
+                                {/* Schedule & Workflow Stage */}
+                                <div className="pt-3 border-t border-border/60 space-y-2">
+                                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                        <span className="flex items-center gap-1.5">
+                                            <Calendar className="h-3.5 w-3.5 text-primary" />
+                                            <span>Target Completion Due Date:</span>
+                                        </span>
+                                        <span className="font-semibold text-foreground">
+                                            {formatDate(job.due_date)}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1.5 border-t border-border/40">
+                                        <span className="flex items-center gap-1.5">
+                                            <Sliders className="h-3.5 w-3.5 text-primary" />
+                                            <span>Workflow Stage:</span>
+                                        </span>
+                                        <span className="font-bold text-foreground flex items-center gap-1.5">
+                                            <span
+                                                className="h-2 w-2 rounded-full"
+                                                style={{ backgroundColor: job.current_stage?.color || '#EA580C' }}
+                                            />
+                                            {job.current_stage?.name || 'Lead'}
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
-                        </div>
-
-                        {/* Schedule & Workflow Stage */}
-                        <div className="pt-3 border-t border-border/60 space-y-2">
-                            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                <span className="flex items-center gap-1.5">
-                                    <Calendar className="h-3.5 w-3.5 text-primary" />
-                                    <span>Target Completion Due Date:</span>
-                                </span>
-                                <span className="font-semibold text-foreground">
-                                    {formatDate(job.due_date)}
-                                </span>
-                            </div>
-
-                            <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1.5 border-t border-border/40">
-                                <span className="flex items-center gap-1.5">
-                                    <Sliders className="h-3.5 w-3.5 text-primary" />
-                                    <span>Workflow Stage:</span>
-                                </span>
-                                <span className="font-bold text-foreground flex items-center gap-1.5">
-                                    <span
-                                        className="h-2 w-2 rounded-full"
-                                        style={{ backgroundColor: job.current_stage?.color || '#EA580C' }}
-                                    />
-                                    {job.current_stage?.name || 'Lead'}
-                                </span>
-                            </div>
-                        </div>
+                            </>
+                        )}
                     </div>
 
                     {/* On-Site Field Measurement Records Card */}

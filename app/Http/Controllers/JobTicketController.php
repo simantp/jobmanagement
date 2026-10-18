@@ -6,6 +6,7 @@ use App\Mail\JobStageUpdatedMail;
 use App\Models\Client;
 use App\Models\JobAttachment;
 use App\Models\JobDesignProof;
+use App\Models\JobDesignProofFile;
 use App\Models\JobMeasurementLog;
 use App\Models\JobNote;
 use App\Models\JobStageEmail;
@@ -410,6 +411,8 @@ class JobTicketController extends Controller
             'design_title' => 'nullable|string|max:255',
             'design_files' => 'nullable|array',
             'design_files.*' => 'file|mimes:pdf,jpg,jpeg,png|max:35840',
+            'existing_design_file_ids' => 'nullable|array',
+            'existing_design_file_ids.*' => 'integer|exists:job_design_proof_files,id',
             'measurement_hours' => 'nullable|numeric|min:0.01|max:999.99',
             'measurement_staff_id' => 'nullable|exists:users,id',
             'measurement_date' => 'nullable|date',
@@ -448,10 +451,11 @@ class JobTicketController extends Controller
         // Check if advancing to Design Sent for Approval, Design Completed, or if design files are uploaded
         $designProof = null;
         $hasDesignFiles = $request->hasFile('design_files');
+        $hasExistingFiles = ! empty($validated['existing_design_file_ids']);
         $isDesignApprovalStage = $stage->slug === 'design-sent-for-approval' || str_contains($stage->slug, 'design-sent');
         $isDesignCompletedStage = $stage->slug === 'design-completed' || str_contains($stage->slug, 'design-completed');
 
-        if ($isDesignApprovalStage || $isDesignCompletedStage || $hasDesignFiles) {
+        if ($isDesignApprovalStage || $isDesignCompletedStage || $hasDesignFiles || $hasExistingFiles) {
             $proofCount = JobDesignProof::where('job_ticket_id', $job->id)->count() + 1;
             $proofNumber = "DP-{$job->job_number}-V{$proofCount}";
             $designTitle = $validated['design_title'] ?? ($isDesignCompletedStage ? "Completed Design Artwork #V{$proofCount} - {$job->title}" : "Design Proof #V{$proofCount} - {$job->title}");
@@ -469,6 +473,38 @@ class JobTicketController extends Controller
                 'created_by' => $user->id,
             ]);
 
+            // 1. Copy selected existing designer files if provided
+            if ($hasExistingFiles) {
+                $existingFiles = JobDesignProofFile::whereIn('id', $validated['existing_design_file_ids'])->get();
+                foreach ($existingFiles as $existingFile) {
+                    $designProof->files()->create([
+                        'file_path' => $existingFile->file_path,
+                        'file_name' => $existingFile->file_name,
+                        'file_type' => $existingFile->file_type,
+                        'file_size' => $existingFile->file_size,
+                        'caption' => $existingFile->caption,
+                    ]);
+                }
+            } elseif ($isDesignApprovalStage && ! $hasDesignFiles) {
+                // Fallback: If advancing to design-sent-for-approval without specific file IDs and without new files, auto-copy previous proof files
+                $previousProof = JobDesignProof::where('job_ticket_id', $job->id)
+                    ->where('id', '!=', $designProof->id)
+                    ->latest()
+                    ->first();
+                if ($previousProof) {
+                    foreach ($previousProof->files as $prevFile) {
+                        $designProof->files()->create([
+                            'file_path' => $prevFile->file_path,
+                            'file_name' => $prevFile->file_name,
+                            'file_type' => $prevFile->file_type,
+                            'file_size' => $prevFile->file_size,
+                            'caption' => $prevFile->caption,
+                        ]);
+                    }
+                }
+            }
+
+            // 2. Attach newly uploaded design files
             if ($hasDesignFiles) {
                 foreach ($request->file('design_files') as $file) {
                     $originalName = $file->getClientOriginalName();

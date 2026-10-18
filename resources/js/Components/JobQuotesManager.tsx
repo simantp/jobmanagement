@@ -31,6 +31,7 @@ import {
     HelpCircle,
     Lock,
     Loader2,
+    ChevronDown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate } from '@/lib/utils';
@@ -58,6 +59,7 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
     const canApprove = isAdmin || hasPermission(currentUser, 'quotes.approve');
 
     const quotes = job.quotes || [];
+    const [isOpen, setIsOpen] = useState(false);
     const [selectedQuoteId, setSelectedQuoteId] = useState<number | null>(null);
     const activeQuote = (selectedQuoteId ? quotes.find((q) => q.id === selectedQuoteId) : null) || quotes[0] || null;
 
@@ -293,18 +295,21 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
 
     return (
         <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
-            {/* Header & Status Section */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
+            {/* Header & Status Section (Accordion Toggle) */}
+            <div
+                onClick={() => setIsOpen(!isOpen)}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60 cursor-pointer select-none group"
+            >
                 <div className="flex items-center gap-2.5">
-                    <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+                    <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
                         <FileText className="h-4 w-4" />
                     </div>
                     <div>
                         <div className="flex items-center gap-2">
-                            <h3 className="text-base font-bold text-foreground">
-                                Quotation & Customer Pricing
+                            <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors">
+                                Quotation &amp; Customer Pricing
                             </h3>
-                            {activeQuote && (
+                            {activeQuote ? (
                                 <span
                                     className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                                         getStatusConfig(activeQuote.status).bg
@@ -315,6 +320,10 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                     })}
                                     <span>{getStatusConfig(activeQuote.status).label}</span>
                                 </span>
+                            ) : (
+                                <span className="inline-flex items-center text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60">
+                                    0 Quotes
+                                </span>
                             )}
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">
@@ -323,7 +332,12 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 self-start sm:self-auto" onClick={(e) => e.stopPropagation()}>
+                    {activeQuote && (
+                        <span className="text-xs font-mono font-bold text-foreground px-2.5 py-1 rounded-lg bg-accent/30 border border-border/60">
+                            ${Number(activeQuote.grand_total).toFixed(2)} AUD
+                        </span>
+                    )}
                     {canManage ? (
                         quotes.length === 0 ? (
                             <Button
@@ -351,10 +365,29 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             <span>View Only</span>
                         </span>
                     )}
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setIsOpen(!isOpen);
+                        }}
+                        className="p-1 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors cursor-pointer"
+                        aria-label={isOpen ? 'Collapse Quotation section' : 'Expand Quotation section'}
+                    >
+                        <ChevronDown
+                            className={`h-5 w-5 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-primary' : 'text-muted-foreground'
+                            }`}
+                        />
+                    </button>
                 </div>
             </div>
 
-            {/* If no quote exists */}
+            {/* Accordion Content */}
+            {isOpen && (
+                <>
+                    {/* If no quote exists */}
             {quotes.length === 0 ? (
                 <div className="p-8 text-center rounded-2xl bg-accent/20 border border-dashed border-border/80 space-y-3">
                     <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
@@ -708,6 +741,8 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                         </div>
                     )}
                 </div>
+            )}
+            </>
             )}
 
             {/* MODAL 1: Create Quote */}

@@ -2,6 +2,39 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.19] - 2026-10-18: Auto-Selected Designer Artwork for Client Approvals, Stage Proof Hiding & Collapsible Job Section Accordions
+
+### 1. Hide "Design Proofs & Client Approval" in "Design Completed" Stage
+- **Component & Page Filtering ([`JobDesignProofManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobDesignProofManager.tsx), [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Hid the "Design Proofs & Client Approval" section when the job is in the `"Design Completed"` stage.
+  - Keeps the client approval portal interface reserved strictly for stages where proofs are actively sent out or reviewed by customers.
+
+### 2. Auto-Select Designer Uploaded Files for Client Proof Portal
+- **Backend File Transfer ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Added support for `existing_design_file_ids` parameter in `updateStage`.
+  - When advancing to `"Design Sent For Approval"`, automatically attaches and copies selected designer artwork records (`JobDesignProofFile`) to the new client review proof record (`JobDesignProof`).
+  - Added fallback copying from previous proof versions if advancing without specific file parameters.
+- **Frontend File Selection UI ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx))**:
+  - Automatically identifies all artwork files previously uploaded by the graphic designer.
+  - Populates them into an "Auto-Selected Designer Artwork Files" panel with all files checked by default.
+  - Allows selecting/deselecting individual files, "Select All / Deselect All", viewing file previews, and attaching optional additional files.
+
+### 3. Collapsible Section Accordions (Default in Closed State)
+- **Quotation & Customer Pricing ([`JobQuotesManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobQuotesManager.tsx))**:
+  - Converted the section into a collapsible accordion, defaulting to the **closed** state.
+  - Header displays active quote status badge, total amount preview (`$X.XX AUD`), quote management buttons, and rotating `ChevronDown` indicator.
+- **Materials Section ([`JobMaterialsManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobMaterialsManager.tsx))**:
+  - Converted the section into a collapsible accordion, defaulting to the **closed** state.
+  - Header displays item count badge, total material cost badge, "Add Material" button, and rotating `ChevronDown` indicator.
+- **Assignment, Schedule & Budget Section ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Converted into a collapsible accordion, defaulting to the **closed** state.
+  - Header displays summary preview (Assigned Staff, Target Due Date), "Adjust" button, and rotating `ChevronDown` indicator.
+- **Workflow Stage Transition History ([`JobStageHistoryTable.tsx`](file:///d:/jobmanagement/resources/js/Components/JobStageHistoryTable.tsx))**:
+  - Converted into a collapsible accordion, defaulting to the **closed** state.
+  - Header displays transition count badge, "Total Elapsed" time pill, and rotating `ChevronDown` indicator.
+
+---
+
 ## [1.39.18] - 2026-10-18: "Design Completed" Workflow Stage, Assigned Designer Updates & PDF/Image Artwork Viewing
 
 ### 1. New "Design Completed" Workflow Stage

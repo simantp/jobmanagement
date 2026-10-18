@@ -21,6 +21,7 @@ import {
     Lock,
     Calculator,
     ChevronRight,
+    ChevronDown,
     Loader2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -48,6 +49,7 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
     const canManage = isAdmin || hasPermission(auth.user, 'materials.manage');
 
     const materials = job.materials || [];
+    const [isOpen, setIsOpen] = useState(false);
 
     const [modalOpen, setModalOpen] = useState(false);
     const [editingMaterial, setEditingMaterial] = useState<JobMaterial | null>(null);
@@ -154,20 +156,28 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
 
     return (
         <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
-            {/* Header with Title & Action */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-border/60">
+            {/* Header with Title & Action (Accordion Toggle) */}
+            <div
+                onClick={() => setIsOpen(!isOpen)}
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-border/60 cursor-pointer select-none group"
+            >
                 <div className="flex items-center gap-2.5">
                     <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <Boxes className="h-5 w-5" />
                     </div>
                     <div>
                         <div className="flex items-center gap-2">
-                            <h3 className="text-base font-bold text-foreground">
+                            <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors">
                                 Materials
                             </h3>
                             <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-secondary text-foreground">
                                 {materials.length} {materials.length === 1 ? 'item' : 'items'}
                             </span>
+                            {totalMaterialCost > 0 && (
+                                <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                                    Total: {formatCurrency(totalMaterialCost)}
+                                </span>
+                            )}
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">
                             Substrates, vinyls, LEDs, fixings, and costs allocated to ticket #{job.job_number}.
@@ -180,26 +190,47 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
                     </div>
                 </div>
 
-                {canManage ? (
-                    <Button
+                <div className="flex items-center gap-2 self-start sm:self-auto" onClick={(e) => e.stopPropagation()}>
+                    {canManage ? (
+                        <Button
+                            type="button"
+                            variant="glow"
+                            size="sm"
+                            onClick={openAddModal}
+                            className="gap-1.5 text-xs font-bold shrink-0 self-start sm:self-auto shadow-sm"
+                        >
+                            <Plus className="h-4 w-4" />
+                            <span>Add Material</span>
+                        </Button>
+                    ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-muted/60 text-muted-foreground border border-border/60">
+                            <Lock className="h-3 w-3" />
+                            <span>View Only</span>
+                        </span>
+                    )}
+
+                    <button
                         type="button"
-                        variant="glow"
-                        size="sm"
-                        onClick={openAddModal}
-                        className="gap-1.5 text-xs font-bold shrink-0 self-start sm:self-auto shadow-sm"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setIsOpen(!isOpen);
+                        }}
+                        className="p-1 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors cursor-pointer"
+                        aria-label={isOpen ? 'Collapse Materials section' : 'Expand Materials section'}
                     >
-                        <Plus className="h-4 w-4" />
-                        <span>Add Material</span>
-                    </Button>
-                ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-muted/60 text-muted-foreground border border-border/60">
-                        <Lock className="h-3 w-3" />
-                        <span>View Only</span>
-                    </span>
-                )}
+                        <ChevronDown
+                            className={`h-5 w-5 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-primary' : 'text-muted-foreground'
+                            }`}
+                        />
+                    </button>
+                </div>
             </div>
 
-            {/* Cost & Summary Strip */}
+            {/* Accordion Content */}
+            {isOpen && (
+                <>
+                    {/* Cost & Summary Strip */}
             {materials.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-accent/20 border border-border/60 text-xs">
                     <div>
@@ -381,6 +412,8 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
                         </table>
                     </div>
                 </div>
+            )}
+            </>
             )}
 
             {/* Add / Edit Material Dialog Modal with In-Modal Delete Option */}

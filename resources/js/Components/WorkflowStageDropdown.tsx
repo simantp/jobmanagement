@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
-import { JobTicket, PageProps, Team, User, WorkflowStage } from '@/types';
+import { JobDesignProofFile, JobTicket, PageProps, Team, User, WorkflowStage } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -34,6 +34,7 @@ import {
     Compass,
     Users,
     Palette,
+    Eye,
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -88,6 +89,10 @@ export function WorkflowStageDropdown({
     // Design proof attachments for customer
     const [designTitle, setDesignTitle] = useState('');
     const [designFiles, setDesignFiles] = useState<File[]>([]);
+    const allExistingDesignerFiles: JobDesignProofFile[] = (job.design_proofs || []).flatMap(
+        (proof) => proof.files || []
+    );
+    const [selectedExistingFileIds, setSelectedExistingFileIds] = useState<number[]>([]);
     const isDesignSentStage =
         pendingStage?.slug === 'design-sent-for-approval' ||
         pendingStage?.id === 7 ||
@@ -211,12 +216,18 @@ export function WorkflowStageDropdown({
             if (isDesignApproval || isDesignCompleted) {
                 setDesignTitle(isDesignCompleted ? `Completed Artwork - ${job.title}` : `Design Proof - ${job.title}`);
                 setDesignFiles([]);
+                if (isDesignApproval) {
+                    setSelectedExistingFileIds(allExistingDesignerFiles.map((f) => f.id));
+                } else {
+                    setSelectedExistingFileIds([]);
+                }
                 setEmailSubject(isDesignCompleted
                     ? `Design Completed: #${job.job_number} (${job.title}) - HS Creations`
                     : `Design Proof for Review: #${job.job_number} (${job.title}) - HS Creations`);
             } else {
                 setDesignTitle('');
                 setDesignFiles([]);
+                setSelectedExistingFileIds([]);
                 setEmailSubject(`Update on Job #${job.job_number}: Now at ${targetStage.name} - HS Creations`);
             }
 
@@ -327,6 +338,7 @@ export function WorkflowStageDropdown({
         setTransitionNotes('');
         setDesignTitle('');
         setDesignFiles([]);
+        setSelectedExistingFileIds([]);
         setMeasurementHours('');
         setMeasurementStaffId('');
         setMeasurementDate(new Date().toISOString().split('T')[0]);
@@ -374,6 +386,12 @@ export function WorkflowStageDropdown({
 
         if (designTitle) {
             formData.append('design_title', designTitle);
+        }
+
+        if (selectedExistingFileIds.length > 0) {
+            selectedExistingFileIds.forEach((id) => {
+                formData.append('existing_design_file_ids[]', String(id));
+            });
         }
 
         if (designFiles.length > 0) {
@@ -732,9 +750,100 @@ export function WorkflowStageDropdown({
                                         />
                                     </div>
 
+                                    {/* Auto-Selected Designer Artwork Files (Auto-attached when sending for client approval) */}
+                                    {isDesignSentStage && allExistingDesignerFiles.length > 0 && (
+                                        <div className="space-y-2 p-3 rounded-xl bg-card border border-[#22396F]/30 shadow-2xs">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <span className="text-xs font-bold text-foreground block">
+                                                        Auto-Selected Designer Artwork Files ({selectedExistingFileIds.length}/{allExistingDesignerFiles.length})
+                                                    </span>
+                                                    <span className="text-[10px] text-muted-foreground block">
+                                                        Files uploaded by the designer are auto-selected to send with the client review portal link.
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (selectedExistingFileIds.length === allExistingDesignerFiles.length) {
+                                                            setSelectedExistingFileIds([]);
+                                                        } else {
+                                                            setSelectedExistingFileIds(allExistingDesignerFiles.map((f) => f.id));
+                                                        }
+                                                    }}
+                                                    className="text-[11px] font-bold text-primary hover:underline cursor-pointer shrink-0 ml-2"
+                                                >
+                                                    {selectedExistingFileIds.length === allExistingDesignerFiles.length
+                                                        ? 'Deselect All'
+                                                        : 'Select All'}
+                                                </button>
+                                            </div>
+
+                                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                                {allExistingDesignerFiles.map((file) => {
+                                                    const isChecked = selectedExistingFileIds.includes(file.id);
+                                                    const isPdf = file.is_pdf || file.file_type === 'application/pdf' || file.file_name.toLowerCase().endsWith('.pdf');
+                                                    return (
+                                                        <div
+                                                            key={file.id}
+                                                            className={`flex items-center justify-between p-2 rounded-lg border text-xs transition-colors ${
+                                                                isChecked
+                                                                    ? 'bg-[#22396F]/10 border-[#22396F]/40'
+                                                                    : 'bg-muted/30 border-border/80 opacity-60'
+                                                            }`}
+                                                        >
+                                                            <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={isChecked}
+                                                                    onChange={(e) => {
+                                                                        if (e.target.checked) {
+                                                                            setSelectedExistingFileIds((prev) => [...prev, file.id]);
+                                                                        } else {
+                                                                            setSelectedExistingFileIds((prev) => prev.filter((id) => id !== file.id));
+                                                                        }
+                                                                    }}
+                                                                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer shrink-0"
+                                                                />
+                                                                {isPdf ? (
+                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0">
+                                                                        PDF
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 shrink-0">
+                                                                        IMG
+                                                                    </span>
+                                                                )}
+                                                                <span className="font-semibold truncate text-foreground text-xs" title={file.file_name}>
+                                                                    {file.file_name}
+                                                                </span>
+                                                                <span className="text-[10px] text-muted-foreground shrink-0">
+                                                                    ({(file.file_size / (1024 * 1024)).toFixed(2)} MB)
+                                                                </span>
+                                                            </label>
+
+                                                            <a
+                                                                href={file.file_url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold text-primary hover:bg-primary/10 transition-colors ml-2 shrink-0"
+                                                                title="Open / Preview File"
+                                                            >
+                                                                <Eye className="h-3 w-3" />
+                                                                <span>Preview</span>
+                                                            </a>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     <div>
                                         <Label className="text-[11px] font-semibold block mb-1">
-                                            Attach Design Files (PDF, JPG, PNG)
+                                            {isDesignSentStage && allExistingDesignerFiles.length > 0
+                                                ? 'Attach Additional Files (Optional)'
+                                                : 'Attach Design Files (PDF, JPG, PNG)'}
                                         </Label>
                                         <input
                                             type="file"
