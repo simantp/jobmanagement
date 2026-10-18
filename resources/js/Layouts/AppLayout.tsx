@@ -34,6 +34,7 @@ import { Button } from '@/Components/ui/button';
 import { BrandLogo, BrandIcon } from '@/Components/BrandLogo';
 import { ProfileModal } from '@/Components/ProfileModal';
 import { NotificationCenter } from '@/Components/NotificationCenter';
+import { PushNotificationPrompt } from '@/Components/PushNotificationPrompt';
 import { ChatDrawer } from '@/Components/ChatDrawer';
 import { AuthTransitionOverlay } from '@/Components/AuthTransitionOverlay';
 import { usePanelTheme } from '@/lib/panelTheme';
@@ -268,6 +269,9 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
 
     return (
         <div className="min-h-screen bg-background text-foreground flex flex-col antialiased transition-colors duration-200 pb-20 md:pb-0">
+            {/* Real-time Push Notification Auto-Registration & Setup Banner */}
+            <PushNotificationPrompt user={user} />
+
             {/* Top Bar: Clean Off-White Header with Polished Icons and Typography */}
             <header className="hidden md:flex h-16 w-full bg-[#F8FAFC] dark:bg-[#010736] text-slate-800 dark:text-[#FCF1D0] border-b border-slate-200/90 dark:border-[#0D1C42] shrink-0 px-6 items-center justify-between sticky top-0 z-40 shadow-2xs transition-colors">
                 {/* Brand Logo & Name */}

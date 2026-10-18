@@ -2,6 +2,42 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.25] - 2026-10-18: Real-Time Mobile Push Notifications for All Actions & Closed/Background Delivery
+
+### 1. High-Priority Background WebPush Delivery
+- **WebPush Service ([`WebPushService.php`](file:///d:/jobmanagement/app/Services/WebPushService.php))**:
+  - Configured high-urgency delivery options (`urgency: high`, `TTL: 86400`) on WebPush client and in `queueNotification()`.
+  - Tells APNs (Apple Push Notification service) and FCM (Firebase Cloud Messaging) to wake the device and Service Worker immediately even when the screen is locked or the app process has been cleared/swiped away from recent apps.
+
+### 2. Enhanced Service Worker Push & Badge Handling
+- **Service Worker ([`sw.js`](file:///d:/jobmanagement/public/sw.js))**:
+  - Upgraded cache version to `hs-creations-cache-v1.2.1`.
+  - Implemented dynamic unique notification tags (`hs-alert-{notification_id}`) and `renotify: true` to prevent silent notification swallowing and guarantee sound/vibration alerts every time.
+  - Added app badge sync via `navigator.setAppBadge()` and `navigator.clearAppBadge()`.
+
+### 3. Automatic Device Push Subscription & Setup Banner
+- **Push Notification Library ([`pushNotifications.ts`](file:///d:/jobmanagement/resources/js/lib/pushNotifications.ts))**:
+  - Added `silentOnly` option to `subscribeToPushNotifications()` to seamlessly register device tokens in the background on startup or login without prompting if permission was previously granted.
+  - Added detection helpers: `isIOSDevice()`, `isAndroidDevice()`, `isStandalonePWA()`, and `getDevicePushStatus()`.
+- **Push Notification Prompt ([`PushNotificationPrompt.tsx`](file:///d:/jobmanagement/resources/js/Components/PushNotificationPrompt.tsx))**:
+  - Auto-mounts in `AppLayout.tsx` for all authenticated users.
+  - If permission is `granted`, silently synchronizes the active device subscription to `push_subscriptions` in the backend database.
+  - If permission is `default`, displays a prominent 1-click banner prompting the user to enable real-time notifications on Android and iOS.
+  - If on iOS Safari outside standalone mode, provides clear instructions to Add to Home Screen (required by iOS for Web Push).
+  - Includes Android deep sleep / battery optimization guidance to set app battery to "Unrestricted" for 100% reliable background alerts.
+
+### 4. Comprehensive Notification Coverage
+- Verified real-time dispatch for all system actions:
+  - Job creation, status changes, and workflow stage transitions.
+  - Job assignments, design task assignments, and site measurement task claims.
+  - Design completion and proof uploads.
+  - Customer quote approval and design approval/changes requested.
+  - Notes, updates, and @mentions.
+  - Site survey and lead photo uploads.
+  - Real-time team chat messages, mentions, and calls.
+
+---
+
 ## [1.39.24] - 2026-10-18: Streamlined Photo Lightbox Modal View
 
 ### 1. Minimalist Full-Image Lightbox Modal

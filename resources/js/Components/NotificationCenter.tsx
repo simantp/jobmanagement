@@ -97,14 +97,18 @@ export function NotificationCenter({
     useEffect(() => {
         if (isPushNotificationSupported()) {
             setPushSupported(true);
-            setPushPermission(getNotificationPermission());
+            const currentPerm = getNotificationPermission();
+            setPushPermission(currentPerm);
+            if (currentPerm === 'granted') {
+                subscribeToPushNotifications(true).catch(() => {});
+            }
         }
     }, []);
 
     const handleEnablePush = async () => {
         setPushLoading(true);
         setPushSuccessMsg(null);
-        const result = await subscribeToPushNotifications();
+        const result = await subscribeToPushNotifications(false);
         setPushLoading(false);
         if (result.success) {
             setPushPermission('granted');

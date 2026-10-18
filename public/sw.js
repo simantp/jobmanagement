@@ -1,5 +1,5 @@
-// HS Creations Service Worker v1.2.0 (High-Speed Mobile PWA Caching & Safe Session Passthrough)
-const CACHE_NAME = 'hs-creations-cache-v1.2.0';
+// HS Creations Service Worker v1.2.1 (High-Speed Mobile PWA Caching & Background Real-Time Alerts)
+const CACHE_NAME = 'hs-creations-cache-v1.2.1';
 
 // Static immutable assets to pre-cache on install (never pre-cache dynamic authenticated routes)
 const PRECACHE_ASSETS = [
@@ -80,7 +80,7 @@ self.addEventListener('fetch', (event) => {
   // completely preventing "TypeError: Failed to convert value to 'Response'".
 });
 
-// Real-Time Push Notification Listener (Alerts & Team Chat)
+// Real-Time Push Notification Listener (Alerts & Team Chat - Background & Locked Screen Delivery)
 self.addEventListener('push', (event) => {
   let data = {
     title: 'HS Creations Notification',
@@ -99,24 +99,40 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const notifId = (data.data && data.data.notification_id) 
+    ? data.data.notification_id 
+    : (data.data && data.data.message_id ? `chat-${data.data.message_id}` : Date.now());
+
   const options = {
     body: data.body,
     icon: data.icon || '/images/icon-192.png',
     badge: data.badge || '/images/icon-192.png',
     data: data.data || { url: data.url || '/' },
-    vibrate: [200, 100, 200],
+    vibrate: [200, 100, 200, 100, 250],
     requireInteraction: false,
-    tag: data.tag || 'hs-creations-alert'
+    tag: data.tag || `hs-alert-${notifId}`,
+    renotify: true,
+    silent: false
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    self.registration.showNotification(data.title, options).then(() => {
+      // Sync device icon badge count if supported
+      if ('setAppBadge' in self.navigator) {
+        return self.navigator.setAppBadge().catch(() => {});
+      }
+    })
   );
 });
 
 // Notification Click Handler: Focus existing tab or open URL
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+
+  // Clear device badge
+  if ('clearAppBadge' in self.navigator) {
+    self.navigator.clearAppBadge().catch(() => {});
+  }
 
   const targetUrl = (event.notification.data && event.notification.data.url) 
     ? event.notification.data.url 

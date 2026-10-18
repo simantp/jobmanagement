@@ -46,8 +46,14 @@ class WebPushService
         }
 
         try {
+            $defaultOptions = [
+                'TTL' => 86400, // 24 hours retention on push service
+                'urgency' => 'high', // Critical: tells APNs & FCM to wake device immediately even if app is closed or sleeping
+            ];
+
             $webPush = new WebPush(
                 auth: ['VAPID' => $vapid],
+                defaultOptions: $defaultOptions,
                 logger: Log::getLogger(),
             );
 
@@ -59,6 +65,7 @@ class WebPushService
                 'url' => $payload['url'] ?? '/',
                 'data' => array_merge($payload['data'] ?? [], [
                     'url' => $payload['url'] ?? '/',
+                    'notification_id' => $payload['data']['notification_id'] ?? null,
                 ]),
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
@@ -73,7 +80,10 @@ class WebPushService
                         'contentEncoding' => $sub->content_encoding ?: 'aesgcm',
                     ]);
 
-                    $webPush->queueNotification($subscription, $jsonPayload);
+                    $webPush->queueNotification($subscription, $jsonPayload, [
+                        'TTL' => 86400,
+                        'urgency' => 'high',
+                    ]);
                 } catch (Throwable $e) {
                     Log::error("Failed to queue WebPush for subscription ID {$sub->id}: ".$e->getMessage());
                 }
@@ -147,8 +157,14 @@ class WebPushService
         }
 
         try {
+            $defaultOptions = [
+                'TTL' => 86400,
+                'urgency' => 'high',
+            ];
+
             $webPush = new WebPush(
                 auth: ['VAPID' => $vapid],
+                defaultOptions: $defaultOptions,
                 logger: Log::getLogger(),
             );
 
@@ -160,6 +176,7 @@ class WebPushService
                 'url' => $payload['url'] ?? '/',
                 'data' => array_merge($payload['data'] ?? [], [
                     'url' => $payload['url'] ?? '/',
+                    'notification_id' => $payload['data']['notification_id'] ?? null,
                 ]),
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
@@ -170,7 +187,10 @@ class WebPushService
                     'authToken' => $sub->auth_token,
                     'contentEncoding' => $sub->content_encoding ?: 'aesgcm',
                 ]);
-                $webPush->queueNotification($subscription, $jsonPayload);
+                $webPush->queueNotification($subscription, $jsonPayload, [
+                    'TTL' => 86400,
+                    'urgency' => 'high',
+                ]);
             }
 
             $sent = 0;
