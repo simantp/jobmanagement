@@ -370,6 +370,14 @@ ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_team_id` BIGINT(
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_assigned_at` TIMESTAMP NULL AFTER `measurement_team_id`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_assigned_by` BIGINT(20) UNSIGNED NULL AFTER `measurement_assigned_at`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_instructions` TEXT NULL AFTER `measurement_assigned_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_assigned_type` VARCHAR(20) NULL AFTER `measurement_instructions`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_staff_ids` JSON NULL AFTER `design_assigned_type`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_team_id` BIGINT(20) UNSIGNED NULL AFTER `design_staff_ids`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_assigned_at` TIMESTAMP NULL AFTER `design_team_id`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_assigned_by` BIGINT(20) UNSIGNED NULL AFTER `design_assigned_at`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_instructions` TEXT NULL AFTER `design_assigned_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_claimed_by` BIGINT(20) UNSIGNED NULL AFTER `design_instructions`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_claimed_at` TIMESTAMP NULL AFTER `design_claimed_by`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `deleted_at` TIMESTAMP NULL DEFAULT NULL AFTER `updated_at`;
 
 -- 3. Job attachments columns
@@ -450,5 +458,9 @@ VALUES (1, 'HSCreations', 'general', 'general', 'Company-wide updates, discussio
 -- Ensure On Site workflow stage exists after Measurement Required
 INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)
 VALUES ('On Site', 'on-site', '#0284C7', 'Technician or crew actively present on customer site conducting surveys, taking measurements and photos.', 25, 1, 0, NOW(), NOW());
+
+-- Ensure Design Completed workflow stage exists between In Design Desk and Design Sent for Approval
+INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)
+VALUES ('Design Completed', 'design-completed', '#0D9488', 'Graphic design and artwork completed by assigned designer. Production mockups and drawings uploaded and verified.', 65, 1, 0, NOW(), NOW());
 
 SET FOREIGN_KEY_CHECKS = 1;

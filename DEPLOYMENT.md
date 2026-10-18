@@ -226,7 +226,22 @@ When deploying on shared hosting (e.g. cPanel) where SSH or Terminal access is l
      2. In the Chrome notification channels list, toggle OFF **"Web app URLs"** (or **"Web apps"**).
      3. Done! The notification will never appear again.
 
-6. **Vite Development "hot" File Troubleshooting**:
+7. **Design Desk, Design Completed Stage, Photo Captions & Background Mobile Push Deployment (v1.39.25)**:
+   - **Frontend UI (Assets)**:
+     - Upload and extract [`public_html.zip`](file:///d:/jobmanagement/deploy_shared_hosting/public_html.zip) into your web root (e.g. `public_html/jobs/` or `public_html/`).
+     - Includes Service Worker `sw.js` v1.2.1 (with high-urgency wake, dynamic notification tags, and badge sync), updated manifest, and latest compiled production Vite assets.
+   - **Backend Application Core**:
+     - Upload and extract [`hscreations_core.zip`](file:///d:/jobmanagement/deploy_shared_hosting/hscreations_core.zip) into `../hscreations_core/`.
+     - Cleared of all dev cache/session/log files. Includes production vendor bundle, WebPushService high-urgency payload options, and updated Laravel controllers.
+   - **Database Upgrade (phpMyAdmin -> SQL tab)**:
+     - Run [`update_schema_latest.sql`](file:///d:/jobmanagement/deploy_shared_hosting/update_schema_latest.sql) to add:
+       - `job_tickets`: `design_assigned_type`, `design_staff_ids`, `design_team_id`, `design_assigned_at`, `design_assigned_by`, `design_instructions`, `design_claimed_by`, `design_claimed_at`.
+       - `workflow_stages`: Seed the new `Design Completed` workflow stage (sort order 65, color `#0D9488`).
+       - `job_notes`: `author_name` and `author_role` columns.
+       - `job_attachments`: `caption` column.
+       - All performance indexes across notifications, tickets, and chat.
+
+8. **Vite Development "hot" File Troubleshooting**:
    - **Symptom**: Console error on live site: `Access to fetch at 'http://[::1]:5173/@vite/client' from origin 'https://...' has been blocked by CORS policy: Permission was denied for this request to access the loopback address space.`
    - **Cause**: The Vite development server marker file `public_html/hot` was copied from local development. When present, Laravel's `@vite` directive assumes local dev HMR is running.
    - **Solution**: Delete the file named `hot` in `public_html/`. The updated `index.php` in `deploy_shared_hosting/public_html` also automatically deletes this file upon the first request.
