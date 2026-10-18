@@ -113,6 +113,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [viewingPdfModalFile, setViewingPdfModalFile] = useState<{ file_url: string; file_name: string } | null>(null);
     const [viewingImageModalUrl, setViewingImageModalUrl] = useState<string | null>(null);
     const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+    const [isCustomerDetailsOpen, setIsCustomerDetailsOpen] = useState(false);
 
     const handleClaimDesign = () => {
         setIsClaimingDesign(true);
@@ -682,107 +683,168 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                         </div>
                     </div>
 
-                    {/* Customer & Location Overview */}
-                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
-                        <div className="flex flex-wrap items-center justify-between pb-3 border-b border-border/60 gap-2">
-                            <div>
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                                    Customer & Contact Details
-                                </span>
-                                <h2 className="text-lg font-bold text-foreground mt-0.5">
-                                    {job.client_name}
-                                </h2>
-                            </div>
-                            <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                <Clock className="h-3.5 w-3.5" />
-                                Captured {formatTimeAgo(job.created_at)} ({formatDate(job.created_at)})
-                            </span>
-                        </div>
-
-                        {/* Customer Info Grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                            {job.contact_person && (
+                    {/* Customer & Location Overview (Accordion, Default Closed) */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
+                        <div
+                            onClick={() => setIsCustomerDetailsOpen(!isCustomerDetailsOpen)}
+                            className="flex flex-wrap items-center justify-between pb-2 border-b border-border/60 gap-2 cursor-pointer select-none group"
+                        >
+                            <div className="flex items-center gap-2">
+                                <UserIcon className="h-4 w-4 text-primary" />
                                 <div>
-                                    <span className="text-muted-foreground block font-medium">Contact Person:</span>
-                                    <p className="font-bold text-foreground text-sm mt-0.5 flex items-center gap-1.5">
-                                        <UserIcon className="h-3.5 w-3.5 text-primary" />
-                                        <span>{job.contact_person}</span>
-                                    </p>
-                                </div>
-                            )}
-
-                            {job.client_phone && (
-                                <div>
-                                    <span className="text-muted-foreground block font-medium">Phone Number:</span>
-                                    <a
-                                        href={`tel:${job.client_phone}`}
-                                        className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-sm mt-0.5"
-                                    >
-                                        <Phone className="h-3.5 w-3.5" />
-                                        <span>{job.client_phone}</span>
-                                    </a>
-                                </div>
-                            )}
-
-                            {job.client_email && (
-                                <div>
-                                    <span className="text-muted-foreground block font-medium">Email Address:</span>
-                                    <a
-                                        href={`mailto:${job.client_email}`}
-                                        className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline text-sm mt-0.5 truncate max-w-full"
-                                    >
-                                        <Mail className="h-3.5 w-3.5 shrink-0" />
-                                        <span className="truncate">{job.client_email}</span>
-                                    </a>
-                                </div>
-                            )}
-
-                            {job.location ? (
-                                <div>
-                                    <span className="text-muted-foreground block font-medium">Site Address:</span>
-                                    <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground text-sm">
-                                            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                                            <span>{job.location}</span>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                                            Customer &amp; Contact Details
                                         </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setTravelModalOpen(true)}
-                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors shrink-0"
-                                            title="Calculate travel time from Office HQ"
-                                        >
-                                            <Compass className="h-3 w-3 shrink-0" />
-                                            <span>Travel Time</span>
-                                        </button>
-                                        <a
-                                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location)}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors shrink-0"
-                                            title="Open in Google Maps"
-                                        >
-                                            <span>Open in Maps</span>
-                                            <ArrowUpRight className="h-3 w-3 shrink-0" />
-                                        </a>
+                                        {!isCustomerDetailsOpen && (
+                                            <span className="hidden sm:inline-block text-xs font-semibold text-muted-foreground">
+                                                &bull; Captured {formatTimeAgo(job.created_at)}
+                                            </span>
+                                        )}
                                     </div>
+                                    <h2 className="text-base font-bold text-foreground group-hover:text-primary transition-colors mt-0.5">
+                                        {job.client_name}
+                                    </h2>
                                 </div>
-                            ) : (
-                                <div>
-                                    <span className="text-muted-foreground block font-medium">Site Address:</span>
-                                    <div className="flex items-center gap-2 mt-0.5">
-                                        <span className="text-xs text-muted-foreground italic">No address specified</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => setTravelModalOpen(true)}
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors"
-                                        >
-                                            <Compass className="h-3 w-3" />
-                                            <span>Calculate Travel</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
+                            </div>
+
+                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                {/* Quick Travel Time Access (without opening accordion) */}
+                                <button
+                                    type="button"
+                                    onClick={() => setTravelModalOpen(true)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/85 border border-[#FCF1D0]/20 transition-all shadow-sm active:scale-95 cursor-pointer"
+                                    title={job.location ? `View travel time to ${job.location}` : 'Calculate travel time from Office HQ'}
+                                >
+                                    <Compass className="h-3.5 w-3.5 text-[#FCF1D0] shrink-0" />
+                                    <span>Travel Time</span>
+                                </button>
+
+                                {job.location && (
+                                    <a
+                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors shrink-0"
+                                        title="Open in Google Maps"
+                                    >
+                                        <span>Maps</span>
+                                        <ArrowUpRight className="h-3 w-3 shrink-0" />
+                                    </a>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsCustomerDetailsOpen(!isCustomerDetailsOpen);
+                                    }}
+                                    className="p-1 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors cursor-pointer"
+                                    aria-label={isCustomerDetailsOpen ? 'Collapse Customer Details section' : 'Expand Customer Details section'}
+                                >
+                                    <ChevronDown
+                                        className={`h-5 w-5 transition-transform duration-200 ${
+                                            isCustomerDetailsOpen ? 'rotate-180 text-primary' : 'text-muted-foreground'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
                         </div>
+
+                        {/* Accordion Content */}
+                        {isCustomerDetailsOpen && (
+                            <div className="space-y-4 pt-1">
+                                <div className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <Clock className="h-3.5 w-3.5" />
+                                    Captured {formatTimeAgo(job.created_at)} ({formatDate(job.created_at)})
+                                </div>
+
+                                {/* Customer Info Grid */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                                    {job.contact_person && (
+                                        <div>
+                                            <span className="text-muted-foreground block font-medium">Contact Person:</span>
+                                            <p className="font-bold text-foreground text-sm mt-0.5 flex items-center gap-1.5">
+                                                <UserIcon className="h-3.5 w-3.5 text-primary" />
+                                                <span>{job.contact_person}</span>
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {job.client_phone && (
+                                        <div>
+                                            <span className="text-muted-foreground block font-medium">Phone Number:</span>
+                                            <a
+                                                href={`tel:${job.client_phone}`}
+                                                className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400 hover:underline text-sm mt-0.5"
+                                            >
+                                                <Phone className="h-3.5 w-3.5" />
+                                                <span>{job.client_phone}</span>
+                                            </a>
+                                        </div>
+                                    )}
+
+                                    {job.client_email && (
+                                        <div>
+                                            <span className="text-muted-foreground block font-medium">Email Address:</span>
+                                            <a
+                                                href={`mailto:${job.client_email}`}
+                                                className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline text-sm mt-0.5 truncate max-w-full"
+                                            >
+                                                <Mail className="h-3.5 w-3.5 shrink-0" />
+                                                <span className="truncate">{job.client_email}</span>
+                                            </a>
+                                        </div>
+                                    )}
+
+                                    {job.location ? (
+                                        <div>
+                                            <span className="text-muted-foreground block font-medium">Site Address:</span>
+                                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                                <span className="inline-flex items-center gap-1.5 font-medium text-foreground text-sm">
+                                                    <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                                                    <span>{job.location}</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setTravelModalOpen(true)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors shrink-0"
+                                                    title="Calculate travel time from Office HQ"
+                                                >
+                                                    <Compass className="h-3 w-3 shrink-0" />
+                                                    <span>Travel Time</span>
+                                                </button>
+                                                <a
+                                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location)}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 transition-colors shrink-0"
+                                                    title="Open in Google Maps"
+                                                >
+                                                    <span>Open in Maps</span>
+                                                    <ArrowUpRight className="h-3 w-3 shrink-0" />
+                                                </a>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div>
+                                            <span className="text-muted-foreground block font-medium">Site Address:</span>
+                                            <div className="flex items-center gap-2 mt-0.5">
+                                                <span className="text-xs text-muted-foreground italic">No address specified</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setTravelModalOpen(true)}
+                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/80 border border-[#FCF1D0]/20 transition-colors"
+                                                >
+                                                    <Compass className="h-3 w-3" />
+                                                    <span>Calculate Travel</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Job Order Scope & Technical Requirements */}

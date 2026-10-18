@@ -2,6 +2,17 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.22] - 2026-10-18: Collapsible Customer & Contact Details Accordion with Direct Travel Time Access
+
+### 1. Collapsible Customer & Contact Details Section
+- **Job Show View ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Converted the **"Customer & Contact Details"** section into a collapsible accordion that defaults to the **closed** state (`isCustomerDetailsOpen = false`).
+  - Added interactive toggle header with rotating `ChevronDown` arrow, hover styling, and compact summary (`Captured X ago`).
+  - Implemented direct **"Travel Time"** action button in the section header with `onClick={(e) => e.stopPropagation()}`, allowing users to open the travel time calculator and distance modal immediately without expanding the accordion.
+  - Retained Google Maps shortcut alongside Travel Time for quick site navigation.
+
+---
+
 ## [1.39.21] - 2026-10-18: Customer Timeline Author Attribution & Confirmed Order Section Placement
 
 ### 1. Customer Name on Job Timeline & Stage History Upon Design Approval
