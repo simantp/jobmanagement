@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useForm, usePage } from '@inertiajs/react';
-import { JobDesignProof, JobTicket, PageProps } from '@/types';
+import { JobDesignProof, JobDesignProofFile, JobTicket, PageProps } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -54,6 +54,7 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
     const [copiedToken, setCopiedToken] = useState(false);
     const [adminApproveModalOpen, setAdminApproveModalOpen] = useState(false);
     const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+    const [viewingPdf, setViewingPdf] = useState<JobDesignProofFile | null>(null);
 
     const adminApproveForm = useForm({
         approved_by_name: job.contact_person || job.client_name || '',
@@ -286,10 +287,11 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
                             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                                 {files.map((file) => {
                                     const isImg = file.is_image || file.file_type?.startsWith('image/');
+                                    const isPdf = file.is_pdf || file.file_type === 'application/pdf' || file.file_name.toLowerCase().endsWith('.pdf');
                                     return (
                                         <div
                                             key={file.id}
-                                            className="group rounded-xl border border-border/80 bg-background overflow-hidden flex flex-col justify-between hover:border-primary/50 transition-all text-xs"
+                                            className="group rounded-xl border border-border/80 bg-background overflow-hidden flex flex-col justify-between hover:border-[#22396F]/50 transition-all text-xs"
                                         >
                                             {isImg ? (
                                                 <div
@@ -307,6 +309,21 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
                                                         <span className="text-[11px] font-bold">Zoom</span>
                                                     </div>
                                                 </div>
+                                            ) : isPdf ? (
+                                                <div
+                                                    className="relative aspect-16/10 bg-red-950/5 dark:bg-red-950/20 border-b border-border/40 flex flex-col items-center justify-center p-3 cursor-pointer group/pdf hover:bg-red-950/15 transition-colors"
+                                                    onClick={() => setViewingPdf(file)}
+                                                >
+                                                    <div className="h-11 w-11 rounded-xl bg-red-600/15 text-red-600 dark:text-red-400 flex items-center justify-center mb-1.5 shadow-2xs group-hover/pdf:scale-105 transition-transform">
+                                                        <FileText className="h-5 w-5" />
+                                                    </div>
+                                                    <span className="text-[10px] font-black uppercase tracking-wider text-red-700 dark:text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-full">
+                                                        PDF Document
+                                                    </span>
+                                                    <span className="text-[10px] text-muted-foreground mt-1 flex items-center gap-1 font-semibold">
+                                                        <Eye className="h-3 w-3 text-red-600" /> View Document
+                                                    </span>
+                                                </div>
                                             ) : (
                                                 <div className="p-4 flex items-center gap-2.5 bg-secondary/15">
                                                     <FileText className="h-6 w-6 text-primary shrink-0" />
@@ -318,7 +335,7 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
 
                                             <div className="p-2.5 flex items-center justify-between gap-2 border-t border-border/60 bg-card">
                                                 <div className="min-w-0 flex-1">
-                                                    <p className="font-semibold truncate text-foreground text-[11px]">
+                                                    <p className="font-semibold truncate text-foreground text-[11px]" title={file.file_name}>
                                                         {file.file_name}
                                                     </p>
                                                     <span className="text-[10px] text-muted-foreground">
@@ -327,6 +344,32 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
                                                 </div>
 
                                                 <div className="flex items-center gap-1 shrink-0">
+                                                    {isPdf && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setViewingPdf(file)}
+                                                            className="h-7 px-2 text-[11px] font-bold text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                                                            title="View PDF Document"
+                                                        >
+                                                            <Eye className="h-3.5 w-3.5 mr-1" />
+                                                            <span>View</span>
+                                                        </Button>
+                                                    )}
+                                                    {isImg && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setLightboxImage(file.file_url)}
+                                                            className="h-7 px-2 text-[11px] font-bold text-[#22396F] dark:text-[#FCF1D0] hover:bg-[#22396F]/10"
+                                                            title="Zoom Image"
+                                                        >
+                                                            <Maximize2 className="h-3.5 w-3.5 mr-1" />
+                                                            <span>Zoom</span>
+                                                        </Button>
+                                                    )}
                                                     <Button
                                                         variant="ghost"
                                                         size="sm"
@@ -389,6 +432,65 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
                     </div>
                 </div>
             )}
+
+            {/* In-App PDF Viewer Dialog */}
+            <Dialog open={!!viewingPdf} onOpenChange={(open) => !open && setViewingPdf(null)}>
+                <DialogContent className="max-w-4xl sm:max-w-5xl h-[90vh] flex flex-col p-4 sm:p-6 bg-card rounded-2xl border border-border">
+                    <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b border-border/60 shrink-0">
+                        <div className="flex items-center gap-2.5 min-w-0 pr-6">
+                            <div className="h-9 w-9 rounded-xl bg-red-600/15 text-red-600 flex items-center justify-center shrink-0 shadow-2xs">
+                                <FileText className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                                <DialogTitle className="text-sm sm:text-base font-bold truncate">
+                                    {viewingPdf?.file_name}
+                                </DialogTitle>
+                                <DialogDescription className="text-xs text-muted-foreground">
+                                    Vector Artwork &amp; Design Proof Specifications
+                                </DialogDescription>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {viewingPdf && (
+                                <>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        asChild
+                                        className="h-8 text-xs gap-1.5"
+                                    >
+                                        <a href={viewingPdf.file_url} target="_blank" rel="noopener noreferrer">
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            <span className="hidden sm:inline">New Tab</span>
+                                        </a>
+                                    </Button>
+                                    <Button
+                                        variant="default"
+                                        size="sm"
+                                        asChild
+                                        className="h-8 text-xs gap-1.5 bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/90"
+                                    >
+                                        <a href={viewingPdf.file_url} download={viewingPdf.file_name}>
+                                            <Download className="h-3.5 w-3.5" />
+                                            <span>Download</span>
+                                        </a>
+                                    </Button>
+                                </>
+                            )}
+                        </div>
+                    </DialogHeader>
+
+                    <div className="flex-1 w-full min-h-0 bg-muted/20 rounded-xl overflow-hidden border border-border/60 mt-3">
+                        {viewingPdf && (
+                            <iframe
+                                src={viewingPdf.file_url}
+                                className="w-full h-full border-0 rounded-xl"
+                                title={viewingPdf.file_name}
+                            />
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             {/* Manual Admin/Staff Approval Dialog */}
             <Dialog open={adminApproveModalOpen} onOpenChange={setAdminApproveModalOpen}>

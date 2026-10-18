@@ -2,6 +2,36 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.18] - 2026-10-18: "Design Completed" Workflow Stage, Assigned Designer Updates & PDF/Image Artwork Viewing
+
+### 1. New "Design Completed" Workflow Stage
+- **Database Migration ([`2026_10_18_183000_add_design_completed_workflow_stage.php`](file:///d:/jobmanagement/database/migrations/2026_10_18_183000_add_design_completed_workflow_stage.php))**:
+  - Inserted `"Design Completed"` workflow stage (`slug: 'design-completed'`, `color: '#0D9488'`, `sort_order: 65`).
+  - Strategically positioned immediately after "In Design Desk" (`sort_order: 60`) and before "Design Sent For Approval" (`sort_order: 70`).
+- **Authorization & Workflow Updates ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Granted the assigned graphic designer (`$job->design_claimed_by === $user->id`) direct authorization to advance their claimed design ticket through `updateStage`.
+  - Added support for uploading finished design files (`.pdf,.jpg,.jpeg,.png`) up to 35MB when updating to "Design Completed".
+  - Automatically records a new `JobDesignProof` and associated `JobDesignProofFile` records, with automatic categorization and cross-registration into `job_attachments`.
+  - Dispatches `notifyDesignCompleted` to notify project managers and administrators upon artwork delivery.
+
+### 2. Multi-Format Artwork Upload & In-App Viewing (PDF, JPG, PNG)
+- **Model Enhancements ([`JobDesignProofFile.php`](file:///d:/jobmanagement/app/Models/JobDesignProofFile.php))**:
+  - Added `'is_pdf'` attribute accessor and `$appends` to reliably identify PDF files across API and frontend layers.
+- **In-App PDF Viewer Dialog ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), [`JobDesignProofManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobDesignProofManager.tsx))**:
+  - Implemented responsive in-app PDF inspection modals featuring embedded full-height viewports (`<iframe>`), "New Tab" launch buttons, and direct download links.
+  - Added high-contrast PDF document preview cards with dedicated crimson iconography and "View Document" controls.
+- **Image Artwork Lightbox Zoom**:
+  - Image files (JPG, PNG) feature instant click-to-zoom interactive lightboxes and high-resolution thumbnail galleries.
+
+### 3. Designer Actions in Work Order Scope
+- **Direct Completion Button ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Added a prominent `"Complete Design & Upload Files"` action button directly within the Design Stage Assignment card when in the "In Design Desk" stage.
+  - Opens a dedicated modal supporting multiple file uploads, title, and designer technical specifications with progress indicator animations.
+- **Scope Artwork Gallery**:
+  - Renders all uploaded design artwork and production files directly within the Work Order Scope section with immediate access to view, zoom, or download.
+
+---
+
 ## [1.39.17] - 2026-10-18: In Design Desk Multi-Staff & Team Assignment, Real-Time Task Claiming & Work Order Designer Display
 
 ### 1. In Design Desk Assignment Modes

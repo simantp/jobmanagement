@@ -73,7 +73,8 @@ export function WorkflowStageDropdown({
 }: WorkflowStageDropdownProps) {
     const { auth } = usePage<PageProps>().props;
     const currentUser = auth.user;
-    const canChangeStage = auth.user?.role === 'admin' || hasPermission(auth.user, 'workflow.change_stage');
+    const isAssignedDesigner = Boolean(job.design_claimed_by && job.design_claimed_by === currentUser?.id);
+    const canChangeStage = auth.user?.role === 'admin' || hasPermission(auth.user, 'workflow.change_stage') || isAssignedDesigner;
 
     const [confirmModalOpen, setConfirmModalOpen] = useState(false);
     const [sentEmailsModalOpen, setSentEmailsModalOpen] = useState(false);
@@ -91,6 +92,10 @@ export function WorkflowStageDropdown({
         pendingStage?.slug === 'design-sent-for-approval' ||
         pendingStage?.id === 7 ||
         Boolean(pendingStage?.name?.toLowerCase().includes('design sent'));
+
+    const isDesignCompletedStage =
+        pendingStage?.slug === 'design-completed' ||
+        Boolean(pendingStage?.name?.toLowerCase().includes('design completed'));
 
     // Field measurement duration tracking
     const [measurementHours, setMeasurementHours] = useState('');
@@ -166,6 +171,14 @@ export function WorkflowStageDropdown({
             targetStage.id === 7 ||
             Boolean(targetStage.name?.toLowerCase().includes('design sent'));
 
+        const isDesignCompleted =
+            targetStage.slug === 'design-completed' ||
+            Boolean(targetStage.name?.toLowerCase().includes('design completed'));
+
+        if (isDesignCompleted) {
+            return `${clientGreeting}\n\nOur graphic design team has completed the artwork and design specifications for your work order #${job.job_number} ("${job.title}").\n\nThe completed design files (PDF/JPG/PNG) have been finalized and are available for your records.${customNoteText}\n\nBest regards,\n${currentUser?.name || 'HS Creations Team'}\nHS Creations`;
+        }
+
         if (isDesignApproval) {
             return `${clientGreeting}\n\nOur design desk has prepared the mockup proofs for your work order #${job.job_number} ("${job.title}").\n\nPlease review the attached design files, ask questions/request modifications, or approve the design directly using our client review link below.\n\nOur fabrication schedule will commence immediately upon your design approval.${customNoteText}\n\nBest regards,\n${currentUser?.name || 'HS Creations Team'}\nHS Creations`;
         }
@@ -184,6 +197,10 @@ export function WorkflowStageDropdown({
                 targetStage.id === 7 ||
                 Boolean(targetStage.name?.toLowerCase().includes('design sent'));
 
+            const isDesignCompleted =
+                targetStage.slug === 'design-completed' ||
+                Boolean(targetStage.name?.toLowerCase().includes('design completed'));
+
             setPendingStage(targetStage);
             setTransitionNotes('');
             setConfirmed(false);
@@ -191,10 +208,12 @@ export function WorkflowStageDropdown({
             setRecipientEmail(job.client_email || '');
             setRecipientName(job.contact_person || job.client_name || '');
 
-            if (isDesignApproval) {
-                setDesignTitle(`Design Proof - ${job.title}`);
+            if (isDesignApproval || isDesignCompleted) {
+                setDesignTitle(isDesignCompleted ? `Completed Artwork - ${job.title}` : `Design Proof - ${job.title}`);
                 setDesignFiles([]);
-                setEmailSubject(`Design Proof for Review: #${job.job_number} (${job.title}) - HS Creations`);
+                setEmailSubject(isDesignCompleted
+                    ? `Design Completed: #${job.job_number} (${job.title}) - HS Creations`
+                    : `Design Proof for Review: #${job.job_number} (${job.title}) - HS Creations`);
             } else {
                 setDesignTitle('');
                 setDesignFiles([]);
@@ -674,8 +693,8 @@ export function WorkflowStageDropdown({
                                 </p>
                             </div>
 
-                            {/* Design Proof Attachments Section (Shown when advancing to Design Sent for Approval) */}
-                            {isDesignSentStage && (
+                            {/* Design Proof Attachments Section (Shown when advancing to Design Sent for Approval OR Design Completed) */}
+                            {(isDesignSentStage || isDesignCompletedStage) && (
                                 <div className="p-4 sm:p-5 rounded-2xl bg-[#0D1C42]/10 border-2 border-[#22396F]/40 space-y-3.5">
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2">
@@ -684,40 +703,44 @@ export function WorkflowStageDropdown({
                                             </div>
                                             <div>
                                                 <span className="text-xs font-bold text-foreground block">
-                                                    Design Proof Mockups &amp; Specifications
+                                                    {isDesignCompletedStage
+                                                        ? 'Completed Artwork & Production Files'
+                                                        : 'Design Proof Mockups & Specifications'}
                                                 </span>
                                                 <span className="text-[11px] text-muted-foreground block">
-                                                    Files attached will be visible to customer in their review portal
+                                                    {isDesignCompletedStage
+                                                        ? 'Upload completed design files (PDF, JPG, PNG) for client review, proofing, or production'
+                                                        : 'Files attached will be visible to customer in their review portal'}
                                                 </span>
                                             </div>
                                         </div>
                                         <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#0D1C42] text-[#FCF1D0] border border-[#22396F] shrink-0">
-                                            Online Review Portal
+                                            {isDesignCompletedStage ? 'Design Completed' : 'Online Review Portal'}
                                         </span>
                                     </div>
 
                                     <div>
                                         <Label htmlFor="design_title_input" className="text-[11px] font-semibold">
-                                            Proof Version Title
+                                            {isDesignCompletedStage ? 'Artwork / Proof Title' : 'Proof Version Title'}
                                         </Label>
                                         <Input
                                             id="design_title_input"
                                             value={designTitle}
                                             onChange={(e) => setDesignTitle(e.target.value)}
-                                            placeholder={`Design Proof - ${job.title}`}
+                                            placeholder={isDesignCompletedStage ? `Completed Artwork - ${job.title}` : `Design Proof - ${job.title}`}
                                             className="h-8 text-xs rounded-lg mt-1"
                                         />
                                     </div>
 
                                     <div>
                                         <Label className="text-[11px] font-semibold block mb-1">
-                                            Attach Mockups &amp; Design Proof Files (Images, PDF, AI, Vector)
+                                            Attach Design Files (PDF, JPG, PNG)
                                         </Label>
                                         <input
                                             type="file"
                                             id="design_files_input"
                                             multiple
-                                            accept="image/*,.pdf,.ai,.eps,.psd"
+                                            accept=".pdf,.jpg,.jpeg,.png,image/png,image/jpeg,application/pdf"
                                             onChange={handleDesignFilesSelect}
                                             className="hidden"
                                         />
@@ -730,36 +753,47 @@ export function WorkflowStageDropdown({
                                                 Click to select files or drag &amp; drop
                                             </span>
                                             <span className="text-[10px] text-muted-foreground mt-0.5">
-                                                High-resolution PNG, JPG, WEBP, PDF, AI or EPS up to 35MB each
+                                                Vector PDF drawings, high-resolution JPG or PNG up to 35MB each
                                             </span>
                                         </label>
 
                                         {designFiles.length > 0 && (
-                                            <div className="mt-2.5 space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                                                {designFiles.map((file, idx) => (
-                                                    <div
-                                                        key={idx}
-                                                        className="flex items-center justify-between p-2 rounded-lg bg-card border border-border/80 text-xs shadow-2xs"
-                                                    >
-                                                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                                                            <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
-                                                            <span className="font-semibold truncate text-foreground">
-                                                                {file.name}
-                                                            </span>
-                                                            <span className="text-[10px] text-muted-foreground shrink-0">
-                                                                ({(file.size / (1024 * 1024)).toFixed(2)} MB)
-                                                            </span>
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => removeDesignFile(idx)}
-                                                            className="p-1 rounded-md text-red-500 hover:text-red-700 hover:bg-red-500/10 transition-colors cursor-pointer"
-                                                            title="Remove file"
+                                            <div className="mt-2.5 space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                                {designFiles.map((file, idx) => {
+                                                    const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+                                                    return (
+                                                        <div
+                                                            key={idx}
+                                                            className="flex items-center justify-between p-2 rounded-lg bg-card border border-border/80 text-xs shadow-2xs"
                                                         >
-                                                            <X className="h-3.5 w-3.5" />
-                                                        </button>
-                                                    </div>
-                                                ))}
+                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                                {isPdf ? (
+                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0">
+                                                                        PDF
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 shrink-0">
+                                                                        IMG
+                                                                    </span>
+                                                                )}
+                                                                <span className="font-semibold truncate text-foreground">
+                                                                    {file.name}
+                                                                </span>
+                                                                <span className="text-[10px] text-muted-foreground shrink-0">
+                                                                    ({(file.size / (1024 * 1024)).toFixed(2)} MB)
+                                                                </span>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeDesignFile(idx)}
+                                                                className="p-1 rounded-md text-red-500 hover:text-red-700 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                                title="Remove file"
+                                                            >
+                                                                <X className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         )}
                                     </div>

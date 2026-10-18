@@ -8,6 +8,7 @@ import {
     PageProps,
     User,
     JobAttachment,
+    JobDesignProofFile,
     WorkflowStage,
     Team,
 } from '@/types';
@@ -68,6 +69,7 @@ import {
     Check,
     Compass,
     Palette,
+    Eye,
 } from 'lucide-react';
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -103,6 +105,13 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [copiedTracking, setCopiedTracking] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
     const [isClaimingDesign, setIsClaimingDesign] = useState(false);
+    const [completeDesignModalOpen, setCompleteDesignModalOpen] = useState(false);
+    const [completeDesignFiles, setCompleteDesignFiles] = useState<File[]>([]);
+    const [completeDesignTitle, setCompleteDesignTitle] = useState('');
+    const [completeDesignNotes, setCompleteDesignNotes] = useState('');
+    const [isSubmittingDesignComplete, setIsSubmittingDesignComplete] = useState(false);
+    const [viewingPdfModalFile, setViewingPdfModalFile] = useState<{ file_url: string; file_name: string } | null>(null);
+    const [viewingImageModalUrl, setViewingImageModalUrl] = useState<string | null>(null);
 
     const handleClaimDesign = () => {
         setIsClaimingDesign(true);
@@ -114,6 +123,72 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                 onFinish: () => setIsClaimingDesign(false),
             }
         );
+    };
+
+    const handleCompleteDesignFilesSelected = (files: FileList | null) => {
+        if (!files) return;
+        const validFiles = Array.from(files).filter((file) => {
+            const ext = file.name.split('.').pop()?.toLowerCase();
+            return ['pdf', 'jpg', 'jpeg', 'png'].includes(ext || '');
+        });
+        setCompleteDesignFiles((prev) => [...prev, ...validFiles]);
+    };
+
+    const removeCompleteDesignFile = (index: number) => {
+        setCompleteDesignFiles((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const handleCompleteDesignSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (completeDesignFiles.length === 0) {
+            alert('Please attach at least one artwork file (PDF, JPG, or PNG).');
+            return;
+        }
+
+        const completedStage = workflowStages.find(
+            (s) => s.slug === 'design-completed' || s.name.toLowerCase().includes('design completed')
+        );
+
+        if (!completedStage) {
+            alert('Design Completed workflow stage could not be located.');
+            return;
+        }
+
+        setIsSubmittingDesignComplete(true);
+        const formData = new FormData();
+        formData.append('_method', 'PATCH');
+        formData.append('stage_id', String(completedStage.id));
+        formData.append('confirmed', '1');
+        formData.append('confirmed_by_name', user.name);
+        if (completeDesignTitle.trim()) {
+            formData.append('design_title', completeDesignTitle.trim());
+        }
+        if (completeDesignNotes.trim()) {
+            formData.append('transition_notes', completeDesignNotes.trim());
+        }
+        completeDesignFiles.forEach((file) => {
+            formData.append('design_files[]', file);
+        });
+
+        router.post(route('jobs.update-stage', job.id), formData, {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                setIsSubmittingDesignComplete(false);
+                setCompleteDesignModalOpen(false);
+                setCompleteDesignFiles([]);
+                setCompleteDesignTitle('');
+                setCompleteDesignNotes('');
+                confetti({
+                    particleCount: 70,
+                    spread: 60,
+                    origin: { y: 0.6 },
+                });
+            },
+            onError: () => {
+                setIsSubmittingDesignComplete(false);
+            },
+        });
     };
 
     // Scroll to & highlight photo when referred from Central Gallery ("Show in Job")
@@ -336,6 +411,21 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
         (job.design_assigned_type === 'group' && Array.isArray(job.design_staff_ids) && job.design_staff_ids.includes(user.id)) ||
         (job.design_assigned_type === 'team' && !!user.team_id && user.team_id === job.design_team_id)
     );
+
+    const isDesignAssignedUser = Boolean(job.design_claimed_by && job.design_claimed_by === user.id);
+    const canCompleteDesign = (isAdmin || isDesignAssignedUser) && (
+        job.current_stage?.slug === 'in-design-desk' ||
+        job.current_stage_id === 6 ||
+        Boolean(job.current_stage?.name?.toLowerCase().includes('in design'))
+    );
+
+    const allDesignFiles = React.useMemo(() => {
+        const list: JobDesignProofFile[] = [];
+        job.design_proofs?.forEach((proof) => {
+            proof.files?.forEach((f) => list.push(f));
+        });
+        return list;
+    }, [job.design_proofs]);
 
     const getInitials = (name?: string) => {
         if (!name) return 'HS';
@@ -758,7 +848,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                     </div>
 
                                     {assignedDesigner ? (
-                                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                                        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                                             <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs">
                                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                                 <span>Assigned to Design</span>
@@ -767,6 +857,16 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                 <span className="text-[11px] text-muted-foreground hidden sm:inline">
                                                     Claimed {formatTimeAgo(job.design_claimed_at)}
                                                 </span>
+                                            )}
+                                            {canCompleteDesign && (
+                                                <Button
+                                                    size="sm"
+                                                    onClick={() => setCompleteDesignModalOpen(true)}
+                                                    className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs cursor-pointer gap-1.5"
+                                                >
+                                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                                    <span>Complete Design &amp; Upload Files</span>
+                                                </Button>
                                             )}
                                         </div>
                                     ) : isEligibleToClaimDesign ? (
@@ -819,6 +919,93 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                         <span className="whitespace-pre-line text-muted-foreground font-medium">
                                             {job.design_instructions}
                                         </span>
+                                    </div>
+                                )}
+
+                                {/* Uploaded Artwork & Production Files in Design Scope */}
+                                {allDesignFiles.length > 0 && (
+                                    <div className="pt-2 border-t border-border/60 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#22396F] dark:text-[#FCF1D0]">
+                                                Uploaded Artwork &amp; Production Files ({allDesignFiles.length})
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                                            {allDesignFiles.map((f) => {
+                                                const isImg = f.is_image || f.file_type?.startsWith('image/');
+                                                const isPdf = f.is_pdf || f.file_type === 'application/pdf' || f.file_name.toLowerCase().endsWith('.pdf');
+                                                return (
+                                                    <div
+                                                        key={f.id}
+                                                        className="rounded-xl border border-border/80 bg-background p-2.5 flex items-center justify-between gap-2.5 hover:border-[#22396F]/50 transition-colors text-xs"
+                                                    >
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            {isImg ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setViewingImageModalUrl(f.file_url)}
+                                                                    className="h-10 w-10 rounded-lg overflow-hidden bg-slate-900/10 shrink-0 border border-border/60 hover:opacity-80 transition-opacity cursor-pointer"
+                                                                >
+                                                                    <img src={f.file_url} alt={f.file_name} className="w-full h-full object-cover" />
+                                                                </button>
+                                                            ) : (
+                                                                <div className="h-10 w-10 rounded-lg bg-red-600/15 text-red-600 flex items-center justify-center shrink-0">
+                                                                    <FileText className="h-5 w-5" />
+                                                                </div>
+                                                            )}
+                                                            <div className="min-w-0">
+                                                                <p className="font-semibold truncate text-foreground text-xs" title={f.file_name}>
+                                                                    {f.file_name}
+                                                                </p>
+                                                                <span className="text-[10px] text-muted-foreground block">
+                                                                    {isPdf ? 'PDF Document' : 'Artwork File'} &bull; {(f.file_size / (1024 * 1024)).toFixed(2)} MB
+                                                                </span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            {isPdf && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    onClick={() => setViewingPdfModalFile({ file_url: f.file_url, file_name: f.file_name })}
+                                                                    className="h-7 px-2 text-[11px] font-bold text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                                                                    title="View PDF"
+                                                                >
+                                                                    <Eye className="h-3.5 w-3.5 mr-1" />
+                                                                    <span>View</span>
+                                                                </Button>
+                                                            )}
+                                                            {isImg && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    onClick={() => setViewingImageModalUrl(f.file_url)}
+                                                                    className="h-7 px-2 text-[11px] font-bold text-[#22396F] dark:text-[#FCF1D0]"
+                                                                    title="Zoom Image"
+                                                                >
+                                                                    <Eye className="h-3.5 w-3.5 mr-1" />
+                                                                    <span>Zoom</span>
+                                                                </Button>
+                                                            )}
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                asChild
+                                                                className="h-7 w-7 p-0"
+                                                                title="Open in new tab"
+                                                            >
+                                                                <a href={f.file_url} target="_blank" rel="noopener noreferrer">
+                                                                    <ExternalLink className="h-3.5 w-3.5" />
+                                                                </a>
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -1847,6 +2034,244 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                 clientName={job.client_name}
                 officeAddress={officeAddress}
             />
+
+            {/* Complete Design Stage Modal */}
+            <Dialog open={completeDesignModalOpen} onOpenChange={setCompleteDesignModalOpen}>
+                <DialogContent className="max-w-xl p-6 rounded-2xl bg-card border border-border shadow-xl">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2.5 font-black text-base text-foreground">
+                            <span className="p-2 rounded-xl bg-teal-600/15 text-teal-600 dark:text-teal-400">
+                                <Palette className="h-5 w-5" />
+                            </span>
+                            <span>Complete Design Stage &amp; Upload Files</span>
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-muted-foreground">
+                            Upload finished artwork and production files (PDF, JPG, PNG) to advance {job.job_number} to Design Completed.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleCompleteDesignSubmit} className="space-y-4 pt-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="complete_design_title" className="text-xs font-bold text-foreground">
+                                Artwork / Proof Title <span className="text-muted-foreground font-normal">(Optional)</span>
+                            </Label>
+                            <Input
+                                id="complete_design_title"
+                                value={completeDesignTitle}
+                                onChange={(e) => setCompleteDesignTitle(e.target.value)}
+                                placeholder="e.g. Final Vector Layout & Cut Files - V1"
+                                className="h-9 text-xs rounded-xl"
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="complete_design_notes" className="text-xs font-bold text-foreground">
+                                Designer Notes &amp; Specifications <span className="text-muted-foreground font-normal">(Optional)</span>
+                            </Label>
+                            <Textarea
+                                id="complete_design_notes"
+                                value={completeDesignNotes}
+                                onChange={(e) => setCompleteDesignNotes(e.target.value)}
+                                rows={3}
+                                placeholder="Detail dimensions, vector trim lines, color palettes, vinyl codes, or production guidelines..."
+                                className="text-xs rounded-xl resize-none"
+                            />
+                        </div>
+
+                        {/* File Upload Zone */}
+                        <div className="space-y-2">
+                            <Label className="text-xs font-bold text-foreground flex items-center justify-between">
+                                <span>Upload Artwork Files <span className="text-red-500">*</span></span>
+                                <span className="text-[11px] text-muted-foreground font-normal">Accepted: PDF, JPG, PNG (Max 35MB)</span>
+                            </Label>
+
+                            <div className="border-2 border-dashed border-border rounded-xl p-4 text-center hover:border-teal-500/50 transition-colors bg-accent/10">
+                                <input
+                                    type="file"
+                                    id="design_complete_files_input"
+                                    multiple
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    onChange={(e) => handleCompleteDesignFilesSelected(e.target.files)}
+                                    className="hidden"
+                                />
+                                <label
+                                    htmlFor="design_complete_files_input"
+                                    className="cursor-pointer flex flex-col items-center justify-center gap-1.5"
+                                >
+                                    <div className="h-10 w-10 rounded-xl bg-teal-600/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shadow-2xs">
+                                        <Plus className="h-5 w-5" />
+                                    </div>
+                                    <span className="text-xs font-bold text-foreground">
+                                        Click to browse or drag &amp; drop artwork files
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground">
+                                        Architectural blueprints, vector layouts, or photo mockups
+                                    </span>
+                                </label>
+                            </div>
+
+                            {/* Staged Files List */}
+                            {completeDesignFiles.length > 0 && (
+                                <div className="space-y-1.5 pt-1">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                                        Attached Files ({completeDesignFiles.length}):
+                                    </span>
+                                    <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                                        {completeDesignFiles.map((file, idx) => {
+                                            const isPdf = file.name.toLowerCase().endsWith('.pdf');
+                                            return (
+                                                <div
+                                                    key={idx}
+                                                    className="flex items-center justify-between p-2 rounded-xl bg-background border border-border/80 text-xs"
+                                                >
+                                                    <div className="flex items-center gap-2 min-w-0 pr-2">
+                                                        <span
+                                                            className={`text-[9px] font-black px-1.5 py-0.5 rounded-md ${
+                                                                isPdf
+                                                                    ? 'bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/30'
+                                                                    : 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30'
+                                                            }`}
+                                                        >
+                                                            {isPdf ? 'PDF' : 'IMG'}
+                                                        </span>
+                                                        <span className="truncate font-medium text-foreground" title={file.name}>
+                                                            {file.name}
+                                                        </span>
+                                                        <span className="text-[10px] text-muted-foreground shrink-0">
+                                                            ({(file.size / (1024 * 1024)).toFixed(2)} MB)
+                                                        </span>
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => removeCompleteDesignFile(idx)}
+                                                        className="h-6 w-6 p-0 text-muted-foreground hover:text-red-600"
+                                                    >
+                                                        <X className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <DialogFooter className="gap-2 pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setCompleteDesignModalOpen(false)}
+                                disabled={isSubmittingDesignComplete}
+                                className="h-9 text-xs"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={isSubmittingDesignComplete || completeDesignFiles.length === 0}
+                                className="h-9 text-xs bg-teal-600 hover:bg-teal-700 text-white font-bold gap-2 shadow-xs cursor-pointer"
+                            >
+                                {isSubmittingDesignComplete ? (
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>Uploading &amp; Completing...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                        <span>Mark Design Completed</span>
+                                    </>
+                                )}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* In-App PDF Viewer Dialog */}
+            <Dialog open={!!viewingPdfModalFile} onOpenChange={(open) => !open && setViewingPdfModalFile(null)}>
+                <DialogContent className="max-w-4xl sm:max-w-5xl h-[90vh] flex flex-col p-4 sm:p-6 bg-card rounded-2xl border border-border">
+                    <DialogHeader className="flex flex-row items-center justify-between pb-3 border-b border-border/60 shrink-0">
+                        <div className="flex items-center gap-2.5 min-w-0 pr-6">
+                            <div className="h-9 w-9 rounded-xl bg-red-600/15 text-red-600 flex items-center justify-center shrink-0 shadow-2xs">
+                                <FileText className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                                <DialogTitle className="text-sm sm:text-base font-bold truncate">
+                                    {viewingPdfModalFile?.file_name}
+                                </DialogTitle>
+                                <DialogDescription className="text-xs text-muted-foreground">
+                                    Design Artwork &amp; Architectural Specifications
+                                </DialogDescription>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {viewingPdfModalFile && (
+                                <>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        asChild
+                                        className="h-8 text-xs gap-1.5"
+                                    >
+                                        <a href={viewingPdfModalFile.file_url} target="_blank" rel="noopener noreferrer">
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            <span className="hidden sm:inline">New Tab</span>
+                                        </a>
+                                    </Button>
+                                    <Button
+                                        variant="default"
+                                        size="sm"
+                                        asChild
+                                        className="h-8 text-xs gap-1.5 bg-[#22396F] text-[#FCF1D0] hover:bg-[#22396F]/90"
+                                    >
+                                        <a href={viewingPdfModalFile.file_url} download={viewingPdfModalFile.file_name}>
+                                            <Download className="h-3.5 w-3.5" />
+                                            <span>Download</span>
+                                        </a>
+                                    </Button>
+                                </>
+                            )}
+                        </div>
+                    </DialogHeader>
+
+                    <div className="flex-1 w-full min-h-0 bg-muted/20 rounded-xl overflow-hidden border border-border/60 mt-3">
+                        {viewingPdfModalFile && (
+                            <iframe
+                                src={viewingPdfModalFile.file_url}
+                                className="w-full h-full border-0 rounded-xl"
+                                title={viewingPdfModalFile.file_name}
+                            />
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* In-App Image Zoom Dialog */}
+            {viewingImageModalUrl && (
+                <div
+                    className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => setViewingImageModalUrl(null)}
+                >
+                    <div className="relative max-w-5xl max-h-[90vh] w-full flex items-center justify-center">
+                        <img
+                            src={viewingImageModalUrl}
+                            alt="Design Artwork Fullscreen"
+                            className="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setViewingImageModalUrl(null)}
+                            className="absolute top-2 right-2 bg-white/20 hover:bg-white/40 text-white rounded-full p-2 transition-colors cursor-pointer"
+                        >
+                            <span className="sr-only">Close</span>
+                            <X className="h-5 w-5 text-white" />
+                        </button>
+                    </div>
+                </div>
+            )}
         </AppLayout>
     );
 }

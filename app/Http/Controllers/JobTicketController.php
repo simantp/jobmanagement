@@ -394,7 +394,8 @@ class JobTicketController extends Controller
     public function updateStage(Request $request, JobTicket $job): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermission('workflow.change_stage'), 403, 'You do not have permission to advance workflow stages.');
+        $isAssignedDesigner = ($job->design_claimed_by === $user->id);
+        abort_unless($user->hasPermission('workflow.change_stage') || $isAssignedDesigner, 403, 'You do not have permission to advance workflow stages.');
 
         $validated = $request->validate([
             'stage_id' => 'required|exists:workflow_stages,id',
@@ -408,7 +409,7 @@ class JobTicketController extends Controller
             'email_body' => 'nullable|required_if:send_email,true|string',
             'design_title' => 'nullable|string|max:255',
             'design_files' => 'nullable|array',
-            'design_files.*' => 'file|max:35840',
+            'design_files.*' => 'file|mimes:pdf,jpg,jpeg,png|max:35840',
             'measurement_hours' => 'nullable|numeric|min:0.01|max:999.99',
             'measurement_staff_id' => 'nullable|exists:users,id',
             'measurement_date' => 'nullable|date',
@@ -444,15 +445,16 @@ class JobTicketController extends Controller
             $job->transitionToStage($stage, $user->id, $validated['notes'] ?? null);
         }
 
-        // Check if advancing to Design Sent for Approval or if design files are uploaded
+        // Check if advancing to Design Sent for Approval, Design Completed, or if design files are uploaded
         $designProof = null;
         $hasDesignFiles = $request->hasFile('design_files');
         $isDesignApprovalStage = $stage->slug === 'design-sent-for-approval' || str_contains($stage->slug, 'design-sent');
+        $isDesignCompletedStage = $stage->slug === 'design-completed' || str_contains($stage->slug, 'design-completed');
 
-        if ($isDesignApprovalStage || $hasDesignFiles) {
+        if ($isDesignApprovalStage || $isDesignCompletedStage || $hasDesignFiles) {
             $proofCount = JobDesignProof::where('job_ticket_id', $job->id)->count() + 1;
             $proofNumber = "DP-{$job->job_number}-V{$proofCount}";
-            $designTitle = $validated['design_title'] ?? "Design Proof #V{$proofCount} - {$job->title}";
+            $designTitle = $validated['design_title'] ?? ($isDesignCompletedStage ? "Completed Design Artwork #V{$proofCount} - {$job->title}" : "Design Proof #V{$proofCount} - {$job->title}");
 
             $designProof = JobDesignProof::create([
                 'job_ticket_id' => $job->id,
@@ -490,6 +492,10 @@ class JobTicketController extends Controller
                         'file_size' => $fileSize,
                     ]);
                 }
+            }
+
+            if ($isDesignCompletedStage) {
+                NotificationService::notifyDesignCompleted($job, $user, $hasDesignFiles ? count($request->file('design_files')) : 0);
             }
         }
 

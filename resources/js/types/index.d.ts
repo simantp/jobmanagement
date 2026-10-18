@@ -237,6 +237,7 @@ export interface JobDesignProofFile {
     caption?: string | null;
     file_url: string;
     is_image?: boolean;
+    is_pdf?: boolean;
     created_at?: string;
     updated_at?: string;
 }

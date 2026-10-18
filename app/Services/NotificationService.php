@@ -622,4 +622,45 @@ class NotificationService
             ]);
         }
     }
+
+    /**
+     * Dispatch notification when assigned designer completes the design and uploads artwork files.
+     */
+    public static function notifyDesignCompleted(JobTicket $job, User $designer, int $fileCount): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+
+        // Notify admins and creator
+        $recipientIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+
+        if ($job->created_by && ! in_array($job->created_by, $recipientIds, true)) {
+            $recipientIds[] = $job->created_by;
+        }
+
+        // Exclude the designer
+        $recipientIds = array_diff($recipientIds, [$designer->id]);
+
+        $fileNote = $fileCount > 0 ? " with {$fileCount} artwork file(s) attached" : '';
+
+        foreach ($recipientIds as $recipientId) {
+            AppNotification::create([
+                'user_id' => $recipientId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $designer->id,
+                'type' => 'design_completed',
+                'title' => "Design Completed: #{$job->job_number}",
+                'message' => "{$designer->name} completed the design stage for #{$job->job_number} ({$job->title}){$fileNote}.",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'designer_name' => $designer->name,
+                    'file_count' => $fileCount,
+                ],
+            ]);
+        }
+    }
 }

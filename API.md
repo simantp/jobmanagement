@@ -216,7 +216,7 @@ Lightweight endpoint for instant 1-click status transitions (`lead` → `pending
 
 ### `PATCH /jobs/{job}/stage`
 Updates the job or lead's current flexible workflow stage, verified with user identity confirmation tick, optional client notification email with sent mail logging, and creating an immutable audit trail entry in `job_notes`.
-- **Access**: Authenticated (`auth`)
+- **Access**: Authenticated (`auth`) with `workflow.change_stage` permission, or the claimed graphic designer (`job.design_claimed_by === auth.user.id`).
 - **Payload**:
   - `stage_id` (integer, required): ID of target workflow stage.
   - `confirmed` (boolean, required): User confirmation tick (`true`/`1`).
@@ -227,8 +227,8 @@ Updates the job or lead's current flexible workflow stage, verified with user id
   - `recipient_name` (string, optional): Client recipient name.
   - `email_subject` (string, required if `send_email` is true): Customized email subject line.
   - `email_body` (string, required if `send_email` is true): Customized email message content.
-  - `design_title` (string, optional): Title for design proof mockups when moving to `design-sent-for-approval`.
-  - `design_files` (array of files, optional): High-resolution artwork mockups or CAD drawings.
+  - `design_title` (string, optional): Title for design artwork when moving to `design-completed` or `design-sent-for-approval`.
+  - `design_files` (array of files, optional): Production artwork files (`.pdf,.jpg,.jpeg,.png`, max 35MB).
   - `measurement_hours` (numeric, optional): Decimal work hours spent on site (e.g. `1.50`, `2.75`) when advancing to `measurement-completed`.
   - `measurement_staff_id` (integer, optional): ID of staff member / field technician who took measurements.
   - `measurement_date` (date, optional): Date when site survey was performed.
@@ -236,6 +236,7 @@ Updates the job or lead's current flexible workflow stage, verified with user id
 - **Actions**:
   - Updates `job_tickets.current_stage_id`.
   - Invokes `JobTicket::transitionToStage()`, timestamping exit on the prior stage history record, computing elapsed seconds and hours (`duration_hours`), and inserting a new active entry in `job_stage_histories`.
+  - If advancing to `design-completed` or `design-sent-for-approval` with `design_files`: creates `JobDesignProof`, stores files with PDF/image detection in `JobDesignProofFile` and `JobAttachment`, and dispatches `notifyDesignCompleted` notification to administrators.
   - If `measurement_hours` provided: creates record in `job_measurement_logs`, increments `job_tickets.actual_hours`, and logs dedicated `time_log` entry in `job_notes`.
   - Logs `status_change` audit trail in `job_notes`.
   - Dispatches email notification to client if requested and logs in `job_stage_emails`.

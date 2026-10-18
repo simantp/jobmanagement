@@ -149,6 +149,7 @@ erDiagram
         string file_name
         string file_type "nullable"
         bigint file_size "nullable"
+        boolean is_image "default true"
         string caption "nullable"
         timestamps timestamps
     }
@@ -325,6 +326,8 @@ erDiagram
 | `is_active` | `BOOLEAN` | No | `true` | Whether this stage is currently available for selection |
 | `is_default` | `BOOLEAN` | No | `false` | Marks the default entry stage (`lead`) |
 | `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+> **Workflow Sequence**: `lead` (10) &rarr; `measurement-required` (20) &rarr; `on-site` (22) &rarr; `measurement-completed` (25) &rarr; `quote-draft` (30) &rarr; `quote-sent` (40) &rarr; `deposit-received` (50) &rarr; `in-design-desk` (60) &rarr; `design-completed` (65) &rarr; `design-sent-for-approval` (70) &rarr; `design-approved` (80) &rarr; `production-prep` (90) &rarr; `in-production` (100) &rarr; `qa-testing` (110) &rarr; `ready-for-dispatch-install` (120) &rarr; `installed-delivered` (130) &rarr; `final-invoice-sent` (140) &rarr; `completed` (150).
 
 ### Table: `job_stage_histories`
 | Column | Type | Nullable | Default | Description |

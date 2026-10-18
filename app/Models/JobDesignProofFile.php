@@ -20,7 +20,7 @@ class JobDesignProofFile extends Model
         'caption',
     ];
 
-    protected $appends = ['file_url', 'is_image'];
+    protected $appends = ['file_url', 'is_image', 'is_pdf'];
 
     protected function casts(): array
     {
@@ -43,6 +43,17 @@ class JobDesignProofFile extends Model
         $extension = strtolower(pathinfo($this->file_name, PATHINFO_EXTENSION));
 
         return in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg']);
+    }
+
+    public function getIsPdfAttribute(): bool
+    {
+        if ($this->file_type === 'application/pdf') {
+            return true;
+        }
+
+        $extension = strtolower(pathinfo($this->file_name, PATHINFO_EXTENSION));
+
+        return $extension === 'pdf';
     }
 
     /**

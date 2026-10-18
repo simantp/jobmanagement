@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\JobDesignProof;
+use App\Models\JobDesignProofFile;
 use App\Models\JobTicket;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\WorkflowStage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class DesignAssignmentTest extends TestCase
@@ -223,5 +227,119 @@ class DesignAssignmentTest extends TestCase
 
         $this->job->refresh();
         $this->assertNull($this->job->design_claimed_by);
+    }
+
+    public function test_assigned_designer_can_advance_to_design_completed_and_upload_files(): void
+    {
+        Storage::fake('public');
+
+        $completedStage = WorkflowStage::firstOrCreate(
+            ['slug' => 'design-completed'],
+            [
+                'name' => 'Design Completed',
+                'color' => '#0D9488',
+                'sort_order' => 65,
+                'is_active' => true,
+            ]
+        );
+
+        $this->job->update([
+            'current_stage_id' => $this->designStage->id,
+            'design_assigned_type' => 'staff',
+            'design_claimed_by' => $this->designerA->id,
+            'design_claimed_at' => now(),
+        ]);
+
+        $pdfFile = UploadedFile::fake()->create('signage-blueprint.pdf', 1500, 'application/pdf');
+        $pngFile = UploadedFile::fake()->create('signage-preview.png', 800, 'image/png');
+        $jpgFile = UploadedFile::fake()->create('material-render.jpg', 1024, 'image/jpeg');
+
+        $response = $this->actingAs($this->designerA)->patch(route('jobs.update-stage', $this->job), [
+            'stage_id' => $completedStage->id,
+            'confirmed' => true,
+            'confirmed_by_name' => $this->designerA->name,
+            'design_title' => 'Final Approved Vectors & Specs - V1',
+            'transition_notes' => 'Finished extruded vector blueprints and high-res mockups.',
+            'design_files' => [$pdfFile, $pngFile, $jpgFile],
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        $this->job->refresh();
+        $this->assertEquals($completedStage->id, $this->job->current_stage_id);
+
+        // Verify stage history record in job_stage_histories
+        $this->assertDatabaseHas('job_stage_histories', [
+            'job_ticket_id' => $this->job->id,
+            'workflow_stage_id' => $completedStage->id,
+            'user_id' => $this->designerA->id,
+        ]);
+
+        // Verify design proof record
+        $proof = JobDesignProof::where('job_ticket_id', $this->job->id)->first();
+        $this->assertNotNull($proof);
+        $this->assertEquals('Final Approved Vectors & Specs - V1', $proof->title);
+        $this->assertEquals($this->designerA->id, $proof->created_by);
+
+        // Verify proof files (1 PDF and 2 Images)
+        $files = JobDesignProofFile::where('job_design_proof_id', $proof->id)->get();
+        $this->assertCount(3, $files);
+
+        $pdfProofFile = $files->firstWhere('file_name', 'signage-blueprint.pdf');
+        $this->assertNotNull($pdfProofFile);
+        $this->assertFalse((bool) $pdfProofFile->is_image);
+        $this->assertTrue($pdfProofFile->is_pdf);
+
+        $pngProofFile = $files->firstWhere('file_name', 'signage-preview.png');
+        $this->assertNotNull($pngProofFile);
+        $this->assertTrue((bool) $pngProofFile->is_image);
+
+        // Verify attachments created for reference
+        $this->assertDatabaseHas('job_attachments', [
+            'job_ticket_id' => $this->job->id,
+            'file_name' => 'signage-blueprint.pdf',
+        ]);
+
+        // Verify notification sent to admin
+        $this->assertDatabaseHas('app_notifications', [
+            'user_id' => $this->admin->id,
+            'type' => 'design_completed',
+        ]);
+    }
+
+    public function test_unauthorized_user_cannot_advance_design_completed_without_permission(): void
+    {
+        $completedStage = WorkflowStage::firstOrCreate(
+            ['slug' => 'design-completed'],
+            [
+                'name' => 'Design Completed',
+                'color' => '#0D9488',
+                'sort_order' => 65,
+                'is_active' => true,
+            ]
+        );
+
+        $unauthorizedStaff = User::factory()->create([
+            'role' => 'staff',
+            'permissions' => [], // Has no workflow.change_stage permission
+            'is_active' => true,
+        ]);
+
+        $this->job->update([
+            'current_stage_id' => $this->designStage->id,
+            'design_assigned_type' => 'staff',
+            'design_claimed_by' => $this->designerA->id,
+            'design_claimed_at' => now(),
+        ]);
+
+        // unauthorizedStaff is neither admin nor the assigned designer and lacks workflow.change_stage
+        $response = $this->actingAs($unauthorizedStaff)->patch(route('jobs.update-stage', $this->job), [
+            'stage_id' => $completedStage->id,
+            'confirmed' => true,
+            'confirmed_by_name' => $unauthorizedStaff->name,
+        ]);
+
+        $response->assertForbidden();
     }
 }
