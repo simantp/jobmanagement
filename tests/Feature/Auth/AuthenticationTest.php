@@ -42,6 +42,42 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_users_can_authenticate_with_case_insensitive_and_whitespace_email(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'staff.specialist@hscreations.com.au',
+            'password' => 'password123',
+            'is_active' => true,
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => '  STAFF.SPECIALIST@HSCREATIONS.COM.AU  ',
+            'password' => 'password123',
+        ]);
+
+        $this->assertAuthenticatedAs($user);
+        $response->assertRedirect(route('dashboard', absolute: false));
+    }
+
+    public function test_deactivated_users_cannot_authenticate_and_receive_clear_message(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'inactive.staff@hscreations.com.au',
+            'password' => 'password123',
+            'is_active' => false,
+        ]);
+
+        $response = $this->post('/login', [
+            'email' => 'inactive.staff@hscreations.com.au',
+            'password' => 'password123',
+        ]);
+
+        $this->assertGuest();
+        $response->assertSessionHasErrors([
+            'email' => 'This account has been deactivated. Please contact an administrator.',
+        ]);
+    }
+
     public function test_users_can_logout(): void
     {
         $user = User::factory()->create();

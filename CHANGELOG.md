@@ -2,6 +2,28 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.12] - 2026-10-18: Staff Authentication Normalization & Password Management Fixes
+
+### 1. Root Cause Resolution for Staff Login Failures
+- **Case-Sensitivity & Whitespace Normalization**:
+  - SQLite database queries on `email` columns (`WHERE email = ?`) are case-sensitive. When mobile keyboards capitalize the first letter or users copy/paste credentials with whitespace, logins failed despite having correct passwords.
+  - In [`app/Http/Requests/Auth/LoginRequest.php`](file:///d:/jobmanagement/app/Http/Requests/Auth/LoginRequest.php), normalized email via `trim(strtolower($this->string('email')))` and sanitized inputs.
+  - In [`resources/js/Pages/Auth/Login.tsx`](file:///d:/jobmanagement/resources/js/Pages/Auth/Login.tsx), ensured email input is trimmed upon form submission.
+- **Deactivated Account Distinction**:
+  - Enhanced [`app/Http/Requests/Auth/LoginRequest.php`](file:///d:/jobmanagement/app/Http/Requests/Auth/LoginRequest.php) to inspect if a matched user has `is_active = false`, returning an explicit, actionable error message (`"This account has been deactivated. Please contact an administrator."`) rather than generic failure.
+- **Staff Password Reset on Dedicated Management Page**:
+  - In [`resources/js/Pages/Staff/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Staff/Show.tsx) (`/staff/{user}`), added a dedicated **Security & Reset Password** section with password show/hide toggle and validation helper.
+  - In [`app/Http/Controllers/StaffController.php`](file:///d:/jobmanagement/app/Http/Controllers/StaffController.php), normalized `email` with `trim(strtolower($request->email))` and trimmed `name` and `phone`.
+
+### 2. Automated Test Coverage
+- In [`tests/Feature/Auth/AuthenticationTest.php`](file:///d:/jobmanagement/tests/Feature/Auth/AuthenticationTest.php):
+  - Verified user authentication with case-insensitive and whitespace-padded email (e.g., `  STAFF.SPECIALIST@HSCREATIONS.COM.AU  `).
+  - Verified deactivated accounts receive the appropriate deactivation notice and cannot authenticate.
+- In [`tests/Feature/StaffManagementTest.php`](file:///d:/jobmanagement/tests/Feature/StaffManagementTest.php):
+  - Added end-to-end test verifying staff accounts can log in using passwords set by administrator upon creation and updated by administrator via `StaffController@update`.
+
+---
+
 ## [1.39.11] - 2026-10-18: Accurate Customer Author Identity on Job Timeline Inquiries
 
 ### 1. Job Notes Customer Author Resolution

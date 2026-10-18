@@ -166,6 +166,65 @@ class StaffManagementTest extends TestCase
         ]);
     }
 
+    public function test_staff_can_login_using_password_set_or_updated_by_admin(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Admin creates new staff with a password
+        $this->actingAs($admin)->post('/staff', [
+            'name' => 'New Staff Tech',
+            'email' => 'newtech@hscreations.com.au',
+            'phone' => '0412 333 444',
+            'password' => 'InitialStaffPassword123!',
+            'role' => 'staff',
+            'department' => 'Field Operations',
+        ])->assertRedirect();
+
+        // Logout admin
+        $this->post('/logout');
+        $this->assertGuest();
+
+        // Staff logs in with created password
+        $loginResponse = $this->post('/login', [
+            'email' => 'newtech@hscreations.com.au',
+            'password' => 'InitialStaffPassword123!',
+        ]);
+        $this->assertAuthenticated();
+        $createdStaff = User::where('email', 'newtech@hscreations.com.au')->first();
+        $this->assertAuthenticatedAs($createdStaff);
+
+        // Staff logs out
+        $this->post('/logout');
+        $this->assertGuest();
+
+        // Admin logs back in and updates the staff password
+        $this->actingAs($admin)->patch("/staff/{$createdStaff->id}", [
+            'name' => 'New Staff Tech',
+            'email' => 'newtech@hscreations.com.au',
+            'phone' => '0412 333 444',
+            'role' => 'staff',
+            'password' => 'UpdatedStaffPassword456!',
+        ])->assertRedirect();
+
+        // Logout admin
+        $this->post('/logout');
+        $this->assertGuest();
+
+        // Old password fails
+        $this->post('/login', [
+            'email' => 'newtech@hscreations.com.au',
+            'password' => 'InitialStaffPassword123!',
+        ]);
+        $this->assertGuest();
+
+        // New password succeeds
+        $this->post('/login', [
+            'email' => 'newtech@hscreations.com.au',
+            'password' => 'UpdatedStaffPassword456!',
+        ]);
+        $this->assertAuthenticatedAs($createdStaff);
+    }
+
     public function test_admin_can_archive_other_users_but_not_themselves(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

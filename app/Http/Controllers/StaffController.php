@@ -186,11 +186,11 @@ class StaffController extends Controller
         ]);
 
         $data = [
-            'name' => $request->name,
-            'email' => $request->email,
+            'name' => trim($request->name),
+            'email' => trim(strtolower($request->email)),
             'role' => $request->role,
-            'department' => $request->department,
-            'phone' => $request->phone,
+            'department' => $request->department ? trim($request->department) : null,
+            'phone' => trim($request->phone),
         ];
 
         if ($request->hasFile('avatar')) {

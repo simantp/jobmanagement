@@ -42,6 +42,8 @@ import {
     Camera,
     Upload,
     Phone,
+    Eye,
+    EyeOff,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -132,11 +134,15 @@ export default function StaffShow({
             ? availablePermissions.map((p) => p.key)
             : defaultPermissions);
 
+    // Password toggle state
+    const [showPassword, setShowPassword] = useState(false);
+
     // Editable form state for staff member details & permissions
     const form = useForm({
         name: staffMember.name || '',
         email: staffMember.email || '',
         phone: staffMember.phone || '',
+        password: '',
         role: (staffMember.role as 'admin' | 'staff') || 'staff',
         department: staffMember.department || '',
         is_active: Boolean(staffMember.is_active),
@@ -167,6 +173,9 @@ export default function StaffShow({
         e.preventDefault();
         form.patch(route('staff.update', staffMember.id), {
             preserveScroll: true,
+            onSuccess: () => {
+                form.reset('password');
+            },
         });
     };
 
@@ -642,6 +651,49 @@ export default function StaffShow({
                                 </div>
                             </div>
                         )}
+                    </div>
+
+                    {/* Security & Password Reset Section */}
+                    <div className="pt-4 border-t border-border/60">
+                        <div className="max-w-md space-y-1.5">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="staff_password" className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                                    <KeyRound className="h-3.5 w-3.5 text-primary" />
+                                    <span>Reset Password</span>
+                                    <span className="text-muted-foreground font-normal text-[11px]">(Optional)</span>
+                                </Label>
+                                <span className="text-[10px] text-muted-foreground font-semibold">
+                                    Leave blank to keep current
+                                </span>
+                            </div>
+                            <div className="relative">
+                                <Input
+                                    id="staff_password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    value={form.data.password}
+                                    onChange={(e) => form.setData('password', e.target.value)}
+                                    placeholder="Enter new password (min 8 characters)"
+                                    className={`h-10 text-xs rounded-xl pr-10 ${form.errors.password ? 'border-destructive' : ''}`}
+                                    autoComplete="new-password"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                    tabIndex={-1}
+                                    title={showPassword ? 'Hide password' : 'Show password'}
+                                >
+                                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                            </div>
+                            {form.errors.password ? (
+                                <p className="text-xs text-destructive font-medium">{form.errors.password}</p>
+                            ) : (
+                                <p className="text-[11px] text-muted-foreground">
+                                    Set or change this user's password directly. Must be at least 8 characters.
+                                </p>
+                            )}
+                        </div>
                     </div>
                 </div>
 

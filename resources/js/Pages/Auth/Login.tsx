@@ -50,6 +50,7 @@ export default function Login({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        data.email = data.email.trim();
         post(route('login'), {
             onFinish: () => reset('password'),
         });
