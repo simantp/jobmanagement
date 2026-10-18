@@ -76,9 +76,9 @@ export function PhotoLightbox({
                 </DialogDescription>
 
                 <div className="relative flex flex-col items-center">
-                    {/* Clean Top Bar: Image ID, Caption, and Close Button */}
+                    {/* Clean Top Bar: Image ID and Action Controls */}
                     <div className="w-full flex items-center justify-between px-4 py-3 bg-neutral-900/95 border-b border-neutral-800 z-20 gap-3">
-                        <div className="flex items-center gap-2.5 flex-wrap min-w-0 flex-1">
+                        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
                             <span className="font-mono text-xs font-black px-2.5 py-1 rounded-md bg-[#22396F] text-[#FCF1D0] shadow-sm flex items-center gap-1 shrink-0">
                                 <Hash className="h-3.5 w-3.5" />
                                 {photoNumber}
@@ -93,17 +93,6 @@ export function PhotoLightbox({
                                 {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                                 <span>{copied ? 'Copied' : 'Copy ID'}</span>
                             </button>
-
-                            {/* Caption Text Content in Clear on Top of Image */}
-                            {attachment.caption ? (
-                                <div className="px-3 py-1 rounded-lg bg-black/60 border border-neutral-700/80 text-sm font-semibold text-white max-w-full sm:max-w-xl md:max-w-2xl truncate shadow-inner">
-                                    <span className="truncate" title={attachment.caption}>{attachment.caption}</span>
-                                </div>
-                            ) : (
-                                <span className="text-xs text-neutral-400 italic truncate" title={attachment.file_name}>
-                                    {attachment.file_name}
-                                </span>
-                            )}
                         </div>
 
                         {/* Top Action Buttons: Show in Job, Download, and Close */}
@@ -141,7 +130,7 @@ export function PhotoLightbox({
                     </div>
 
                     {/* Image Area in Full with Navigation Controls */}
-                    <div className="relative w-full h-[78vh] flex items-center justify-center overflow-hidden bg-black/95 p-3">
+                    <div className="relative w-full h-[74vh] flex items-center justify-center overflow-hidden bg-black/95 p-3">
                         {hasPrev && onPrev && (
                             <button
                                 type="button"
@@ -176,6 +165,15 @@ export function PhotoLightbox({
                             </button>
                         )}
                     </div>
+
+                    {/* Centered Caption Directly Below the Image */}
+                    {(attachment.caption || attachment.file_name) && (
+                        <div className="w-full px-6 py-3 bg-neutral-900/95 border-t border-neutral-800 flex items-center justify-center text-center">
+                            <p className="text-sm font-semibold text-white tracking-wide max-w-2xl px-3 py-1 rounded-lg bg-black/50 border border-neutral-700/60 shadow-inner">
+                                {attachment.caption || attachment.file_name}
+                            </p>
+                        </div>
+                    )}
                 </div>
             </DialogContent>
         </Dialog>
