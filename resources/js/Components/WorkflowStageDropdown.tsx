@@ -33,6 +33,7 @@ import {
     UserCheck,
     Compass,
     Users,
+    Palette,
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -108,6 +109,19 @@ export function WorkflowStageDropdown({
     );
     const [measurementSelectedTeamId, setMeasurementSelectedTeamId] = useState<string>('');
     const [measurementTaskInstructions, setMeasurementTaskInstructions] = useState('');
+
+    // Design Task Assignment when advancing to In Design Desk stage
+    const [assignDesignTask, setAssignDesignTask] = useState(false);
+    const [designAssignType, setDesignAssignType] = useState<'staff' | 'group' | 'team'>('staff');
+    const [designSelectedStaffId, setDesignSelectedStaffId] = useState<string>('');
+    const [designSelectedStaffIds, setDesignSelectedStaffIds] = useState<number[]>([]);
+    const [designSelectedTeamId, setDesignSelectedTeamId] = useState<string>('');
+    const [designTaskInstructions, setDesignTaskInstructions] = useState('');
+
+    const isInDesignStage =
+        pendingStage?.slug === 'in-design-desk' ||
+        pendingStage?.id === 6 ||
+        Boolean(pendingStage?.name?.toLowerCase().includes('in design'));
 
     const isMeasurementRequiredStage =
         pendingStage?.slug === 'measurement-required' ||
@@ -220,6 +234,36 @@ export function WorkflowStageDropdown({
             }
 
             if (
+                targetStage.slug === 'in-design-desk' ||
+                targetStage.id === 6 ||
+                Boolean(targetStage.name?.toLowerCase().includes('in design'))
+            ) {
+                setAssignDesignTask(true);
+                setDesignAssignType(
+                    (job.design_assigned_type as 'staff' | 'group' | 'team') ||
+                        (job.design_team_id ? 'team' : 'staff')
+                );
+                setDesignSelectedStaffId(
+                    job.design_claimed_by
+                        ? String(job.design_claimed_by)
+                        : (job.design_staff_ids?.[0]
+                            ? String(job.design_staff_ids[0])
+                            : (job.assigned_to ? String(job.assigned_to) : ''))
+                );
+                setDesignSelectedStaffIds(
+                    Array.isArray(job.design_staff_ids) && job.design_staff_ids.length > 0
+                        ? job.design_staff_ids
+                        : (job.assigned_to ? [job.assigned_to] : [])
+                );
+                setDesignSelectedTeamId(
+                    job.design_team_id ? String(job.design_team_id) : ''
+                );
+                setDesignTaskInstructions(job.design_instructions || '');
+            } else {
+                setAssignDesignTask(false);
+            }
+
+            if (
                 targetStage.slug === 'measurement-completed' ||
                 targetStage.id === 3 ||
                 Boolean(targetStage.name?.toLowerCase().includes('measurement completed'))
@@ -274,6 +318,12 @@ export function WorkflowStageDropdown({
         setMeasurementSelectedStaffIds([]);
         setMeasurementSelectedTeamId('');
         setMeasurementTaskInstructions('');
+        setAssignDesignTask(false);
+        setDesignAssignType('staff');
+        setDesignSelectedStaffId('');
+        setDesignSelectedStaffIds([]);
+        setDesignSelectedTeamId('');
+        setDesignTaskInstructions('');
         setConfirmed(false);
         setIsSubmitting(false);
         setSubmissionSuccess(false);
@@ -344,6 +394,28 @@ export function WorkflowStageDropdown({
             }
             if (measurementTaskInstructions) {
                 formData.append('measurement_instructions', measurementTaskInstructions);
+            }
+        }
+
+        if (isInDesignStage && assignDesignTask) {
+            formData.append('assign_design_task', '1');
+            formData.append('design_assigned_type', designAssignType);
+            if (designAssignType === 'staff') {
+                if (designSelectedStaffId) {
+                    formData.append('design_staff_id', designSelectedStaffId);
+                    formData.append('design_staff_ids[]', designSelectedStaffId);
+                }
+            } else if (designAssignType === 'group') {
+                designSelectedStaffIds.forEach((id) => {
+                    formData.append('design_staff_ids[]', String(id));
+                });
+            } else if (designAssignType === 'team') {
+                if (designSelectedTeamId) {
+                    formData.append('design_team_id', designSelectedTeamId);
+                }
+            }
+            if (designTaskInstructions) {
+                formData.append('design_instructions', designTaskInstructions);
             }
         }
 
@@ -846,6 +918,174 @@ export function WorkflowStageDropdown({
                                             value={measurementTaskInstructions}
                                             onChange={(e) => setMeasurementTaskInstructions(e.target.value)}
                                             placeholder="e.g. Bring laser meter, confirm structural wall clearance, take before photos..."
+                                            className="text-xs rounded-xl resize-none"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Design Task Assignment Section (Shown when changing to In Design Desk stage) */}
+                            {isInDesignStage && (
+                                <div className="p-4 sm:p-5 rounded-2xl bg-[#0D1C42]/5 border-2 border-purple-500/40 space-y-3.5">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-7 w-7 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0">
+                                                <Palette className="h-4 w-4" />
+                                            </div>
+                                            <div>
+                                                <span className="text-xs font-bold text-foreground block">
+                                                    Assign Design Task
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground block">
+                                                    Assign to staff, group of graphic designers, or team crew to claim
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 shrink-0">
+                                            Design Queue
+                                        </span>
+                                    </div>
+
+                                    {/* Assignment Type Selector */}
+                                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-background border border-border/80">
+                                        <button
+                                            type="button"
+                                            onClick={() => setDesignAssignType('staff')}
+                                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                designAssignType === 'staff'
+                                                    ? 'bg-purple-600 text-white shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <UserCheck className="h-3.5 w-3.5" />
+                                            <span>Individual Staff</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDesignAssignType('group')}
+                                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                designAssignType === 'group'
+                                                    ? 'bg-purple-600 text-white shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Users className="h-3.5 w-3.5" />
+                                            <span>Group of Staff</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDesignAssignType('team')}
+                                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                designAssignType === 'team'
+                                                    ? 'bg-purple-600 text-white shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Compass className="h-3.5 w-3.5" />
+                                            <span>Team Crew</span>
+                                        </button>
+                                    </div>
+
+                                    {/* Individual Staff Dropdown */}
+                                    {designAssignType === 'staff' && (
+                                        <div>
+                                            <Label htmlFor="workflow_design_staff_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                Select Graphic Designer / Staff Member
+                                            </Label>
+                                            <select
+                                                id="workflow_design_staff_select"
+                                                value={designSelectedStaffId}
+                                                onChange={(e) => setDesignSelectedStaffId(e.target.value)}
+                                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                            >
+                                                <option value="">-- Choose Graphic Designer / Staff --</option>
+                                                {staffMembers.map((member) => (
+                                                    <option key={member.id} value={member.id}>
+                                                        {member.name} ({member.department || 'Graphic Designer'})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Group of Staff Multi-select */}
+                                    {designAssignType === 'group' && (
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <Label className="text-[11px] font-semibold text-muted-foreground block">
+                                                    Select Graphic Designers ({designSelectedStaffIds.length} selected)
+                                                </Label>
+                                                <span className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">
+                                                    First to claim will lock task
+                                                </span>
+                                            </div>
+                                            <div className="max-h-36 overflow-y-auto rounded-xl border border-border/80 bg-background p-2 space-y-1">
+                                                {staffMembers.map((member) => {
+                                                    const isSelected = designSelectedStaffIds.includes(member.id);
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={member.id}
+                                                            onClick={() => {
+                                                                setDesignSelectedStaffIds((prev) =>
+                                                                    isSelected
+                                                                        ? prev.filter((id) => id !== member.id)
+                                                                        : [...prev, member.id]
+                                                                );
+                                                            }}
+                                                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left ${
+                                                                isSelected
+                                                                    ? 'bg-purple-600 text-white'
+                                                                    : 'hover:bg-accent/40 text-foreground'
+                                                            }`}
+                                                        >
+                                                            <div>
+                                                                <span className="font-semibold">{member.name}</span>
+                                                                {member.department && (
+                                                                    <span className="text-[10px] opacity-75 ml-1.5">({member.department})</span>
+                                                                )}
+                                                            </div>
+                                                            {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Team Crew Dropdown */}
+                                    {designAssignType === 'team' && (
+                                        <div>
+                                            <Label htmlFor="workflow_design_team_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                Select Design Team Crew
+                                            </Label>
+                                            <select
+                                                id="workflow_design_team_select"
+                                                value={designSelectedTeamId}
+                                                onChange={(e) => setDesignSelectedTeamId(e.target.value)}
+                                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                            >
+                                                <option value="">-- Choose Team Crew --</option>
+                                                {teams.map((t) => (
+                                                    <option key={t.id} value={t.id}>
+                                                        {t.name} {t.leader ? `(Leader: ${t.leader.name})` : ''} - {t.members?.length || 0} crew members
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Design Instructions */}
+                                    <div>
+                                        <Label htmlFor="workflow_design_instructions" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                            Design Instructions / Artwork Brief (Optional)
+                                        </Label>
+                                        <Textarea
+                                            id="workflow_design_instructions"
+                                            rows={2}
+                                            value={designTaskInstructions}
+                                            onChange={(e) => setDesignTaskInstructions(e.target.value)}
+                                            placeholder="e.g. Follow vector logo specifications, prepare CMYK acrylic mockup, verify bleed dimensions..."
                                             className="text-xs rounded-xl resize-none"
                                         />
                                     </div>

@@ -246,6 +246,11 @@ class JobTicketController extends Controller
             'measurementTeam.leader:id,name,email,department,avatar',
             'measurementTeam.members:id,name,email,department,avatar',
             'measurementAssignedBy:id,name,email,avatar',
+            'designTeam.leader:id,name,email,department,avatar',
+            'designTeam.members:id,name,email,department,avatar',
+            'designAssignedBy:id,name,email,avatar',
+            'designClaimedBy:id,name,email,department,avatar',
+            'designClaimedByUser:id,name,email,department,avatar',
             'creator:id,name,email,role',
             'attachments.user:id,name',
             'currentStage',
@@ -415,9 +420,19 @@ class JobTicketController extends Controller
             'measurement_staff_ids' => 'nullable|array',
             'measurement_staff_ids.*' => 'exists:users,id',
             'assign_measurement_team_id' => 'nullable|exists:teams,id',
-            'measurement_team_id' => 'nullable|exists:teams,id',
             'assign_measurement_instructions' => 'nullable|string|max:1000',
             'measurement_instructions' => 'nullable|string|max:1000',
+            'design_assigned_type' => 'nullable|in:staff,group,team',
+            'assign_design_staff_id' => 'nullable|exists:users,id',
+            'design_staff_id' => 'nullable|exists:users,id',
+            'assign_design_staff_ids' => 'nullable|array',
+            'assign_design_staff_ids.*' => 'exists:users,id',
+            'design_staff_ids' => 'nullable|array',
+            'design_staff_ids.*' => 'exists:users,id',
+            'assign_design_team_id' => 'nullable|exists:teams,id',
+            'design_team_id' => 'nullable|exists:teams,id',
+            'assign_design_instructions' => 'nullable|string|max:1000',
+            'design_instructions' => 'nullable|string|max:1000',
         ]);
 
         $stage = WorkflowStage::findOrFail($validated['stage_id']);
@@ -586,6 +601,7 @@ class JobTicketController extends Controller
             $content .= "\nCreated Design Proof #{$designProof->proof_number} ({$fileCount} file(s) attached).\nClient Review Portal: {$designProof->public_url}";
         }
         $measurementAssignmentDesc = null;
+        $designAssignmentDesc = null;
         $canAssignTasks = $user->isAdmin() || $user->hasPermission('jobs.edit_schedule') || $user->hasPermission('measurements.assign');
         if (! empty($validated['measurement_assigned_type']) && $canAssignTasks) {
             $staffIds = $validated['assign_measurement_staff_ids'] ?? ($validated['measurement_staff_ids'] ?? null);
@@ -599,6 +615,18 @@ class JobTicketController extends Controller
             ]);
         }
 
+        if (! empty($validated['design_assigned_type']) && $canAssignTasks) {
+            $designStaffIds = $validated['assign_design_staff_ids'] ?? ($validated['design_staff_ids'] ?? null);
+            $designStaffId = $validated['assign_design_staff_id'] ?? ($validated['design_staff_id'] ?? ($designStaffIds[0] ?? null));
+            $designAssignmentDesc = $this->handleDesignAssignment($job, $user, [
+                'assignment_type' => $validated['design_assigned_type'],
+                'staff_id' => $designStaffId,
+                'staff_ids' => $designStaffIds,
+                'team_id' => $validated['assign_design_team_id'] ?? ($validated['design_team_id'] ?? null),
+                'instructions' => $validated['assign_design_instructions'] ?? ($validated['design_instructions'] ?? null),
+            ]);
+        }
+
         if ($measurementLog) {
             $staffName = $staffMember?->name ?: $user->name;
             $content .= "\nField measurement recorded: {$hoursSpent} hrs on site by {$staffName} on {$measurementDate}.";
@@ -608,6 +636,9 @@ class JobTicketController extends Controller
         }
         if ($measurementAssignmentDesc) {
             $content .= "\nSite measurement task assigned to {$measurementAssignmentDesc}.";
+        }
+        if ($designAssignmentDesc) {
+            $content .= "\nDesign task assigned to {$designAssignmentDesc}.";
         }
         if ($emailSent) {
             $content .= "\nClient notification email dispatched to {$validated['recipient_email']}.";
@@ -762,6 +793,196 @@ class JobTicketController extends Controller
         );
 
         return $targetDescription;
+    }
+
+    /**
+     * Process design task assignment, log timeline entry, and dispatch portal notifications.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function handleDesignAssignment(JobTicket $job, User $actor, array $data): string
+    {
+        $assignmentType = $data['assignment_type'];
+        $instructions = ! empty($data['instructions']) ? trim($data['instructions']) : null;
+        $team = null;
+        $assignedStaffModels = [];
+        $targetDescription = '';
+        $teamId = null;
+
+        if ($assignmentType === 'staff') {
+            $staff = User::findOrFail($data['staff_id']);
+            $staffIds = [$staff->id];
+            $assignedStaffModels = [$staff];
+            $targetDescription = $staff->name;
+        } elseif ($assignmentType === 'group') {
+            $staffIds = array_values(array_unique(array_map('intval', (array) ($data['staff_ids'] ?? []))));
+            $assignedStaffModels = User::whereIn('id', $staffIds)->get()->all();
+            $targetDescription = collect($assignedStaffModels)->pluck('name')->implode(', ');
+        } elseif ($assignmentType === 'team') {
+            $team = Team::with(['leader', 'members'])->findOrFail($data['team_id']);
+            $teamId = $team->id;
+            $memberIds = $team->members->pluck('id')->all();
+            if ($team->leader_id && ! in_array($team->leader_id, $memberIds, true)) {
+                $memberIds[] = $team->leader_id;
+            }
+            $staffIds = array_values(array_unique($memberIds));
+            $assignedStaffModels = User::whereIn('id', $staffIds)->get()->all();
+            $targetDescription = "team '{$team->name}'";
+            if (! empty($assignedStaffModels)) {
+                $targetDescription .= ' ('.collect($assignedStaffModels)->pluck('name')->implode(', ').')';
+            }
+        } else {
+            $staffIds = [];
+        }
+
+        $job->update([
+            'design_assigned_type' => $assignmentType,
+            'design_staff_ids' => $staffIds,
+            'design_team_id' => $teamId,
+            'design_assigned_at' => now(),
+            'design_assigned_by' => $actor->id,
+            'design_instructions' => $instructions,
+            'design_claimed_by' => null,
+            'design_claimed_at' => null,
+        ]);
+
+        // If explicitly assigned to a single staff member, automatically designate them as the assigned user
+        if ($assignmentType === 'staff' && ! empty($staffIds)) {
+            $job->update([
+                'assigned_to' => $staffIds[0],
+                'design_claimed_by' => $staffIds[0],
+                'design_claimed_at' => now(),
+            ]);
+        }
+
+        if ($teamId && empty($job->team_id)) {
+            $job->update(['team_id' => $teamId]);
+        }
+
+        $noteContent = "Design task assigned to {$targetDescription} by {$actor->name}.";
+        if ($assignmentType !== 'staff') {
+            $noteContent .= ' Eligible designers can claim this job in their dashboard.';
+        }
+        if ($instructions) {
+            $noteContent .= "\nDesign Brief / Notes: {$instructions}";
+        }
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $actor->id,
+            'content' => $noteContent,
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyDesignTaskAssigned(
+            $job,
+            $assignedStaffModels,
+            $team,
+            $actor,
+            $instructions
+        );
+
+        return $targetDescription;
+    }
+
+    /**
+     * Dedicated standalone endpoint to assign design task to a staff member, group, or team.
+     */
+    public function assignDesign(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasPermission('jobs.edit_schedule') || $user->hasPermission('workflow.change_stage'),
+            403,
+            'You do not have permission to assign design tasks.'
+        );
+
+        // Normalize parameters
+        if (! $request->has('assignment_type') && $request->has('design_assigned_type')) {
+            $request->merge(['assignment_type' => $request->input('design_assigned_type')]);
+        }
+        if (! $request->has('staff_id') && $request->has('design_staff_id')) {
+            $request->merge(['staff_id' => $request->input('design_staff_id')]);
+        }
+        if (! $request->has('staff_id') && $request->has('design_staff_ids') && is_array($request->input('design_staff_ids')) && count($request->input('design_staff_ids')) === 1) {
+            $request->merge(['staff_id' => $request->input('design_staff_ids')[0]]);
+        }
+        if (! $request->has('staff_ids') && $request->has('design_staff_ids')) {
+            $request->merge(['staff_ids' => $request->input('design_staff_ids')]);
+        }
+        if (! $request->has('team_id') && $request->has('design_team_id')) {
+            $request->merge(['team_id' => $request->input('design_team_id')]);
+        }
+
+        $validated = $request->validate([
+            'assignment_type' => 'required|in:staff,group,team',
+            'staff_id' => 'nullable|required_if:assignment_type,staff|exists:users,id',
+            'staff_ids' => 'nullable|required_if:assignment_type,group|array|min:1',
+            'staff_ids.*' => 'exists:users,id',
+            'team_id' => 'nullable|required_if:assignment_type,team|exists:teams,id',
+            'instructions' => 'nullable|string|max:1000',
+        ]);
+
+        $targetDescription = $this->handleDesignAssignment($job, $user, $validated);
+
+        return redirect()->back()->with('success', "Design task successfully assigned to {$targetDescription}! Staff notifications dispatched.");
+    }
+
+    /**
+     * Atomic claim of a design task by an eligible staff member.
+     * Prevents race conditions so the same job cannot be claimed by 2 staff.
+     */
+    public function claimDesign(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+
+        // Check if user is eligible to claim
+        $eligible = false;
+        if ($user->isAdmin()) {
+            $eligible = true;
+        } elseif (! empty($job->design_staff_ids) && is_array($job->design_staff_ids)) {
+            $eligible = in_array($user->id, $job->design_staff_ids, true);
+        } elseif ($job->design_team_id) {
+            $eligible = $job->designTeam && (
+                $job->designTeam->members()->where('users.id', $user->id)->exists() ||
+                $job->designTeam->leader_id === $user->id
+            );
+        }
+
+        if (! $eligible) {
+            return redirect()->back()->with('error', 'You are not assigned or authorized to claim this design task.');
+        }
+
+        // Atomic lock check: only update if design_claimed_by IS NULL
+        $affected = JobTicket::where('id', $job->id)
+            ->whereNull('design_claimed_by')
+            ->update([
+                'design_claimed_by' => $user->id,
+                'design_claimed_at' => now(),
+                'assigned_to' => $user->id,
+            ]);
+
+        if ($affected === 0) {
+            // Reload job to find out who claimed it
+            $fresh = $job->fresh(['designClaimedBy']);
+            $claimedByName = $fresh->designClaimedBy?->name ?? 'another designer';
+
+            return redirect()->back()->with('error', "This design task has already been claimed in real time by {$claimedByName}.");
+        }
+
+        // Fresh instance for post-claim logging and notifications
+        $job->refresh();
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $user->id,
+            'content' => "Design task officially claimed and taken up by {$user->name}.",
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyDesignTaskClaimed($job, $user);
+
+        return redirect()->back()->with('success', "You have successfully claimed the design task for Job #{$job->job_number}!");
     }
 
     /**

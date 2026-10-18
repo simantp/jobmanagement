@@ -67,6 +67,7 @@ import {
     ExternalLink,
     Check,
     Compass,
+    Palette,
 } from 'lucide-react';
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -101,6 +102,19 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [travelModalOpen, setTravelModalOpen] = useState(false);
     const [copiedTracking, setCopiedTracking] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
+    const [isClaimingDesign, setIsClaimingDesign] = useState(false);
+
+    const handleClaimDesign = () => {
+        setIsClaimingDesign(true);
+        router.post(
+            route('jobs.claim-design', job.id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsClaimingDesign(false),
+            }
+        );
+    };
 
     // Scroll to & highlight photo when referred from Central Gallery ("Show in Job")
     useEffect(() => {
@@ -315,6 +329,13 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
 
     const allAttachments = job.attachments || [];
     const notes = job.notes || [];
+
+    const assignedDesigner = job.design_claimed_by_user || (job.design_claimed_by ? staffMembers.find((s) => s.id === job.design_claimed_by) : null);
+    const isEligibleToClaimDesign = !job.design_claimed_by && (
+        isAdmin ||
+        (job.design_assigned_type === 'group' && Array.isArray(job.design_staff_ids) && job.design_staff_ids.includes(user.id)) ||
+        (job.design_assigned_type === 'team' && !!user.team_id && user.team_id === job.design_team_id)
+    );
 
     const getInitials = (name?: string) => {
         if (!name) return 'HS';
@@ -698,6 +719,108 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                     job={job}
                                     staffMembers={staffMembers}
                                 />
+                            </div>
+                        )}
+
+                        {/* Graphic Designer Assignment Section in Work Order Scope */}
+                        {(job.design_claimed_by ||
+                            job.design_assigned_type ||
+                            job.current_stage?.slug === 'in-design-desk' ||
+                            job.current_stage_id === 6 ||
+                            job.current_stage?.name?.toLowerCase().includes('design')) && (
+                            <div className="rounded-xl border border-[#22396F]/30 bg-[#22396F]/5 dark:bg-[#0D1C42]/50 p-4 space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2.5 border-b border-border/60">
+                                    <div className="flex items-center gap-3">
+                                        <div className="h-9 w-9 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center font-black shadow-xs shrink-0">
+                                            <Palette className="h-4 w-4" />
+                                        </div>
+                                        <div>
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#22396F] dark:text-[#FCF1D0] block">
+                                                Design Stage Assignment
+                                            </span>
+                                            <div className="text-sm font-extrabold text-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                                                {assignedDesigner ? (
+                                                    <span className="flex items-center gap-1.5">
+                                                        <span className="text-muted-foreground font-normal">Graphic Designer:</span>
+                                                        <span className="text-[#22396F] dark:text-[#FCF1D0] font-black underline decoration-[#22396F]/40 underline-offset-2">
+                                                            {assignedDesigner.name}
+                                                        </span>
+                                                    </span>
+                                                ) : job.design_assigned_type === 'team' ? (
+                                                    <span>Open to Team: {job.design_team?.name || 'Assigned Design Team'}</span>
+                                                ) : job.design_assigned_type === 'group' ? (
+                                                    <span>Open to Designer Pool ({job.design_staff_members?.length || (job.design_staff_ids?.length || 0)} Graphic Designers)</span>
+                                                ) : (
+                                                    <span className="text-muted-foreground font-medium">No graphic designer assigned yet</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {assignedDesigner ? (
+                                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs">
+                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                                <span>Assigned to Design</span>
+                                            </span>
+                                            {job.design_claimed_at && (
+                                                <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                                                    Claimed {formatTimeAgo(job.design_claimed_at)}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ) : isEligibleToClaimDesign ? (
+                                        <Button
+                                            size="sm"
+                                            onClick={handleClaimDesign}
+                                            disabled={isClaimingDesign}
+                                            className="bg-[#22396F] hover:bg-[#22396F]/90 text-[#FCF1D0] font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs cursor-pointer self-start sm:self-auto"
+                                        >
+                                            {isClaimingDesign ? (
+                                                <>
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                                                    <span>Claiming Task...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                                                    <span>Claim Design Task</span>
+                                                </>
+                                            )}
+                                        </Button>
+                                    ) : (
+                                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 self-start sm:self-auto">
+                                            Awaiting Claim
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Eligible Designers List when Unclaimed in a Pool */}
+                                {!assignedDesigner && job.design_assigned_type === 'group' && job.design_staff_members && job.design_staff_members.length > 0 && (
+                                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap pt-0.5">
+                                        <span className="font-bold text-foreground">Eligible Designers:</span>
+                                        {job.design_staff_members.map((member) => (
+                                            <span
+                                                key={member.id}
+                                                className="px-2.5 py-0.5 rounded-lg bg-secondary text-foreground text-xs font-semibold border border-border"
+                                            >
+                                                {member.name}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Specific Design Instructions */}
+                                {job.design_instructions && (
+                                    <div className="p-3 rounded-xl bg-card border border-border/80 text-xs text-foreground leading-relaxed">
+                                        <span className="font-bold text-[#22396F] dark:text-[#FCF1D0] mr-1 block sm:inline">
+                                            Design Instructions / Scope:
+                                        </span>
+                                        <span className="whitespace-pre-line text-muted-foreground font-medium">
+                                            {job.design_instructions}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                         )}
 

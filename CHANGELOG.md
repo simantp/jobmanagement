@@ -2,6 +2,50 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.17] - 2026-10-18: In Design Desk Multi-Staff & Team Assignment, Real-Time Task Claiming & Work Order Designer Display
+
+### 1. In Design Desk Assignment Modes
+- **Modal Assignment Selector ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx))**:
+  - When changing the workflow stage to "In Design Desk" (`in-design-desk`, stage ID 6), users are provided with an integrated design task assignment panel.
+  - Supports three assignment modes:
+    1. **Individual Staff Member**: Directly assigns the design task to a single graphic designer, auto-claiming the task.
+    2. **Group of Designers**: Allows multi-selection of 2 or more graphic designers into an open claim pool.
+    3. **Crew / Team**: Assigns the task to an entire department team (e.g. Creative Graphics Team).
+  - Includes an optional design brief / creative instructions input field (`design_instructions`).
+- **Database Schema ([`2026_10_18_083200_add_design_assignment_fields_to_job_tickets_table.php`](file:///d:/jobmanagement/database/migrations/2026_10_18_083200_add_design_assignment_fields_to_job_tickets_table.php))**:
+  - Added `design_assigned_type`, `design_staff_ids` (JSON), `design_team_id`, `design_assigned_at`, `design_assigned_by`, `design_instructions`, `design_claimed_by`, and `design_claimed_at` to `job_tickets`.
+- **Eloquent Relations & Accessors ([`JobTicket.php`](file:///d:/jobmanagement/app/Models/JobTicket.php))**:
+  - Added `designTeam()`, `designAssignedBy()`, `designClaimedBy()`, and `designClaimedByUser()` relationships.
+  - Added `design_staff_members` and `design_claimed_by_user` to `$appends` with lazy-loading fallback accessors.
+
+### 2. Real-Time Task Claiming & Race Condition Prevention
+- **Atomic Locking in Controller ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - `claimDesign(Request $request, JobTicket $job)` executes atomic updates:
+    ```php
+    JobTicket::where('id', $job->id)
+        ->whereNull('design_claimed_by')
+        ->update(['design_claimed_by' => $user->id, 'design_claimed_at' => now(), 'assigned_to' => $user->id]);
+    ```
+  - If two graphic designers click "Claim" simultaneously, exactly one succeeds (`$affected === 1`). The other designer is blocked (`$affected === 0`) and redirected with an explicit real-time flash alert stating who already claimed the task.
+  - Automatically posts a `status_change` note to the job ticket timeline.
+- **In-App & Email Notifications ([`NotificationService.php`](file:///d:/jobmanagement/app/Services/NotificationService.php))**:
+  - Dispatches `design_assigned` notifications to all selected designers or team members when the job transitions to In Design Desk.
+  - Dispatches `design_claimed` notification to administrators and project managers when a designer claims the task.
+
+### 3. Staff Dashboard Claiming UI & KPI Card
+- **Staff Dashboard Integration ([`StaffDashboard.tsx`](file:///d:/jobmanagement/resources/js/Pages/Dashboard/StaffDashboard.tsx))**:
+  - Displays a high-contrast brand card section: **Available Design Tasks to Claim**.
+  - Renders all un-claimed design tasks targeted to the logged-in staff member or their team with job number, client, creative brief, and a single-click "Claim Design Task" button with inline loading spinner.
+  - Adds a dynamic `Claimable Design` KPI metric card when claimable tasks are present in the queue.
+
+### 4. Assigned Designer Display in Work Order Scope
+- **Job Details Scope Display ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Directly inside the **"Work Order Scope & Requirements"** section, added a prominent **Design Stage Assignment** card:
+    - If claimed or directly assigned: prominently displays the designer's full name ("Graphic Designer: [Name]"), active assignment badge, and claim timestamp.
+    - If in an unclaimed pool: displays the pool status, all eligible graphic designer names or team name, instructions, and an instant "Claim Design Task" button if the viewer is eligible.
+
+---
+
 ## [1.39.16] - 2026-10-18: On-Site Stage Completion Animation, Quotation Discount Removal & Customer Email Link Hardening
 
 ### 1. On-Site to Measurement Completed Loading Animation

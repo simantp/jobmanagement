@@ -43,9 +43,23 @@ class JobTicket extends Model
         'measurement_assigned_at',
         'measurement_assigned_by',
         'measurement_instructions',
+        'design_assigned_type',
+        'design_staff_ids',
+        'design_team_id',
+        'design_assigned_at',
+        'design_assigned_by',
+        'design_instructions',
+        'design_claimed_by',
+        'design_claimed_at',
     ];
 
-    protected $appends = ['is_archived', 'tracking_url', 'measurement_staff_members'];
+    protected $appends = [
+        'is_archived',
+        'tracking_url',
+        'measurement_staff_members',
+        'design_staff_members',
+        'design_claimed_by_user',
+    ];
 
     public function getIsArchivedAttribute(): bool
     {
@@ -78,6 +92,44 @@ class JobTicket extends Model
         }
 
         return collect();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function getDesignStaffMembersAttribute(): Collection
+    {
+        if (! empty($this->design_staff_ids) && is_array($this->design_staff_ids)) {
+            return User::whereIn('id', $this->design_staff_ids)
+                ->select('id', 'name', 'email', 'role', 'department', 'avatar', 'phone')
+                ->get();
+        }
+
+        if ($this->design_team_id && $this->relationLoaded('designTeam') && $this->designTeam) {
+            $members = $this->designTeam->members;
+            if ($this->designTeam->leader && ! $members->contains('id', $this->designTeam->leader_id)) {
+                $members->push($this->designTeam->leader);
+            }
+
+            return $members;
+        }
+
+        return collect();
+    }
+
+    public function getDesignClaimedByUserAttribute(): ?User
+    {
+        if ($this->relationLoaded('designClaimedByUser')) {
+            return $this->getRelation('designClaimedByUser');
+        }
+        if ($this->relationLoaded('designClaimedBy')) {
+            return $this->getRelation('designClaimedBy');
+        }
+        if (! empty($this->design_claimed_by)) {
+            return User::find($this->design_claimed_by);
+        }
+
+        return null;
     }
 
     public function ensureTrackingToken(): string
@@ -131,6 +183,12 @@ class JobTicket extends Model
             'measurement_team_id' => 'integer',
             'measurement_assigned_by' => 'integer',
             'measurement_assigned_at' => 'datetime',
+            'design_staff_ids' => 'array',
+            'design_team_id' => 'integer',
+            'design_assigned_by' => 'integer',
+            'design_assigned_at' => 'datetime',
+            'design_claimed_by' => 'integer',
+            'design_claimed_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }
@@ -207,6 +265,38 @@ class JobTicket extends Model
     public function measurementAssignedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'measurement_assigned_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<Team, $this>
+     */
+    public function designTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'design_team_id')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function designAssignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'design_assigned_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function designClaimedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'design_claimed_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function designClaimedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'design_claimed_by')->withTrashed();
     }
 
     /**

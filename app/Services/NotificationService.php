@@ -503,4 +503,123 @@ class NotificationService
             ]);
         }
     }
+
+    /**
+     * Dispatch notification when job transitions to Design stage with staff / group / team assignment.
+     *
+     * @param  list<User>  $assignedStaffMembers
+     */
+    public static function notifyDesignTaskAssigned(
+        JobTicket $job,
+        array $assignedStaffMembers,
+        ?Team $team,
+        User $actor,
+        ?string $instructions = null
+    ): void {
+        $actionUrl = route('jobs.show', $job->id);
+        $instructionSnippet = $instructions ? "\nBrief: ".Str::limit($instructions, 80) : '';
+
+        $notifiedIds = [];
+
+        foreach ($assignedStaffMembers as $staff) {
+            $staffId = $staff instanceof User ? $staff->id : (int) $staff;
+            $staffModel = $staff instanceof User ? $staff : User::find($staffId);
+            if (! $staffModel) {
+                continue;
+            }
+
+            $message = $team
+                ? "{$actor->name} assigned design task for #{$job->job_number} ({$job->title}) to your team '{$team->name}'. You can claim this task in your dashboard.{$instructionSnippet}"
+                : "{$actor->name} assigned design task for #{$job->job_number} ({$job->title}) to you. You can claim this task in your dashboard.{$instructionSnippet}";
+
+            AppNotification::create([
+                'user_id' => $staffModel->id,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'design_assigned',
+                'title' => "Design Task Available: #{$job->job_number}",
+                'message' => $message,
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'team_id' => $team?->id,
+                    'team_name' => $team?->name,
+                    'instructions' => $instructions,
+                ],
+            ]);
+
+            $notifiedIds[] = $staffModel->id;
+        }
+
+        // Notify administrators
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->where('id', '!=', $actor->id)
+            ->whereNotIn('id', $notifiedIds)
+            ->pluck('id');
+
+        $targetSummary = $team
+            ? "team '{$team->name}'"
+            : (count($assignedStaffMembers) === 1
+                ? (reset($assignedStaffMembers)->name ?? 'staff')
+                : count($assignedStaffMembers).' graphic designers');
+
+        foreach ($adminIds as $adminId) {
+            AppNotification::create([
+                'user_id' => $adminId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'design_assigned',
+                'title' => "Design Task Assigned: #{$job->job_number}",
+                'message' => "{$actor->name} assigned design for #{$job->job_number} ({$job->title}) to {$targetSummary}.",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'team_id' => $team?->id,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Dispatch notification when a staff member successfully claims the design task.
+     */
+    public static function notifyDesignTaskClaimed(JobTicket $job, User $claimer): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+
+        // Notify admins and creator
+        $recipientIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+
+        if ($job->created_by && ! in_array($job->created_by, $recipientIds, true)) {
+            $recipientIds[] = $job->created_by;
+        }
+
+        // Exclude the claimer
+        $recipientIds = array_diff($recipientIds, [$claimer->id]);
+
+        foreach ($recipientIds as $recipientId) {
+            AppNotification::create([
+                'user_id' => $recipientId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $claimer->id,
+                'type' => 'design_claimed',
+                'title' => "Design Task Claimed: #{$job->job_number}",
+                'message' => "{$claimer->name} has claimed the design work for #{$job->job_number} ({$job->title}).",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'claimed_by_name' => $claimer->name,
+                ],
+            ]);
+        }
+    }
 }

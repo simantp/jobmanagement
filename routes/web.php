@@ -120,6 +120,8 @@ Route::middleware(['auth'])->group(function (): void {
     Route::patch('/jobs/{job}/status', [JobTicketController::class, 'updateStatus'])->name('jobs.update-status');
     Route::patch('/jobs/{job}/stage', [JobTicketController::class, 'updateStage'])->name('jobs.update-stage');
     Route::post('/jobs/{job}/assign-measurement', [JobTicketController::class, 'assignMeasurement'])->name('jobs.assign-measurement');
+    Route::post('/jobs/{job}/assign-design', [JobTicketController::class, 'assignDesign'])->name('jobs.assign-design');
+    Route::post('/jobs/{job}/claim-design', [JobTicketController::class, 'claimDesign'])->name('jobs.claim-design');
     Route::post('/jobs/{job}/complete-on-site', [JobTicketController::class, 'completeOnSite'])->name('jobs.complete-on-site');
     Route::post('/jobs/{job}/redo-on-site', [JobTicketController::class, 'redoOnSite'])->name('jobs.redo-on-site');
     Route::post('/jobs/{job}/notes', [JobTicketController::class, 'addNote'])->name('jobs.add-note');

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { JobTicket, JobStatus, User } from '@/types';
 import { JobCard } from '@/Components/JobCard';
@@ -14,6 +14,10 @@ import {
     ArrowUpRight,
     Sparkles,
     Plus,
+    Palette,
+    Users,
+    UserCheck,
+    Loader2,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -26,17 +30,33 @@ interface StaffDashboardProps {
         in_progress: number;
         completed: number;
         urgent: number;
+        claimable_design?: number;
     };
     myRecentJobs: JobTicket[];
+    claimableDesignJobs?: JobTicket[];
     staffMembers?: User[];
 }
 
 export default function StaffDashboard({
     stats,
     myRecentJobs,
+    claimableDesignJobs = [],
     staffMembers = [],
 }: StaffDashboardProps) {
     const [selectedTab, setSelectedTab] = useState<'all' | 'lead' | 'in_progress' | 'pending' | 'completed'>('all');
+    const [claimingJobId, setClaimingJobId] = useState<number | null>(null);
+
+    const handleClaimJob = (jobId: number) => {
+        setClaimingJobId(jobId);
+        router.post(
+            route('jobs.claim-design', jobId),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setClaimingJobId(null),
+            }
+        );
+    };
 
     const filteredJobs = myRecentJobs.filter((job) => {
         if (selectedTab === 'all') return true;
@@ -84,6 +104,18 @@ export default function StaffDashboard({
             desc: 'Successfully finished',
             href: route('jobs.index', { status: 'completed', scope: 'mine' }),
         },
+        ...(stats.claimable_design && stats.claimable_design > 0 ? [
+            {
+                title: 'Claimable Design',
+                value: stats.claimable_design,
+                icon: Palette,
+                color: 'text-[#22396F] dark:text-[#FCF1D0]',
+                bg: 'bg-[#22396F]/15 dark:bg-[#22396F]/40',
+                borderColor: 'border-l-4 border-l-[#22396F]',
+                desc: 'Open design tasks in pool',
+                href: '#available-design-tasks',
+            }
+        ] : []),
     ];
 
     return (
@@ -149,7 +181,7 @@ export default function StaffDashboard({
                 )}
 
                 {/* KPI Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${statCards.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-4`}>
                     {statCards.map((card, idx) => {
                         const Icon = card.icon;
                         return (
@@ -186,6 +218,112 @@ export default function StaffDashboard({
                         );
                     })}
                 </div>
+
+                {/* Available Design Tasks to Claim (Group / Team Assignment Pool) */}
+                {claimableDesignJobs.length > 0 && (
+                    <motion.div
+                        id="available-design-tasks"
+                        initial={{ opacity: 0, y: 15 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="rounded-3xl border-2 border-[#22396F]/30 bg-card p-5 sm:p-6 shadow-sm space-y-4"
+                    >
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-border/60">
+                            <div className="flex items-center gap-3">
+                                <div className="h-10 w-10 rounded-2xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center font-black shadow-xs shrink-0">
+                                    <Palette className="h-5 w-5" />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h2 className="text-lg font-black tracking-tight text-foreground">
+                                            Available Design Tasks to Claim
+                                        </h2>
+                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#22396F] text-[#FCF1D0] shadow-2xs">
+                                            {claimableDesignJobs.length} Ready
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                        Assigned to your team or designer pool. Claiming is real-time and first-come, first-served.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {claimableDesignJobs.map((claimJob) => (
+                                <div
+                                    key={claimJob.id}
+                                    className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card hover:border-[#22396F]/50 p-4 transition-all shadow-2xs hover:shadow-sm"
+                                >
+                                    <div className="space-y-3">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <span className="text-xs font-mono font-bold text-[#22396F] dark:text-[#FCF1D0] px-2.5 py-0.5 rounded-md bg-[#22396F]/10 dark:bg-[#22396F]/30 border border-[#22396F]/20">
+                                                {claimJob.job_number}
+                                            </span>
+                                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                                                In Design Pool
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <Link
+                                                href={route('jobs.show', claimJob.id)}
+                                                className="text-sm font-extrabold text-foreground hover:text-[#22396F] dark:hover:text-[#FCF1D0] transition-colors line-clamp-1"
+                                            >
+                                                {claimJob.title}
+                                            </Link>
+                                            <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                                                Client: <span className="font-semibold text-foreground">{claimJob.client_name}</span>
+                                            </p>
+                                        </div>
+
+                                        {claimJob.design_team && (
+                                            <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                                                <Users className="h-3.5 w-3.5 text-[#22396F] dark:text-[#FCF1D0]" />
+                                                <span>Assigned Team: <strong className="text-foreground">{claimJob.design_team.name}</strong></span>
+                                            </div>
+                                        )}
+
+                                        {claimJob.design_instructions && (
+                                            <div className="text-xs p-2.5 rounded-xl bg-secondary/50 border border-border/70 text-foreground/90 line-clamp-2">
+                                                <span className="font-bold text-muted-foreground mr-1">Instructions:</span>
+                                                {claimJob.design_instructions}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="pt-3.5 mt-3 border-t border-border/60 flex items-center justify-between gap-2">
+                                        <Link
+                                            href={route('jobs.show', claimJob.id)}
+                                            className="text-xs font-bold text-muted-foreground hover:text-foreground inline-flex items-center gap-1 group"
+                                        >
+                                            <span>View Job</span>
+                                            <ArrowUpRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                                        </Link>
+
+                                        <Button
+                                            size="sm"
+                                            onClick={() => handleClaimJob(claimJob.id)}
+                                            disabled={claimingJobId === claimJob.id}
+                                            className="bg-[#22396F] hover:bg-[#22396F]/90 text-[#FCF1D0] font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs cursor-pointer"
+                                        >
+                                            {claimingJobId === claimJob.id ? (
+                                                <>
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                                                    <span>Claiming...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                                                    <span>Claim Design Task</span>
+                                                </>
+                                            )}
+                                        </Button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </motion.div>
+                )}
 
                 {/* Job List with Filter Tabs inside Separated Card Container */}
                 <div className="space-y-4 rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-xs">

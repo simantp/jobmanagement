@@ -148,6 +148,29 @@ Assigns the on-site measurement task to an individual staff member, group of sta
   - Emits in-app `AppNotification` records (`type: 'measurement_assigned'`) to assignees and admin notifications.
   - Records a `JobNote` (type `'status_change'`) on the job timeline.
 
+### `POST /jobs/{job}/assign-design`
+Assigns the design task to an individual staff member, group of graphic designers, or design team crew.
+- **Access**: Authenticated (`auth`, with `jobs.edit_schedule` or admin)
+- **Payload**:
+  - `design_assign_type` (string, required): `'staff' | 'group' | 'team'`
+  - `design_staff_id` (integer, optional): Required if `design_assign_type === 'staff'`.
+  - `design_staff_ids` (array of integers, optional): Required if `design_assign_type === 'group'`.
+  - `design_team_id` (integer, optional): Required if `design_assign_type === 'team'`.
+  - `design_instructions` (string, optional): Specific creative brief or artwork instructions (up to 1000 characters).
+- **Responses**:
+  - `302 Redirect` back with flash success message.
+  - Emits in-app `AppNotification` records (`type: 'design_assigned'`) to target designer(s).
+  - Automatically sets `design_claimed_by` and `design_claimed_at` if single staff is selected.
+
+### `POST /jobs/{job}/claim-design`
+Atomically claims an unclaimed design task that is assigned to a designer group pool or design team. Enforces database-level race condition protection.
+- **Access**: Authenticated (`auth`, member of the assigned group/team or admin)
+- **Responses**:
+  - `302 Redirect` back with `flash.success` if successfully claimed.
+  - `302 Redirect` back with `flash.error` if already claimed in real time by another designer (includes claimer's name).
+  - Emits in-app `AppNotification` record (`type: 'design_claimed'`) to administrators.
+  - Records a `JobNote` (type `'status_change'`) on the job timeline.
+
 ### `POST /jobs/{job}/complete-on-site`
 Submits on-site measurement images and notes, logs labor time, verifies confirmation, optionally dispatches client notification email, and advances the job directly to the "Measurement Completed" workflow stage.
 - **Access**: Authenticated (`auth`, with `workflow.change_stage` or `notes.create` permission or admin)

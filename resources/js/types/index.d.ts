@@ -174,6 +174,18 @@ export interface JobTicket {
     measurement_assigned_by_user?: User | null;
     measurement_instructions?: string | null;
     measurement_staff_members?: User[];
+    design_assigned_type?: 'staff' | 'group' | 'team' | null;
+    design_staff_ids?: number[] | null;
+    design_team_id?: number | null;
+    design_team?: Team | null;
+    design_assigned_at?: string | null;
+    design_assigned_by?: number | null;
+    design_assigned_by_user?: User | null;
+    design_instructions?: string | null;
+    design_staff_members?: User[];
+    design_claimed_by?: number | null;
+    design_claimed_at?: string | null;
+    design_claimed_by_user?: User | null;
 }
 
 export interface JobStageHistory {

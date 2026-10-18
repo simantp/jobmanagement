@@ -24,6 +24,7 @@
 | **Kanban Board & Grid View** | Switch between multi-column Kanban board, cards grid, and compact list | ✅ Completed | All Users |
 | **Interactive Celebrations** | Satisfying confetti animation on ticket completion and lead conversion | ✅ Completed | All Users |
 | **Configurable Workflow Stages** | Admin setting with 17 initial stages (Lead, Measurements, Quotes, Design Desk, Invoicing, Production, Riverwood/Rockdale Pickups & Transfers, Dispatches, and Installation) | ✅ Completed | Admin |
+| **In Design Desk Assignment & Atomic Claiming Engine** | Multi-mode assignment (individual designer, designer pool, or entire team crew) during In Design Desk workflow stage change; optional design brief; instant in-app alerts; staff dashboard claimable tasks list; atomic race-condition prevention ensuring no 2 designers can claim the same task; assigned graphic designer display in Work Order Scope & Requirements | ✅ Completed | Staff & Admin |
 | **Workflow Stage Dropdown & Confirmation Modal** | Prominent controller with mandatory confirmation modal, user authentication tick, optional audit notes, client email dispatch, and sent mail viewer | ✅ Completed | All Users |
 | **Workflow Stages Admin Management** | Dedicated Admin panel to add, edit, reorder via up/down controls, delete with active job safeguards | ✅ Completed | Admin |
 | **Full Team & User Access Control** | Manage both Administrators and Staff Specialists, create admins, promote/demote roles, reset passwords, delete users, and search | ✅ Completed | Admin |

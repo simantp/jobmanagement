@@ -105,9 +105,32 @@ class DashboardController extends Controller
             ->first();
 
         $myRecentJobs = JobTicket::where('assigned_to', $user->id)
-            ->with(['assignedUser:id,name,email,department'])
+            ->with(['assignedUser:id,name,email,department', 'currentStage'])
             ->latest('updated_at')
             ->take(8)
+            ->get();
+
+        // Jobs available for this staff member to claim for design
+        $userTeamIds = $user->teams()->pluck('teams.id')->all();
+        $claimableDesignJobs = JobTicket::query()
+            ->whereNull('design_claimed_by')
+            ->whereNotNull('design_assigned_at')
+            ->where(function ($q) use ($user, $userTeamIds): void {
+                $q->whereJsonContains('design_staff_ids', $user->id)
+                    ->orWhere(function ($teamQ) use ($userTeamIds): void {
+                        if (! empty($userTeamIds)) {
+                            $teamQ->whereIn('design_team_id', $userTeamIds);
+                        } else {
+                            $teamQ->whereRaw('0 = 1');
+                        }
+                    });
+            })
+            ->with([
+                'currentStage',
+                'designTeam:id,name,color',
+                'designAssignedBy:id,name',
+            ])
+            ->latest('design_assigned_at')
             ->get();
 
         $stats = [
@@ -118,11 +141,13 @@ class DashboardController extends Controller
             'in_progress' => (int) ($myJobCounts->in_progress ?? 0),
             'completed' => (int) ($myJobCounts->completed ?? 0),
             'urgent' => (int) ($myJobCounts->urgent ?? 0),
+            'claimable_design' => $claimableDesignJobs->count(),
         ];
 
         return Inertia::render('Dashboard/StaffDashboard', [
             'stats' => $stats,
             'myRecentJobs' => $myRecentJobs,
+            'claimableDesignJobs' => $claimableDesignJobs,
             'staffMembers' => $staffMembers,
         ]);
     }
