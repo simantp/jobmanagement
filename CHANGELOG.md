@@ -2,6 +2,22 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.9] - 2026-10-18: Bulletproof Job Number Generation & Soft-Delete Collision Prevention
+
+### 1. Unique Job Number Generation Fix
+- **Root Cause Resolved**:
+  - Previously, `JobTicket::creating` calculated `job_number` using `$maxId = static::max('id') ?? 0` followed by `JOB-(maxId + 1001)`.
+  - Because `JobTicket` uses `SoftDeletes`, `static::max('id')` was automatically scoped to non-deleted records (`WHERE deleted_at IS NULL`).
+  - When tickets with higher numbers (e.g. `JOB-01015`) were soft-deleted or imported out-of-order, `max('id')` evaluated to a lower value (e.g. 14), attempting to insert `JOB-01015` and crashing with `SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed: job_tickets.job_number`.
+- **Bulletproof `generateNextJobNumber()` Engine**:
+  - Implemented `JobTicket::generateNextJobNumber()` in [`app/Models/JobTicket.php`](file:///d:/jobmanagement/app/Models/JobTicket.php).
+  - Inspects all existing job tickets across the entire database including soft-deleted archives (`withTrashed()`).
+  - Extracts the true maximum numerical suffix across both legacy (e.g. `JOB-1001`) and standard formats (e.g. `JOB-01015`), and loops with an existence guard to guarantee zero collisions under any scenario.
+- **Automated Regression Coverage**:
+  - Added `test_creating_lead_generates_unique_job_number_even_with_soft_deleted_conflicts` in [`tests/Feature/LeadTest.php`](file:///d:/jobmanagement/tests/Feature/LeadTest.php), proving that creation succeeds without error even when exact matching soft-deleted job numbers exist.
+
+---
+
 ## [1.39.8] - 2026-10-18: Lead Creation Streamlining, Conversion Duration Units & Automated Confirmation Email
 
 ### 1. Lead & Job Creation Modal Simplification

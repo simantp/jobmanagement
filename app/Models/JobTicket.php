@@ -92,6 +92,32 @@ class JobTicket extends Model
         return $this->tracking_token;
     }
 
+    public static function generateNextJobNumber(): string
+    {
+        $existingJobNumbers = static::withTrashed()
+            ->whereNotNull('job_number')
+            ->pluck('job_number');
+
+        $maxNumeric = 1000;
+
+        foreach ($existingJobNumbers as $num) {
+            if (preg_match('/JOB-0*(\d+)/i', (string) $num, $matches)) {
+                $val = (int) $matches[1];
+                if ($val > $maxNumeric) {
+                    $maxNumeric = $val;
+                }
+            }
+        }
+
+        $nextNumeric = $maxNumeric + 1;
+        do {
+            $candidate = 'JOB-'.str_pad((string) $nextNumeric, 5, '0', STR_PAD_LEFT);
+            $nextNumeric++;
+        } while (static::withTrashed()->where('job_number', $candidate)->exists());
+
+        return $candidate;
+    }
+
     protected function casts(): array
     {
         return [
@@ -112,9 +138,8 @@ class JobTicket extends Model
     protected static function booted(): void
     {
         static::creating(function (JobTicket $jobTicket): void {
-            if (empty($jobTicket->job_number)) {
-                $maxId = static::max('id') ?? 0;
-                $jobTicket->job_number = 'JOB-'.str_pad((string) ($maxId + 1001), 5, '0', STR_PAD_LEFT);
+            if (empty($jobTicket->job_number) || static::withTrashed()->where('job_number', $jobTicket->job_number)->exists()) {
+                $jobTicket->job_number = static::generateNextJobNumber();
             }
 
             if (empty($jobTicket->current_stage_id)) {

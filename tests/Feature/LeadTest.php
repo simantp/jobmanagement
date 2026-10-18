@@ -415,4 +415,41 @@ class LeadTest extends TestCase
         $this->assertEquals(16.0, $lead->estimated_hours);
         $this->assertEquals('Solar Panels NSW - Main Office Window Vinyl', $lead->title);
     }
+
+    public function test_creating_lead_generates_unique_job_number_even_with_soft_deleted_conflicts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Create a ticket with JOB-01015 and soft-delete it
+        $existing = JobTicket::create([
+            'job_number' => 'JOB-01015',
+            'title' => 'Previous Lead',
+            'client_name' => 'Previous Client',
+            'status' => 'lead',
+            'priority' => 'medium',
+            'created_by' => $admin->id,
+        ]);
+        $existing->delete();
+        $this->assertSoftDeleted($existing);
+
+        // POST /jobs just like the user did
+        $response = $this->actingAs($admin)->post(route('jobs.store'), [
+            'client_name' => 'Simant Test Company',
+            'contact_person' => 'Simant',
+            'client_phone' => '9865365382',
+            'client_email' => 'simantpaudyal42@gmail.com',
+            'service_type' => 'Custom Signage',
+            'title' => 'Custom Signage - Simant Test Company',
+            'location' => 'Hurstville New South Wales 2220 Australia',
+            'priority' => 'medium',
+            'status' => 'lead',
+        ]);
+
+        $response->assertRedirect();
+
+        $newTicket = JobTicket::where('client_name', 'Simant Test Company')->first();
+        $this->assertNotNull($newTicket);
+        $this->assertNotEquals('JOB-01015', $newTicket->job_number);
+        $this->assertEquals('JOB-01016', $newTicket->job_number);
+    }
 }
