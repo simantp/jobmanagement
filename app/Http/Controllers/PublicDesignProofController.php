@@ -71,7 +71,7 @@ class PublicDesignProofController extends Controller
         // Advance job workflow stage to "Design Approved" if stage exists
         $designApprovedStage = WorkflowStage::where('slug', 'design-approved')->first();
         if ($designApprovedStage && $job->current_stage_id !== $designApprovedStage->id) {
-            $job->update(['current_stage_id' => $designApprovedStage->id]);
+            $job->transitionToStage($designApprovedStage, $userId, "Design Proof #{$proof->proof_number} was approved online by customer: {$validated['name']}.");
         }
 
         // Record in job history log
@@ -79,6 +79,8 @@ class PublicDesignProofController extends Controller
         JobNote::create([
             'job_ticket_id' => $job->id,
             'user_id' => $userId,
+            'author_name' => $validated['name'],
+            'author_role' => 'Customer',
             'content' => "Design Proof #{$proof->proof_number} was APPROVED online by customer: {$validated['name']}.{$clientNoteText}",
             'type' => 'status_change',
         ]);
@@ -133,13 +135,15 @@ class PublicDesignProofController extends Controller
         // Advance job workflow stage to "Design Revision Required" if stage exists
         $revisionStage = WorkflowStage::where('slug', 'design-revision-required')->first();
         if ($revisionStage && $job->current_stage_id !== $revisionStage->id) {
-            $job->update(['current_stage_id' => $revisionStage->id]);
+            $job->transitionToStage($revisionStage, $userId, "Customer {$validated['name']} requested design revisions on Proof #{$proof->proof_number}.");
         }
 
         // Record in job history log
         JobNote::create([
             'job_ticket_id' => $job->id,
             'user_id' => $userId,
+            'author_name' => $validated['name'],
+            'author_role' => 'Customer',
             'content' => "Customer {$validated['name']} requested changes on Design Proof #{$proof->proof_number}: '{$validated['feedback']}'.",
             'type' => 'note',
         ]);

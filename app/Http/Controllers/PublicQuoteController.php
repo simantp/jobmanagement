@@ -70,6 +70,8 @@ class PublicQuoteController extends Controller
         JobNote::create([
             'job_ticket_id' => $job->id,
             'user_id' => $userId,
+            'author_name' => $validated['name'],
+            'author_role' => 'Customer',
             'content' => "Quote #{$quote->quote_number} ($".number_format($quote->grand_total, 2).") was APPROVED online by customer: {$validated['name']}.{$clientNoteText}",
             'type' => 'status_change',
         ]);
@@ -125,6 +127,8 @@ class PublicQuoteController extends Controller
         JobNote::create([
             'job_ticket_id' => $job->id,
             'user_id' => $userId,
+            'author_name' => $validated['name'],
+            'author_role' => 'Customer',
             'content' => "Customer {$validated['name']} requested changes / sent feedback on Quote #{$quote->quote_number}: '{$validated['feedback']}'.",
             'type' => 'note',
         ]);

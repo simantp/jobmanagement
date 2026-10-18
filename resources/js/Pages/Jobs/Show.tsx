@@ -661,6 +661,27 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 {/* Left 2 Columns: Full Details of the Job Order */}
                 <div className="lg:col-span-2 space-y-5">
+                    {/* Confirmed Job Order & Specifications (Above Customer & Contact Details) */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
+                        <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 block">
+                                Confirmed Job Order
+                            </span>
+                            <p className="text-base font-extrabold text-foreground mt-0.5">
+                                {job.title}
+                            </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                Specifications, Dimensions & Instructions
+                            </span>
+                            <div className="p-4 rounded-xl bg-accent/25 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-line">
+                                {job.description || 'No detailed specifications notes provided.'}
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Customer & Location Overview */}
                     <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
                         <div className="flex flex-wrap items-center justify-between pb-3 border-b border-border/60 gap-2">
@@ -1018,25 +1039,6 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 )}
                             </div>
                         )}
-
-                        {/* Confirmed Job Title Banner */}
-                        <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 block">
-                                Confirmed Job Order
-                            </span>
-                            <p className="text-base font-extrabold text-foreground mt-0.5">
-                                {job.title}
-                            </p>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                                Specifications, Dimensions & Instructions
-                            </span>
-                            <div className="p-4 rounded-xl bg-accent/25 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-line">
-                                {job.description || 'No detailed specifications notes provided.'}
-                            </div>
-                        </div>
                     </div>
 
                     {/* Quotation & Pricing Section */}
@@ -1568,9 +1570,17 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border/60">
                                     {notes.map((note) => {
                                         const isQuoteLog = note.content.toLowerCase().includes('quote #');
-                                        const authorName = note.display_author_name || (note.is_customer ? 'Customer' : note.user?.name) || 'Staff Member';
-                                        const authorRole = note.display_author_role || (note.is_customer ? 'Customer' : note.user?.role) || 'staff';
-                                        const isCustomer = Boolean(note.is_customer) || authorRole.toLowerCase() === 'customer' || note.type === 'customer_inquiry';
+                                        const customerMatch = note.content.match(/approved online by customer:\s*([^.\n]+)/i) ||
+                                            note.content.match(/^Customer\s+([^:\n]+?)\s+(?:requested|sent|asked|inquired)/i);
+                                        const extractedCustomer = customerMatch ? customerMatch[1].trim() : null;
+                                        const isCustomer = Boolean(note.is_customer) ||
+                                            Boolean(note.author_name) ||
+                                            Boolean(extractedCustomer) ||
+                                            note.display_author_role?.toLowerCase() === 'customer' ||
+                                            note.type === 'customer_inquiry' ||
+                                            note.content.toLowerCase().includes('approved online by customer');
+                                        const authorName = note.author_name || note.display_author_name || extractedCustomer || (isCustomer ? (job.contact_person || job.client_name || 'Customer') : (note.user?.name || 'Staff Member'));
+                                        const authorRole = isCustomer ? 'Customer' : (note.display_author_role || note.user?.role || 'staff');
 
                                         return (
                                             <div key={note.id} className="relative group text-xs">

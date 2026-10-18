@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { JobStageHistory, WorkflowStage } from '@/types';
 import { formatDateTime } from '@/lib/utils';
-import { Clock, History, CheckCircle2, PlayCircle, ChevronDown } from 'lucide-react';
+import { Clock, History, CheckCircle2, PlayCircle, ChevronDown, UserCheck } from 'lucide-react';
 
 interface JobStageHistoryTableProps {
     stageHistories?: JobStageHistory[];
@@ -201,7 +201,19 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
 
                                         {/* Changed By */}
                                         <td className="px-3.5 py-3 whitespace-nowrap text-foreground font-medium">
-                                            {item.user?.name || 'System / Auto'}
+                                            {item.notes && (item.notes.toLowerCase().includes('approved online by') || item.notes.toLowerCase().includes('requested design revisions')) ? (
+                                                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600 dark:text-emerald-400">
+                                                    <UserCheck className="h-3 w-3" />
+                                                    <span>
+                                                        {(() => {
+                                                            const match = item.notes.match(/(?:approved online by customer:\s*|approved online by\s+|Customer\s+)([^.\n]+?)(?:\.|\s+requested|$)/i);
+                                                            return match ? match[1].trim() : 'Customer';
+                                                        })()}
+                                                    </span>
+                                                </span>
+                                            ) : (
+                                                item.user?.name || 'System / Auto'
+                                            )}
                                         </td>
 
                                         {/* Notes & Audit */}

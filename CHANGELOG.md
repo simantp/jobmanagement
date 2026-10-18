@@ -2,6 +2,26 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.21] - 2026-10-18: Customer Timeline Author Attribution & Confirmed Order Section Placement
+
+### 1. Customer Name on Job Timeline & Stage History Upon Design Approval
+- **Backend Model Attribution ([`JobNote.php`](file:///d:/jobmanagement/app/Models/JobNote.php))**:
+  - Enhanced `getDisplayAuthorNameAttribute()` with pattern detection for `"APPROVED online by customer: <NAME>"` and `"Customer <NAME> requested changes..."`. Retroactively displays the actual customer name for all historical approval records in the timeline.
+  - Enhanced `getDisplayAuthorRoleAttribute()` to automatically resolve the role to `"Customer"` for customer approval and feedback events instead of defaulting to System Administrator.
+- **Approval Controllers ([`PublicDesignProofController.php`](file:///d:/jobmanagement/app/Http/Controllers/PublicDesignProofController.php), [`PublicQuoteController.php`](file:///d:/jobmanagement/app/Http/Controllers/PublicQuoteController.php))**:
+  - Updated `approve()` and `requestChanges()` to explicitly pass `'author_name' => $validated['name']` and `'author_role' => 'Customer'` when creating `JobNote` records.
+  - Updated stage transition logging to include the customer's name in `transitionToStage()`.
+- **Frontend Timeline & History View ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), [`JobStageHistoryTable.tsx`](file:///d:/jobmanagement/resources/js/Components/JobStageHistoryTable.tsx))**:
+  - Hardened the timeline note mapper so that customer approval notes prioritize the verified customer name and display the `Customer` role badge with customer iconography.
+  - Updated stage transition history table to render the real customer name and user verification badge when a stage transition was initiated online by the customer.
+
+### 2. Reordered Confirmed Job Order & Specifications Above Customer Details
+- **Job Show View ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Created a dedicated card for **"Confirmed Job Order"** (with title banner) and **"Specifications, Dimensions & Instructions"** and positioned it directly at the top of the left column, above **"Customer & Contact Details"**.
+  - Removed the duplicate banner and specifications block from the bottom of the "Work Order Scope & Requirements" section.
+
+---
+
 ## [1.39.20] - 2026-10-18: Designer Artwork Deduplication, Removal of Unneeded Proofs Section & Customer Review Portal Hardening
 
 ### 1. Designer Artwork File Deduplication

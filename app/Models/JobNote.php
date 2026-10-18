@@ -36,6 +36,22 @@ class JobNote extends Model
             return $this->author_name;
         }
 
+        // Resilient fallback: Match "approved online by customer: NAME" (Design Proofs & Quotes)
+        if (preg_match('/APPROVED online by customer:\s*([^.\n]+)/i', (string) $this->content, $matches)) {
+            $extracted = trim($matches[1]);
+            if (! empty($extracted)) {
+                return $extracted;
+            }
+        }
+
+        // Resilient fallback for "Customer NAME requested changes..."
+        if (preg_match('/^Customer\s+([^:\n]+?)\s+(?:requested|sent|asked|inquired)/i', (string) $this->content, $matches)) {
+            $extracted = trim($matches[1]);
+            if (! empty($extracted)) {
+                return $extracted;
+            }
+        }
+
         // Resilient fallback for existing notes matching customer inquiry pattern
         if (preg_match('/^Customer (?:Inquiry from|Feedback from)?\s*([^(:\n]+)/i', (string) $this->content, $matches)) {
             $extracted = trim($matches[1]);
@@ -56,7 +72,9 @@ class JobNote extends Model
             return $this->author_role;
         }
 
-        if (! empty($this->author_name) || $this->type === 'customer_inquiry' || preg_match('/^Customer (?:Inquiry|Feedback|\w+)/i', (string) $this->content)) {
+        if (! empty($this->author_name)
+            || $this->type === 'customer_inquiry'
+            || preg_match('/(?:APPROVED online by customer|^Customer )/i', (string) $this->content)) {
             return 'Customer';
         }
 
