@@ -82,30 +82,43 @@ export function PhotoLightbox({
                 </DialogDescription>
 
                 <div className="relative flex flex-col items-center">
-                    {/* Top Bar with Photo Identifier and Close button */}
-                    <div className="w-full flex items-center justify-between px-4 py-2.5 bg-neutral-900/90 border-b border-neutral-800 z-20">
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs font-black px-2.5 py-1 rounded-md bg-[#22396F] text-[#FCF1D0] shadow-sm flex items-center gap-1">
+                    {/* Top Bar with Photo Identifier, Caption and Close button */}
+                    <div className="w-full flex items-center justify-between px-4 py-2.5 bg-neutral-900/90 border-b border-neutral-800 z-20 gap-3">
+                        <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+                            <span className="font-mono text-xs font-black px-2.5 py-1 rounded-md bg-[#22396F] text-[#FCF1D0] shadow-sm flex items-center gap-1 shrink-0">
                                 <Hash className="h-3.5 w-3.5" />
                                 {photoNumber}
                             </span>
                             {job && (
-                                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-neutral-800 text-neutral-300 border border-neutral-700">
+                                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-neutral-800 text-neutral-300 border border-neutral-700 shrink-0">
                                     {job.job_number}
                                 </span>
                             )}
                             <button
                                 type="button"
                                 onClick={handleCopyId}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-neutral-400 hover:text-white bg-neutral-800/60 hover:bg-neutral-800 transition-colors"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-neutral-400 hover:text-white bg-neutral-800/60 hover:bg-neutral-800 transition-colors shrink-0"
                                 title="Copy Photo ID"
                             >
                                 {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                                 <span>{copied ? 'Copied' : 'Copy ID'}</span>
                             </button>
+
+                            {/* Prominent Caption at Top */}
+                            {attachment.caption ? (
+                                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/60 border border-neutral-700/70 text-xs text-[#FCF1D0] font-medium max-w-full sm:max-w-md md:max-w-xl truncate shadow-inner">
+                                    <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                                    <span className="text-[11px] font-bold uppercase text-neutral-400 tracking-wider shrink-0">Caption:</span>
+                                    <span className="truncate font-semibold text-white" title={attachment.caption}>{attachment.caption}</span>
+                                </div>
+                            ) : (
+                                <div className="hidden sm:flex items-center gap-1 text-xs text-neutral-400 truncate">
+                                    <span className="truncate">{attachment.file_name}</span>
+                                </div>
+                            )}
                         </div>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 shrink-0">
                             <button
                                 onClick={onClose}
                                 className="h-8 w-8 rounded-full bg-neutral-800 text-neutral-300 flex items-center justify-center hover:bg-neutral-700 hover:text-white transition-colors"

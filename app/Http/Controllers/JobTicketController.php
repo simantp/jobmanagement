@@ -129,6 +129,8 @@ class JobTicketController extends Controller
             'estimated_hours' => 'nullable|numeric|min:0|max:999.99',
             'initial_note' => 'nullable|string|max:2000',
             'photos.*' => 'nullable|image|max:12288', // Up to 12MB per photo
+            'photo_captions' => 'nullable|array',
+            'photo_captions.*' => 'nullable|string|max:255',
         ]);
 
         $isLead = ($validated['status'] === 'lead');
@@ -202,8 +204,11 @@ class JobTicketController extends Controller
 
         // Handle uploaded photos from mobile camera or gallery
         if ($request->hasFile('photos')) {
-            foreach ($request->file('photos') as $photoFile) {
+            $photoCaptions = $request->input('photo_captions', []);
+            foreach ($request->file('photos') as $photoIndex => $photoFile) {
                 if ($photoFile->isValid()) {
+                    $customCaption = ! empty($photoCaptions[$photoIndex]) ? trim((string) $photoCaptions[$photoIndex]) : null;
+                    $fallbackCaption = $isLead ? 'Initial lead photo / site snapshot' : 'Job photo / site snapshot';
                     $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
                     JobAttachment::create([
                         'job_ticket_id' => $ticket->id,
@@ -213,7 +218,7 @@ class JobTicketController extends Controller
                         'file_name' => $photoFile->getClientOriginalName(),
                         'file_type' => 'photo',
                         'file_size' => $photoFile->getSize(),
-                        'caption' => 'Initial lead photo / site snapshot',
+                        'caption' => $customCaption ?: $fallbackCaption,
                     ]);
                 }
             }
@@ -1066,6 +1071,8 @@ class JobTicketController extends Controller
             'recipient_name' => 'nullable|string|max:255',
             'email_subject' => 'nullable|required_if:send_email,true|string|max:255',
             'email_body' => 'nullable|required_if:send_email,true|string',
+            'photo_captions' => 'nullable|array',
+            'photo_captions.*' => 'nullable|string|max:255',
         ], [
             'measurement_hours.required' => 'On-site labor time is compulsory. Please record the hours spent on site.',
             'measurement_hours.min' => 'On-site labor time must be at least 0.01 hours.',
@@ -1111,9 +1118,11 @@ class JobTicketController extends Controller
                 $photoFiles = [$photoFiles];
             }
             $photoCount = count($photoFiles);
+            $photoCaptions = $request->input('photo_captions', []);
 
-            foreach ($photoFiles as $photoFile) {
+            foreach ($photoFiles as $photoIndex => $photoFile) {
                 if ($photoFile && $photoFile->isValid()) {
+                    $customCaption = ! empty($photoCaptions[$photoIndex]) ? trim((string) $photoCaptions[$photoIndex]) : null;
                     $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
                     $attachment = JobAttachment::create([
                         'job_ticket_id' => $job->id,
@@ -1122,6 +1131,7 @@ class JobTicketController extends Controller
                         'file_name' => $photoFile->getClientOriginalName(),
                         'file_type' => 'photo',
                         'file_size' => $photoFile->getSize(),
+                        'caption' => $customCaption ?: 'On-site survey photo / site measurement snapshot',
                     ]);
                     $photoAttachments[] = $attachment;
                     if (! $firstAttachment) {
@@ -1402,6 +1412,8 @@ class JobTicketController extends Controller
             'photos' => 'required|array|min:1',
             'photos.*' => 'required|image|max:12288',
             'caption' => 'nullable|string|max:255',
+            'photo_captions' => 'nullable|array',
+            'photo_captions.*' => 'nullable|string|max:255',
         ]);
 
         $note = JobNote::create([
@@ -1413,8 +1425,10 @@ class JobTicketController extends Controller
 
         $firstAttachment = null;
         $photos = $request->file('photos');
-        foreach ($photos as $photoFile) {
+        $photoCaptions = $request->input('photo_captions', []);
+        foreach ($photos as $photoIndex => $photoFile) {
             if ($photoFile->isValid()) {
+                $customCaption = ! empty($photoCaptions[$photoIndex]) ? trim((string) $photoCaptions[$photoIndex]) : $request->caption;
                 $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
                 $attachment = JobAttachment::create([
                     'job_ticket_id' => $job->id,
@@ -1424,7 +1438,7 @@ class JobTicketController extends Controller
                     'file_name' => $photoFile->getClientOriginalName(),
                     'file_type' => 'photo',
                     'file_size' => $photoFile->getSize(),
-                    'caption' => $request->caption,
+                    'caption' => $customCaption,
                 ]);
                 if (! $firstAttachment) {
                     $firstAttachment = $attachment;

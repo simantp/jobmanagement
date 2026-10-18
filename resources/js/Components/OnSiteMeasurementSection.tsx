@@ -89,6 +89,7 @@ export function OnSiteMeasurementSection({
     const [note, setNote] = useState('');
     const [photos, setPhotos] = useState<File[]>([]);
     const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+    const [photoCaptions, setPhotoCaptions] = useState<string[]>([]);
     const [measurementHours, setMeasurementHours] = useState('');
     const [measurementDate, setMeasurementDate] = useState(new Date().toISOString().split('T')[0]);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -128,14 +129,24 @@ export function OnSiteMeasurementSection({
         if (!fileList || fileList.length === 0) return;
         const newFiles = Array.from(fileList);
         setPhotos((prev) => [...prev, ...newFiles]);
+        setPhotoCaptions((prev) => [...prev, ...newFiles.map(() => '')]);
 
         // Generate object URL previews for instant visual feedback
         const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
         setPhotoPreviews((prev) => [...prev, ...newPreviews]);
     };
 
+    const handleCaptionChange = (index: number, val: string) => {
+        setPhotoCaptions((prev) => {
+            const next = [...prev];
+            next[index] = val;
+            return next;
+        });
+    };
+
     const handleRemoveStagedPhoto = (index: number) => {
         setPhotos((prev) => prev.filter((_, idx) => idx !== index));
+        setPhotoCaptions((prev) => prev.filter((_, idx) => idx !== index));
         setPhotoPreviews((prev) => {
             if (prev[index]) {
                 URL.revokeObjectURL(prev[index]);
@@ -234,8 +245,9 @@ export function OnSiteMeasurementSection({
             formData.append('send_email', '0');
         }
 
-        photos.forEach((file) => {
+        photos.forEach((file, pIdx) => {
             formData.append('photos[]', file);
+            formData.append(`photo_captions[${pIdx}]`, photoCaptions[pIdx] || '');
         });
 
         router.post(route('jobs.complete-on-site', job.id), formData, {
@@ -246,6 +258,7 @@ export function OnSiteMeasurementSection({
                 setIsSuccess(true);
                 setPhotos([]);
                 setPhotoPreviews([]);
+                setPhotoCaptions([]);
                 setNote('');
                 setMeasurementHours('');
                 if (onCompleted) {
@@ -507,32 +520,51 @@ export function OnSiteMeasurementSection({
                                 )}
                             </div>
 
-                            {/* Staged Photo Previews (Before upload confirmation) */}
+                            {/* Staged Photo Previews with Caption Inputs */}
                             {photoPreviews.length > 0 && (
-                                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 pt-1.5">
-                                    {photoPreviews.map((previewUrl, idx) => (
-                                        <div
-                                            key={idx}
-                                            className="relative group aspect-square rounded-xl overflow-hidden border-2 border-dashed border-[#0284C7]/60 bg-background shadow-xs"
-                                        >
-                                            <img
-                                                src={previewUrl}
-                                                alt={`Staged preview ${idx + 1}`}
-                                                className="w-full h-full object-cover"
-                                            />
-                                            <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-primary text-[8px] font-black uppercase text-primary-foreground leading-none">
-                                                Staged
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveStagedPhoto(idx)}
-                                                className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/75 hover:bg-red-600 text-white transition-colors cursor-pointer"
-                                                title="Remove staged photo"
+                                <div className="space-y-2 pt-1.5">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                                        Staged Photos &amp; Captions ({photos.length})
+                                    </span>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                                        {photoPreviews.map((previewUrl, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex items-center gap-2.5 p-2 rounded-xl border border-border/80 bg-background/80 shadow-xs group"
                                             >
-                                                <X className="h-3 w-3" />
-                                            </button>
-                                        </div>
-                                    ))}
+                                                <div className="relative h-16 w-16 rounded-lg overflow-hidden border border-border shrink-0 bg-background">
+                                                    <img
+                                                        src={previewUrl}
+                                                        alt={`Staged preview ${idx + 1}`}
+                                                        className="w-full h-full object-cover"
+                                                    />
+                                                    <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-primary text-[8px] font-black uppercase text-primary-foreground leading-none">
+                                                        #{idx + 1}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveStagedPhoto(idx)}
+                                                        className="absolute top-1 right-1 p-0.5 rounded-full bg-black/75 hover:bg-red-600 text-white transition-colors cursor-pointer"
+                                                        title="Remove staged photo"
+                                                    >
+                                                        <X className="h-3 w-3" />
+                                                    </button>
+                                                </div>
+                                                <div className="flex-1 min-w-0 space-y-1">
+                                                    <p className="text-[10px] text-muted-foreground truncate" title={photos[idx]?.name}>
+                                                        {photos[idx]?.name}
+                                                    </p>
+                                                    <Input
+                                                        type="text"
+                                                        placeholder="Photo caption (e.g. Fascia height, Wall masonry)..."
+                                                        value={photoCaptions[idx] || ''}
+                                                        onChange={(e) => handleCaptionChange(idx, e.target.value)}
+                                                        className="h-7 text-xs rounded-lg bg-card"
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
                         </div>

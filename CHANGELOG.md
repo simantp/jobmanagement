@@ -2,6 +2,26 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.23] - 2026-10-18: Per-Image Upload Captions & Prominent Lightbox Header Display
+
+### 1. Per-Image Photo Captions on Upload
+- **Create Lead & Job Modal ([`CreateJobModal.tsx`](file:///d:/jobmanagement/resources/js/Components/CreateJobModal.tsx))**:
+  - Added dedicated caption input for each uploaded photo in the creation modal preview list.
+  - Automatically synchronizes captions with `photos` and `photo_captions` array upon file selection, deletion, or edits.
+- **On-Site Survey Stage ([`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx))**:
+  - Added dedicated caption input for each staged site survey photo before completing the survey.
+  - Appends `photo_captions` array directly to `FormData` on on-site survey completion.
+- **Backend Controllers ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Updated `store()` to validate and persist custom per-photo captions in `JobAttachment` records.
+  - Updated `completeOnSite()` and `uploadPhotos()` to map `photo_captions` array to each created `JobAttachment`.
+
+### 2. Prominent Photo Caption on Top of Image Lightbox Modal
+- **Photo Lightbox Component ([`PhotoLightbox.tsx`](file:///d:/jobmanagement/resources/js/Components/PhotoLightbox.tsx))**:
+  - Added a prominent caption badge in the top bar of the lightbox modal, featuring a distinct container, sparkle icon, and bold caption text.
+  - Keeps caption immediately visible at the top without requiring scrolling to the bottom metadata area.
+
+---
+
 ## [1.39.22] - 2026-10-18: Collapsible Customer & Contact Details Accordion with Direct Travel Time Access
 
 ### 1. Collapsible Customer & Contact Details Section

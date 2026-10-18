@@ -97,6 +97,7 @@ export function CreateJobModal({
         description: '',
         initial_note: '',
         photos: [] as File[],
+        photo_captions: [] as string[],
     });
 
     const fetchClients = async (query: string = '') => {
@@ -187,16 +188,32 @@ export function CreateJobModal({
         if (!files) return;
         const newFiles = Array.from(files);
         const updatedFiles = [...data.photos, ...newFiles];
-        setData('photos', updatedFiles);
+        const updatedCaptions = [...data.photo_captions, ...newFiles.map(() => '')];
+        setData((prev) => ({
+            ...prev,
+            photos: updatedFiles,
+            photo_captions: updatedCaptions,
+        }));
 
         // Generate instant preview URLs
         const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
         setPhotoPreviews((prev) => [...prev, ...newPreviews]);
     };
 
+    const handleCaptionChange = (index: number, val: string) => {
+        const updatedCaptions = [...data.photo_captions];
+        updatedCaptions[index] = val;
+        setData('photo_captions', updatedCaptions);
+    };
+
     const removePhoto = (index: number) => {
         const updatedFiles = data.photos.filter((_, i) => i !== index);
-        setData('photos', updatedFiles);
+        const updatedCaptions = data.photo_captions.filter((_, i) => i !== index);
+        setData((prev) => ({
+            ...prev,
+            photos: updatedFiles,
+            photo_captions: updatedCaptions,
+        }));
 
         URL.revokeObjectURL(photoPreviews[index]);
         setPhotoPreviews((prev) => prev.filter((_, i) => i !== index));
@@ -666,28 +683,53 @@ export function CreateJobModal({
                             </Button>
                         </div>
 
-                        {/* Photo Previews Strip */}
+                        {/* Photo Previews with Caption Inputs */}
                         {photoPreviews.length > 0 && (
-                            <div className="flex items-center gap-3 overflow-x-auto py-2">
-                                {photoPreviews.map((src, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="relative h-20 w-20 rounded-xl overflow-hidden border border-border shrink-0 group shadow-sm"
-                                    >
-                                        <img
-                                            src={src}
-                                            alt={`Preview ${idx + 1}`}
-                                            className="h-full w-full object-cover"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => removePhoto(idx)}
-                                            className="absolute top-1 right-1 h-5 w-5 rounded-full bg-black/70 text-white flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity"
+                            <div className="space-y-2.5 pt-2 border-t border-border/60">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+                                    Attached Photos &amp; Captions
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-1">
+                                    {photoPreviews.map((src, idx) => (
+                                        <div
+                                            key={idx}
+                                            className="flex items-center gap-2.5 p-2 rounded-xl border border-border/80 bg-background/60 shadow-xs group"
                                         >
-                                            <X className="h-3 w-3" />
-                                        </button>
-                                    </div>
-                                ))}
+                                            <div className="relative h-16 w-16 rounded-lg overflow-hidden border border-border shrink-0">
+                                                <img
+                                                    src={src}
+                                                    alt={`Preview ${idx + 1}`}
+                                                    className="h-full w-full object-cover"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removePhoto(idx)}
+                                                    className="absolute top-1 right-1 h-5 w-5 rounded-full bg-black/75 hover:bg-red-600 text-white flex items-center justify-center transition-colors shadow-xs"
+                                                    title="Remove photo"
+                                                >
+                                                    <X className="h-3 w-3" />
+                                                </button>
+                                            </div>
+                                            <div className="flex-1 min-w-0 space-y-1">
+                                                <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                                    <span className="font-semibold text-foreground truncate">
+                                                        Photo #{idx + 1}
+                                                    </span>
+                                                    <span className="text-[10px] truncate max-w-[100px]">
+                                                        {data.photos[idx]?.name}
+                                                    </span>
+                                                </div>
+                                                <Input
+                                                    type="text"
+                                                    placeholder="Add caption (e.g. Front Fascia / Sign Location)..."
+                                                    value={data.photo_captions[idx] || ''}
+                                                    onChange={(e) => handleCaptionChange(idx, e.target.value)}
+                                                    className="h-7 text-xs rounded-lg bg-card"
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
                     </div>
