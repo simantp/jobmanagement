@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/tracking/{token}', [PublicJobTrackingController::class, 'show'])
     ->middleware('throttle:60,1')
     ->name('jobs.public.tracking');
+Route::post('/tracking/{token}/inquiry', [PublicJobTrackingController::class, 'sendInquiry'])
+    ->middleware('throttle:15,1')
+    ->name('jobs.public.inquiry');
 
 // Public customer quote view & approval routes (no login required)
 Route::middleware('throttle:60,1')->group(function (): void {

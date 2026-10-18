@@ -1,44 +1,75 @@
 import React, { useState } from 'react';
-import { Head } from '@inertiajs/react';
-import { JobTicket, WorkflowStage, JobAttachment } from '@/types';
+import { Head, useForm, usePage } from '@inertiajs/react';
+import { JobTicket } from '@/types';
 import {
     CheckCircle2,
     Clock,
     MapPin,
     Calendar,
-    Phone,
     Mail,
-    Building2,
+    Phone,
     ShieldCheck,
     AlertCircle,
-    Check,
     Layers,
-    Image as ImageIcon,
-    ExternalLink,
+    MessageSquare,
+    Send,
+    Loader2,
+    Sparkles,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import { StatusBadge, PriorityBadge } from '@/Components/ui/badge';
-import { PhotoLightbox } from '@/Components/PhotoLightbox';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+} from '@/Components/ui/dialog';
+import { Button } from '@/Components/ui/button';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
 
 interface PublicTrackingProps {
     job: JobTicket;
-    workflowStages: WorkflowStage[];
     isCompleted: boolean;
 }
 
 export default function PublicTracking({
     job,
-    workflowStages,
     isCompleted,
 }: PublicTrackingProps) {
-    const [selectedPhoto, setSelectedPhoto] = useState<JobAttachment | null>(null);
-    const photos = (job.attachments || []).filter((att) => att.file_type === 'photo');
+    const page = usePage();
+    const flashSuccess = (page.props.flash as { success?: string })?.success;
 
-    // Find current stage index in workflow
-    const currentStageIndex = workflowStages.findIndex(
-        (s) => s.id === job.current_stage_id
-    );
+    const [inquiryModalOpen, setInquiryModalOpen] = useState(false);
+    const [inquirySent, setInquirySent] = useState(false);
+
+    // Form for customer question inquiry
+    const form = useForm({
+        name: job.contact_person || job.client_name || '',
+        email: job.client_email || '',
+        phone: job.client_phone || '',
+        subject: `Inquiry regarding Job #${job.job_number} - ${job.title}`,
+        message: '',
+    });
+
+    const handleSendInquiry = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post(route('jobs.public.inquiry', job.tracking_token || ''), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setInquiryModalOpen(false);
+                setInquirySent(true);
+                form.reset('message');
+            },
+        });
+    };
+
+    const currentStageName = job.current_stage?.name || (job.status ? job.status.replace(/_/g, ' ') : 'Production Pending');
+    const stageColor = job.current_stage?.color || '#22396F';
 
     return (
         <div className="min-h-screen bg-[#f8fafc] text-[#1e293b]">
@@ -53,7 +84,6 @@ export default function PublicTracking({
                             alt="HS Creations Logo"
                             className="h-9 w-auto object-contain bg-white/10 rounded-lg p-1"
                             onError={(e) => {
-                                // fallback if image not found
                                 (e.target as HTMLElement).style.display = 'none';
                             }}
                         />
@@ -79,6 +109,21 @@ export default function PublicTracking({
             </header>
 
             <main className="max-w-4xl mx-auto px-4 py-6 sm:px-6 sm:py-8 space-y-6">
+                {/* Inquiry Sent Success Banner */}
+                {(inquirySent || flashSuccess) && (
+                    <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 sm:p-5 flex items-start gap-3 shadow-xs animate-in fade-in slide-in-from-top-2">
+                        <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                            <h4 className="text-sm font-bold text-emerald-900">
+                                Message Sent Successfully!
+                            </h4>
+                            <p className="text-xs text-emerald-700 leading-relaxed">
+                                {flashSuccess || 'Thank you! Your question has been delivered directly to our project management team. We will review your message and respond shortly.'}
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Deactivated Notice if Job is Completed */}
                 {isCompleted ? (
                     <div className="rounded-3xl border border-[#22396F]/30 bg-white p-6 sm:p-8 shadow-sm text-center space-y-5">
@@ -88,7 +133,7 @@ export default function PublicTracking({
 
                         <div className="max-w-lg mx-auto space-y-2">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 uppercase tracking-wider">
-                                Order Completed & Finalized
+                                Order Completed &amp; Finalized
                             </span>
                             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#010736] tracking-tight">
                                 Job Tracking Closed
@@ -119,14 +164,15 @@ export default function PublicTracking({
 
                         <div className="pt-2 text-xs text-slate-500">
                             Thank you for partnering with <strong>HS Creations</strong>! Need assistance or future sign services?
-                            <div className="mt-2 flex items-center justify-center gap-3">
-                                <a
-                                    href="mailto:admin@hscreations.com.au"
-                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#22396F] text-[#FCF1D0] font-bold hover:bg-[#010736] transition-colors"
+                            <div className="mt-3 flex items-center justify-center gap-3">
+                                <Button
+                                    type="button"
+                                    onClick={() => setInquiryModalOpen(true)}
+                                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#22396F] text-[#FCF1D0] font-bold hover:bg-[#010736] transition-colors"
                                 >
-                                    <Mail className="h-3.5 w-3.5" />
+                                    <Mail className="h-4 w-4" />
                                     <span>Contact HS Creations</span>
-                                </a>
+                                </Button>
                             </div>
                         </div>
                     </div>
@@ -137,12 +183,12 @@ export default function PublicTracking({
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
                                 <div>
                                     <div className="flex items-center gap-2 mb-1">
-                                        <span className="flex h-2 w-2 relative">
+                                        <span className="flex h-2.5 w-2.5 relative">
                                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
                                         </span>
                                         <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                                            Active Production Tracking
+                                            Live Order Tracking
                                         </span>
                                     </div>
                                     <h1 className="text-xl sm:text-2xl font-black text-[#010736] tracking-tight">
@@ -164,7 +210,7 @@ export default function PublicTracking({
                             <div className="p-3 sm:p-3.5 rounded-xl bg-[#0D1C42]/5 border border-[#22396F]/20 text-xs text-slate-600 flex items-start gap-2.5">
                                 <ShieldCheck className="h-4 w-4 text-[#22396F] shrink-0 mt-0.5" />
                                 <div className="leading-relaxed">
-                                    <strong className="text-[#010736]">Live Status Link:</strong> This tracking page automatically updates as our team advances your order through fabrication and installation. This link will be deactivated once the job is fully completed.
+                                    <strong className="text-[#010736]">Live Status Link:</strong> This tracking page automatically updates as our team advances your order through fabrication and delivery. This link will be deactivated once the job is fully completed.
                                 </div>
                             </div>
 
@@ -205,7 +251,7 @@ export default function PublicTracking({
                             {job.description && (
                                 <div className="pt-2">
                                     <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                                        Project Scope & Specifications
+                                        Project Scope &amp; Specifications
                                     </h3>
                                     <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
                                         {job.description}
@@ -214,131 +260,64 @@ export default function PublicTracking({
                             )}
                         </div>
 
-                        {/* Interactive Workflow Progress Stepper */}
-                        {workflowStages.length > 0 && (
-                            <div className="rounded-3xl border border-[#22396F]/30 bg-white p-6 sm:p-7 shadow-sm space-y-4">
-                                <div className="flex items-center justify-between gap-2">
-                                    <div>
-                                        <h2 className="text-base sm:text-lg font-black text-[#010736] tracking-tight">
-                                            Production Workflow Stages
-                                        </h2>
-                                        <p className="text-xs text-slate-500">
-                                            Step-by-step progress through our manufacturing pipeline
-                                        </p>
-                                    </div>
-
-                                    {job.current_stage && (
-                                        <span
-                                            className="px-3 py-1 rounded-full text-xs font-bold text-white shadow-xs shrink-0"
-                                            style={{ backgroundColor: job.current_stage.color || '#22396F' }}
-                                        >
-                                            Current: {job.current_stage.name}
-                                        </span>
-                                    )}
+                        {/* Current Production Status (Shows ONLY the current status/stage) */}
+                        <div className="rounded-3xl border border-[#22396F]/30 bg-white p-6 sm:p-7 shadow-sm space-y-4">
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <h2 className="text-base sm:text-lg font-black text-[#010736] tracking-tight">
+                                        Current Production Status
+                                    </h2>
+                                    <p className="text-xs text-slate-500">
+                                        Active milestone update for your work order
+                                    </p>
                                 </div>
 
-                                {/* Step Progress Bar */}
-                                <div className="py-3">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                        {workflowStages.map((stage, idx) => {
-                                            const isPassed = currentStageIndex > -1 && idx < currentStageIndex;
-                                            const isCurrent = currentStageIndex === idx || (!job.current_stage && idx === 0);
-                                            const isUpcoming = currentStageIndex > -1 && idx > currentStageIndex;
-
-                                            return (
-                                                <div
-                                                    key={stage.id}
-                                                    className={`p-3.5 rounded-2xl border transition-all ${
-                                                        isCurrent
-                                                            ? 'border-2 border-[#22396F] bg-[#0D1C42]/5 shadow-sm'
-                                                            : isPassed
-                                                            ? 'border-emerald-200 bg-emerald-50/50'
-                                                            : 'border-slate-200 bg-slate-50/50 opacity-70'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                                                        <div className="flex items-center gap-2">
-                                                            <div
-                                                                className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                                                                    isPassed
-                                                                        ? 'bg-emerald-500 text-white'
-                                                                        : isCurrent
-                                                                        ? 'bg-[#22396F] text-[#FCF1D0]'
-                                                                        : 'bg-slate-200 text-slate-600'
-                                                                }`}
-                                                            >
-                                                                {isPassed ? <Check className="h-3.5 w-3.5" /> : idx + 1}
-                                                            </div>
-                                                            <span className="font-bold text-xs text-slate-900">
-                                                                {stage.name}
-                                                            </span>
-                                                        </div>
-
-                                                        {isCurrent && (
-                                                            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#22396F] text-[#FCF1D0]">
-                                                                Now Active
-                                                            </span>
-                                                        )}
-                                                        {isPassed && (
-                                                            <span className="text-[10px] font-bold text-emerald-700">
-                                                                Done
-                                                            </span>
-                                                        )}
-                                                    </div>
-
-                                                    {stage.description && (
-                                                        <p className="text-[11px] text-slate-500 line-clamp-2 pl-8">
-                                                            {stage.description}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Site Photos / Progress Snapshots */}
-                        {photos.length > 0 && (
-                            <div className="rounded-3xl border border-[#22396F]/30 bg-white p-6 sm:p-7 shadow-sm space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h2 className="text-base sm:text-lg font-black text-[#010736] tracking-tight">
-                                            Site &amp; Progress Photos
-                                        </h2>
-                                        <p className="text-xs text-slate-500">
-                                            Visual updates and site photographs from our field team
-                                        </p>
-                                    </div>
-                                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
-                                        {photos.length} {photos.length === 1 ? 'Photo' : 'Photos'}
+                                <div className="flex items-center gap-2">
+                                    <span className="flex h-2 w-2 relative">
+                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600" />
+                                    </span>
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#22396F]">
+                                        Active Stage
                                     </span>
                                 </div>
+                            </div>
 
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                    {photos.map((photo) => (
+                            {/* Prominent Current Status Card */}
+                            <div className="p-5 sm:p-6 rounded-2xl border-2 border-[#22396F] bg-[#0D1C42]/5 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                                    <div className="flex items-center gap-2.5">
                                         <div
-                                            key={photo.id}
-                                            onClick={() => setSelectedPhoto(photo)}
-                                            className="group relative aspect-square rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer hover:border-[#22396F] transition-all shadow-2xs hover:shadow-md"
+                                            className="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-black text-white shadow-xs tracking-wide"
+                                            style={{ backgroundColor: stageColor }}
                                         >
-                                            <img
-                                                src={photo.file_path ? (photo.file_path.startsWith('http') ? photo.file_path : `/storage/${photo.file_path}`) : ''}
-                                                alt={photo.caption || photo.file_name}
-                                                className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                loading="lazy"
-                                            />
-                                            {photo.caption && (
-                                                <div className="absolute inset-x-0 bottom-0 bg-[#010736]/80 text-[#FCF1D0] p-2 text-[10px] font-medium truncate backdrop-blur-xs">
-                                                    {photo.caption}
-                                                </div>
-                                            )}
+                                            {currentStageName}
                                         </div>
-                                    ))}
+                                        <StatusBadge status={job.status} />
+                                    </div>
+
+                                    <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
+                                        <Clock className="h-3.5 w-3.5 text-[#22396F]" />
+                                        <span>Order #{job.job_number}</span>
+                                    </div>
+                                </div>
+
+                                {job.current_stage?.description ? (
+                                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                                        {job.current_stage.description}
+                                    </p>
+                                ) : (
+                                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                        Our production technicians and signage specialists are actively handling this stage. We ensure strict quality control and safety standards across every stage of fabrication and dispatch.
+                                    </p>
+                                )}
+
+                                <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500">
+                                    <span>Milestones are recorded live by our team.</span>
+                                    <span className="font-semibold text-[#010736]">HS Creations Fabrication</span>
                                 </div>
                             </div>
-                        )}
+                        </div>
 
                         {/* Customer Support & Contact Box */}
                         <div className="rounded-3xl border border-[#22396F]/30 bg-white p-6 sm:p-7 shadow-sm space-y-3">
@@ -346,43 +325,169 @@ export default function PublicTracking({
                                 Have Questions Regarding Your Order?
                             </h2>
                             <p className="text-xs text-slate-600 leading-relaxed">
-                                Our project managers and signage specialists are available during business hours. Please reference order number <strong>{job.job_number}</strong> when contacting us.
+                                Our project managers and signage specialists are available to answer any questions or provide updates. Click below to message our team directly regarding order <strong>{job.job_number}</strong>.
                             </p>
 
                             <div className="pt-2 flex flex-wrap gap-2.5">
-                                <a
-                                    href={`mailto:admin@hscreations.com.au?subject=Order Inquiry - ${job.job_number} (${job.title})`}
-                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#22396F] hover:bg-[#010736] text-[#FCF1D0] text-xs font-bold transition-colors"
+                                <Button
+                                    type="button"
+                                    onClick={() => setInquiryModalOpen(true)}
+                                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#22396F] hover:bg-[#010736] text-[#FCF1D0] text-xs font-bold transition-colors cursor-pointer"
                                 >
                                     <Mail className="h-4 w-4" />
                                     <span>Email Support Team</span>
-                                </a>
-                                {job.location && (
-                                    <a
-                                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.location)}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                                    >
-                                        <MapPin className="h-4 w-4 text-[#22396F]" />
-                                        <span>View Site Map</span>
-                                        <ExternalLink className="h-3 w-3 opacity-60" />
-                                    </a>
-                                )}
+                                </Button>
                             </div>
                         </div>
                     </>
                 )}
             </main>
 
-            {/* Lightbox for customer photo preview */}
-            {selectedPhoto && (
-                <PhotoLightbox
-                    open={!!selectedPhoto}
-                    onClose={() => setSelectedPhoto(null)}
-                    attachment={selectedPhoto}
-                />
-            )}
+            {/* Interactive Question / Inquiry Modal */}
+            <Dialog open={inquiryModalOpen} onOpenChange={setInquiryModalOpen}>
+                <DialogContent className="sm:max-w-md bg-white border border-[#22396F]/30 text-[#010736] p-6 rounded-2xl shadow-2xl">
+                    <DialogHeader className="space-y-1.5 pb-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#22396F]">
+                            <MessageSquare className="h-4 w-4" />
+                            <span>Order Inquiry</span>
+                        </div>
+                        <DialogTitle className="text-lg font-black text-[#010736] tracking-tight">
+                            Have Questions Regarding Your Order?
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-slate-500">
+                            Send your question directly to our project managers regarding order <strong>#{job.job_number}</strong> (<em>{job.title}</em>).
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleSendInquiry} className="space-y-3.5 pt-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="inquiry_name" className="text-xs font-bold text-slate-700">
+                                Your Name <span className="text-destructive">*</span>
+                            </Label>
+                            <Input
+                                id="inquiry_name"
+                                type="text"
+                                value={form.data.name}
+                                onChange={(e) => form.setData('name', e.target.value)}
+                                placeholder="Your full name or company contact"
+                                required
+                                className="h-9 text-xs bg-slate-50 border-slate-200"
+                            />
+                            {form.errors.name && (
+                                <p className="text-[11px] text-destructive">{form.errors.name}</p>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <Label htmlFor="inquiry_email" className="text-xs font-bold text-slate-700">
+                                    Email Address <span className="text-destructive">*</span>
+                                </Label>
+                                <Input
+                                    id="inquiry_email"
+                                    type="email"
+                                    value={form.data.email}
+                                    onChange={(e) => form.setData('email', e.target.value)}
+                                    placeholder="your-email@example.com"
+                                    required
+                                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                                />
+                                {form.errors.email && (
+                                    <p className="text-[11px] text-destructive">{form.errors.email}</p>
+                                )}
+                            </div>
+
+                            <div className="space-y-1">
+                                <Label htmlFor="inquiry_phone" className="text-xs font-bold text-slate-700">
+                                    Phone Number (Optional)
+                                </Label>
+                                <Input
+                                    id="inquiry_phone"
+                                    type="tel"
+                                    value={form.data.phone}
+                                    onChange={(e) => form.setData('phone', e.target.value)}
+                                    placeholder="e.g. 0412 345 678"
+                                    className="h-9 text-xs bg-slate-50 border-slate-200"
+                                />
+                                {form.errors.phone && (
+                                    <p className="text-[11px] text-destructive">{form.errors.phone}</p>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label htmlFor="inquiry_subject" className="text-xs font-bold text-slate-700">
+                                Subject / Topic
+                            </Label>
+                            <Input
+                                id="inquiry_subject"
+                                type="text"
+                                value={form.data.subject}
+                                onChange={(e) => form.setData('subject', e.target.value)}
+                                placeholder="e.g. Delivery ETA, Artwork Question, Installation Date"
+                                className="h-9 text-xs bg-slate-50 border-slate-200"
+                            />
+                            {form.errors.subject && (
+                                <p className="text-[11px] text-destructive">{form.errors.subject}</p>
+                            )}
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label htmlFor="inquiry_message" className="text-xs font-bold text-slate-700">
+                                Your Question / Message <span className="text-destructive">*</span>
+                            </Label>
+                            <Textarea
+                                id="inquiry_message"
+                                rows={4}
+                                value={form.data.message}
+                                onChange={(e) => form.setData('message', e.target.value)}
+                                placeholder="Please describe what you would like to ask or clarify regarding your order..."
+                                required
+                                className="text-xs bg-slate-50 border-slate-200 resize-none"
+                            />
+                            {form.errors.message && (
+                                <p className="text-[11px] text-destructive">{form.errors.message}</p>
+                            )}
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-start gap-2">
+                            <ShieldCheck className="h-4 w-4 text-[#22396F] shrink-0 mt-0.5" />
+                            <span>
+                                An administrator will receive your inquiry by email and an update will be recorded in our job records.
+                            </span>
+                        </div>
+
+                        <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setInquiryModalOpen(false)}
+                                disabled={form.processing}
+                                className="w-full sm:w-auto text-xs"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={form.processing || !form.data.message.trim()}
+                                className="w-full sm:w-auto bg-[#22396F] hover:bg-[#010736] text-[#FCF1D0] font-bold text-xs flex items-center justify-center gap-1.5"
+                            >
+                                {form.processing ? (
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>Sending Question...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Send className="h-3.5 w-3.5" />
+                                        <span>Send Question</span>
+                                    </>
+                                )}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             {/* Footer */}
             <footer className="max-w-4xl mx-auto px-4 py-8 text-center text-xs text-slate-500 border-t border-slate-200/80 mt-8 space-y-1">

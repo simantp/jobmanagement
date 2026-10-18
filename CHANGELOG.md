@@ -2,6 +2,32 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.10] - 2026-10-18: Streamlined Customer Job Tracking Portal & Interactive Inquiry Modal
+
+### 1. Focused Current Status Display in Customer Tracking
+- **Removed Multi-Stage Pipeline Grid**:
+  - In [`resources/js/Pages/Jobs/PublicTracking.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/PublicTracking.tsx), eliminated the full "Production Workflow Stages" grid listing all company stages.
+  - Replaced with a prominent **Current Production Status** card displaying only the active milestone / current stage with its custom color accent, status pill, order number, and helpful contextual description.
+  - In [`app/Http/Controllers/PublicJobTrackingController.php`](file:///d:/jobmanagement/app/Http/Controllers/PublicJobTrackingController.php), stopped querying redundant workflow stages and attachments.
+
+### 2. Removed Site & Progress Photos
+- Removed the "Site & Progress Photos" gallery and lightbox from the customer-facing tracking page, keeping internal construction photos and site survey snapshots private.
+
+### 3. Interactive Support Question Modal & Administrator Email Notification
+- **Replaced External Mailto & Removed Site Map**:
+  - Removed "View Site Map" link from "Have Questions Regarding Your Order?".
+  - Clicking "Email Support Team" now opens a high-contrast modal dialog (`Dialog`) where customers can submit their question directly.
+  - Automatically pre-fills customer name, contact email, phone, and inquiry topic based on the work order.
+- **Backend Inquiry Processing & Admin Dispatch**:
+  - Added `POST /tracking/{token}/inquiry` in [`routes/web.php`](file:///d:/jobmanagement/routes/web.php) backed by `sendInquiry` in [`PublicJobTrackingController.php`](file:///d:/jobmanagement/app/Http/Controllers/PublicJobTrackingController.php).
+  - Automatically logs the customer question into the internal ticket activity timeline as a `JobNote`.
+  - Dispatches real-time in-app notification to administrators and assigned staff via `NotificationService::notifyJobEvent`.
+  - Sends branded `ClientInquiryAdminMail` with custom HS Creations zero-gradient layout to all active administrators.
+- **Automated Tests**:
+  - Added feature tests `test_customer_can_send_inquiry_from_public_tracking_portal` and `test_customer_inquiry_validation_fails_for_empty_fields` in [`tests/Feature/LeadTest.php`](file:///d:/jobmanagement/tests/Feature/LeadTest.php).
+
+---
+
 ## [1.39.9] - 2026-10-18: Bulletproof Job Number Generation & Soft-Delete Collision Prevention
 
 ### 1. Unique Job Number Generation Fix

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Mail\ClientInquiryAdminMail;
 use App\Mail\JobTrackingClientMail;
+use App\Models\JobNote;
 use App\Models\JobTicket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -387,6 +389,74 @@ class LeadTest extends TestCase
     {
         $response = $this->get(route('jobs.public.tracking', 'invalid-non-existent-token'));
         $response->assertNotFound();
+    }
+
+    public function test_customer_can_send_inquiry_from_public_tracking_portal(): void
+    {
+        Mail::fake();
+
+        $admin = User::factory()->create(['role' => 'admin', 'email' => 'admin-test@hscreations.com.au']);
+
+        $job = JobTicket::create([
+            'title' => 'Illuminated Acrylic Sign',
+            'client_name' => 'Sunrise Cafe',
+            'client_email' => 'sunrise@example.com',
+            'client_phone' => '0412999888',
+            'status' => 'in_progress',
+            'priority' => 'high',
+            'created_by' => $admin->id,
+            'tracking_token' => 'test-token-sunrise-cafe-inquiry',
+        ]);
+
+        $response = $this->post(route('jobs.public.inquiry', 'test-token-sunrise-cafe-inquiry'), [
+            'name' => 'Alex Sunrise',
+            'email' => 'alex@sunrisecafe.com.au',
+            'phone' => '0412999888',
+            'subject' => 'Installation Schedule Question',
+            'message' => 'Hi team, could you please confirm what time the installers will arrive on site on Friday?',
+        ]);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+
+        // Check Job Note was created
+        $this->assertDatabaseHas('job_notes', [
+            'job_ticket_id' => $job->id,
+            'type' => 'note',
+        ]);
+
+        $note = JobNote::where('job_ticket_id', $job->id)->latest()->first();
+        $this->assertStringContainsString('Alex Sunrise', $note->content);
+        $this->assertStringContainsString('Installation Schedule Question', $note->content);
+
+        // Check Mail was sent to admin
+        Mail::assertSent(ClientInquiryAdminMail::class, function ($mail) {
+            return $mail->hasTo('admin-test@hscreations.com.au') &&
+                $mail->clientName === 'Alex Sunrise' &&
+                str_contains($mail->inquiryMessage, 'Friday');
+        });
+    }
+
+    public function test_customer_inquiry_validation_fails_for_empty_fields(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $job = JobTicket::create([
+            'title' => 'Test Job',
+            'client_name' => 'Test Client',
+            'status' => 'in_progress',
+            'priority' => 'medium',
+            'created_by' => $admin->id,
+            'tracking_token' => 'test-token-validation',
+        ]);
+
+        $response = $this->post(route('jobs.public.inquiry', 'test-token-validation'), [
+            'name' => '',
+            'email' => 'not-an-email',
+            'message' => '',
+        ]);
+
+        $response->assertSessionHasErrors(['name', 'email', 'message']);
     }
 
     public function test_lead_conversion_without_status_defaults_to_pending_and_accepts_estimated_hours(): void
