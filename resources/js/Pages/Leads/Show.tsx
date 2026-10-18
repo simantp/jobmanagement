@@ -175,6 +175,11 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
     };
 
     // Convert Lead form
+    const [durationUnit, setDurationUnit] = useState<'hours' | 'days'>('hours');
+    const [durationValue, setDurationValue] = useState<string>(
+        lead.estimated_hours ? String(lead.estimated_hours) : '4'
+    );
+
     const convertForm = useForm({
         confirmed_title: lead.title || `${lead.service_type || 'Job'} - ${lead.client_name}`,
         status: 'pending' as 'pending' | 'in_progress',
@@ -182,10 +187,39 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
         estimated_hours: lead.estimated_hours ? String(lead.estimated_hours) : '4',
         due_date: lead.due_date || '',
         notes: '',
-        send_email: false,
+        send_email: Boolean(lead.client_email),
         client_email: lead.client_email || '',
         email_custom_message: 'Your job order has been confirmed and scheduled with our production team. You can view real-time updates and progress via the tracking link below.',
     });
+
+    const handleDurationUnitChange = (unit: 'hours' | 'days') => {
+        if (unit === durationUnit) return;
+        setDurationUnit(unit);
+        const num = parseFloat(durationValue);
+        if (!isNaN(num) && num > 0) {
+            if (unit === 'days') {
+                const days = (num / 8).toFixed(2).replace(/\.?0+$/, '');
+                setDurationValue(days);
+                convertForm.setData('estimated_hours', String(num));
+            } else {
+                const hrs = (num * 8).toFixed(2).replace(/\.?0+$/, '');
+                setDurationValue(hrs);
+                convertForm.setData('estimated_hours', String(hrs));
+            }
+        }
+    };
+
+    const handleDurationValueChange = (val: string) => {
+        setDurationValue(val);
+        const num = parseFloat(val);
+        if (isNaN(num) || num <= 0) {
+            convertForm.setData('estimated_hours', '');
+        } else if (durationUnit === 'days') {
+            convertForm.setData('estimated_hours', String(num * 8));
+        } else {
+            convertForm.setData('estimated_hours', val);
+        }
+    };
 
     const handleConvertSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -201,6 +235,25 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
             },
         });
     };
+
+    // Keep convertForm synchronized whenever the modal opens
+    useEffect(() => {
+        if (convertOpen) {
+            const hasEmail = Boolean(lead.client_email);
+            convertForm.setData((prev) => ({
+                ...prev,
+                confirmed_title: lead.title || `${lead.service_type || 'Job'} - ${lead.client_name}`,
+                status: 'pending',
+                assigned_to: lead.assigned_to || (currentUser.role === 'staff' ? currentUser.id : ''),
+                estimated_hours: lead.estimated_hours ? String(lead.estimated_hours) : '4',
+                due_date: lead.due_date || '',
+                send_email: hasEmail,
+                client_email: lead.client_email || '',
+            }));
+            setDurationValue(lead.estimated_hours ? String(lead.estimated_hours) : '4');
+            setDurationUnit('hours');
+        }
+    }, [convertOpen, lead]);
 
     // Archive lead (Soft delete - preserves notes and photos)
     const handleArchiveLead = () => {
@@ -857,22 +910,6 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                            {/* Initial Status */}
-                            <div className="space-y-1.5">
-                                <Label htmlFor="convert_status" className="text-xs sm:text-sm font-semibold">
-                                    Initial Status
-                                </Label>
-                                <select
-                                    id="convert_status"
-                                    value={convertForm.data.status}
-                                    onChange={(e) => convertForm.setData('status', e.target.value as 'pending' | 'in_progress')}
-                                    className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/80 px-3 py-2 text-base sm:text-sm ring-offset-background font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                    <option value="pending">⏳ Pending Dispatch / Scheduling</option>
-                                    <option value="in_progress">🔨 In Progress (Work Underway)</option>
-                                </select>
-                            </div>
-
                             {/* Assignee */}
                             <div className="space-y-1.5">
                                 <Label htmlFor="convert_assigned_to" className="text-xs sm:text-sm font-semibold">
@@ -892,27 +929,8 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                     ))}
                                 </select>
                             </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                            {/* Estimated Hours */}
-                            <div className="space-y-1.5">
-                                <Label htmlFor="convert_estimated_hours" className="text-xs sm:text-sm font-semibold">
-                                    Estimated Hours
-                                </Label>
-                                <Input
-                                    id="convert_estimated_hours"
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    value={convertForm.data.estimated_hours}
-                                    onChange={(e) => convertForm.setData('estimated_hours', e.target.value)}
-                                    placeholder="e.g. 6.5"
-                                    className="h-11 sm:h-10 text-base sm:text-sm"
-                                />
-                            </div>
-
-                            {/* Due Date */}
+                            {/* Target Completion Date */}
                             <div className="space-y-1.5">
                                 <Label htmlFor="convert_due_date" className="text-xs sm:text-sm font-semibold">
                                     Target Completion Date
@@ -925,6 +943,51 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                     className="h-11 sm:h-10 text-base sm:text-sm"
                                 />
                             </div>
+                        </div>
+
+                        {/* Estimated Duration (Hours or Days) */}
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                                <Label htmlFor="convert_estimated_duration" className="text-xs sm:text-sm font-semibold">
+                                    Estimated Duration
+                                </Label>
+                                <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40 text-xs">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDurationUnitChange('hours')}
+                                        className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors ${durationUnit === 'hours' ? 'bg-[#22396F] text-[#FCF1D0]' : 'text-muted-foreground hover:text-foreground'}`}
+                                    >
+                                        Hours
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDurationUnitChange('days')}
+                                        className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors ${durationUnit === 'days' ? 'bg-[#22396F] text-[#FCF1D0]' : 'text-muted-foreground hover:text-foreground'}`}
+                                    >
+                                        Days
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="relative">
+                                <Input
+                                    id="convert_estimated_duration"
+                                    type="number"
+                                    step={durationUnit === 'days' ? '0.25' : '0.5'}
+                                    min="0"
+                                    value={durationValue}
+                                    onChange={(e) => handleDurationValueChange(e.target.value)}
+                                    placeholder={durationUnit === 'days' ? 'e.g. 2 days' : 'e.g. 6.5 hrs'}
+                                    className="h-11 sm:h-10 text-base sm:text-sm pr-16"
+                                />
+                                <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-xs font-semibold text-muted-foreground uppercase">
+                                    {durationUnit === 'days' ? 'Days' : 'Hours'}
+                                </div>
+                            </div>
+                            {durationUnit === 'days' && Number(durationValue) > 0 && (
+                                <p className="text-[11px] text-muted-foreground">
+                                    ≈ {(Number(durationValue) * 8).toFixed(1)} working hours (standard 8 hrs/day)
+                                </p>
+                            )}
                         </div>
 
                         {/* Dispatch notes */}
@@ -951,7 +1014,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                         <span>Send confirmation &amp; live tracking email to client</span>
                                     </Label>
                                     <p className="text-[11px] text-muted-foreground">
-                                        Client receives a secure link to follow real-time job progress without needing to log in.
+                                        Client receives a formal order confirmation with a live tracking link to follow real-time job progress.
                                     </p>
                                 </div>
                                 <input
@@ -963,49 +1026,58 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                 />
                             </div>
 
-                            {convertForm.data.send_email && (
-                                <div className="pt-3 border-t border-border/60 space-y-3">
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="convert_client_email" className="text-xs font-semibold text-foreground flex items-center gap-1">
-                                            <span>Client Recipient Email</span>
-                                            <span className="text-destructive">*</span>
-                                        </Label>
-                                        <Input
-                                            id="convert_client_email"
-                                            type="email"
-                                            value={convertForm.data.client_email}
-                                            onChange={(e) => convertForm.setData('client_email', e.target.value)}
-                                            placeholder="client@example.com"
-                                            required={convertForm.data.send_email}
-                                            className="h-10 text-xs sm:text-sm bg-background"
-                                        />
-                                        {convertForm.errors.client_email && (
-                                            <p className="text-xs text-destructive">{convertForm.errors.client_email}</p>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="convert_email_custom_message" className="text-xs font-semibold text-foreground">
-                                            Custom Message in Email (Optional)
-                                        </Label>
-                                        <Textarea
-                                            id="convert_email_custom_message"
-                                            rows={2}
-                                            value={convertForm.data.email_custom_message}
-                                            onChange={(e) => convertForm.setData('email_custom_message', e.target.value)}
-                                            placeholder="Optional personalized message included in the email..."
-                                            className="text-xs rounded-xl bg-background"
-                                        />
-                                    </div>
-
-                                    <div className="p-3 rounded-xl bg-card border border-border text-[11px] text-muted-foreground flex items-start gap-2">
-                                        <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                                        <span>
-                                            <strong>Automatic Deactivation Notice:</strong> The email clearly notifies the client that the tracking link is active during production and will be deactivated automatically once the job is completed.
-                                        </span>
-                                    </div>
+                            {/* Recipient Email & Optional Custom Note */}
+                            <div className="pt-2 border-t border-border/60 space-y-3">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="convert_client_email" className="text-xs font-semibold text-foreground flex items-center gap-1">
+                                        <span>Client Recipient Email</span>
+                                        {convertForm.data.send_email && <span className="text-destructive">*</span>}
+                                    </Label>
+                                    <Input
+                                        id="convert_client_email"
+                                        type="email"
+                                        value={convertForm.data.client_email}
+                                        onChange={(e) => {
+                                            const newEmail = e.target.value;
+                                            convertForm.setData('client_email', newEmail);
+                                            if (newEmail.trim().length > 0 && !convertForm.data.send_email) {
+                                                convertForm.setData('send_email', true);
+                                            }
+                                        }}
+                                        placeholder="e.g. client@example.com"
+                                        required={convertForm.data.send_email}
+                                        className="h-10 text-xs sm:text-sm bg-background"
+                                    />
+                                    {convertForm.errors.client_email && (
+                                        <p className="text-xs text-destructive">{convertForm.errors.client_email}</p>
+                                    )}
                                 </div>
-                            )}
+
+                                {convertForm.data.send_email && (
+                                    <>
+                                        <div className="space-y-1.5">
+                                            <Label htmlFor="convert_email_custom_message" className="text-xs font-semibold text-foreground">
+                                                Custom Message in Email (Optional)
+                                            </Label>
+                                            <Textarea
+                                                id="convert_email_custom_message"
+                                                rows={2}
+                                                value={convertForm.data.email_custom_message}
+                                                onChange={(e) => convertForm.setData('email_custom_message', e.target.value)}
+                                                placeholder="Optional personalized message included in the email..."
+                                                className="text-xs rounded-xl bg-background"
+                                            />
+                                        </div>
+
+                                        <div className="p-3 rounded-xl bg-card border border-border text-[11px] text-muted-foreground flex items-start gap-2">
+                                            <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                            <span>
+                                                <strong>Automatic Deactivation Notice:</strong> The email clearly notifies the client that the tracking link is active during production and will be deactivated automatically once the job is completed.
+                                            </span>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
                         </div>
 
                         <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row gap-2">

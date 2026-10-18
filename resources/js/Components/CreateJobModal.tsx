@@ -88,9 +88,9 @@ export function CreateJobModal({
         location: '',
         priority: 'medium' as JobPriority,
         status: defaultStatus,
-        assigned_to: currentUser.role === 'staff' ? currentUser.id : ('' as string | number),
+        assigned_to: '' as string | number,
         team_id: '' as string | number,
-        assign_to_self: currentUser.role === 'staff',
+        assign_to_self: false,
         due_date: '',
         estimated_hours: '',
         description: '',
@@ -680,59 +680,20 @@ export function CreateJobModal({
                         )}
                     </div>
 
-                    {/* Priority, Assignee & Specialized Team */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="priority" className="text-xs sm:text-sm font-semibold">Priority</Label>
-                            <select
-                                id="priority"
-                                value={data.priority}
-                                onChange={(e) => setData('priority', e.target.value as JobPriority)}
-                                className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/50 px-3 py-2 text-base sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-medium"
-                            >
-                                <option value="low">Low</option>
-                                <option value="medium">Medium</option>
-                                <option value="high">High</option>
-                                <option value="urgent">🔥 Urgent</option>
-                            </select>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="assigned_to" className="text-xs sm:text-sm font-semibold">Assign Staff</Label>
-                            <select
-                                id="assigned_to"
-                                value={data.assigned_to}
-                                onChange={(e) => setData('assigned_to', e.target.value)}
-                                className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/50 px-3 py-2 text-base sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-medium"
-                            >
-                                {currentUser && (
-                                    <option value={currentUser.id}>Assign to Myself ({currentUser.name})</option>
-                                )}
-                                <option value="">Unassigned (Queue)</option>
-                                {staffMembers.map((staff) => (
-                                    <option key={staff.id} value={staff.id}>
-                                        {staff.name} {staff.role === 'admin' ? '(Admin)' : ''} {staff.department ? `(${staff.department})` : ''}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="team_id" className="text-xs sm:text-sm font-semibold">Assigned Team / Crew</Label>
-                            <select
-                                id="team_id"
-                                value={data.team_id}
-                                onChange={(e) => setData('team_id', e.target.value)}
-                                className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/50 px-3 py-2 text-base sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-medium"
-                            >
-                                <option value="">None / Solo Staff Only</option>
-                                {teams.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.name} ({t.type === 'job_specific' ? 'Job Squad' : 'Task Crew'}{t.specialty ? ` • ${t.specialty}` : ''})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                    {/* Priority */}
+                    <div className="space-y-1.5 max-w-xs">
+                        <Label htmlFor="priority" className="text-xs sm:text-sm font-semibold">Priority</Label>
+                        <select
+                            id="priority"
+                            value={data.priority}
+                            onChange={(e) => setData('priority', e.target.value as JobPriority)}
+                            className="flex h-11 sm:h-10 w-full rounded-xl border border-input bg-background/50 px-3 py-2 text-base sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring font-medium"
+                        >
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="urgent">🔥 Urgent</option>
+                        </select>
                     </div>
 
                     <DialogFooter className="pt-2 flex flex-col-reverse sm:flex-row gap-2">

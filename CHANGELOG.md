@@ -2,6 +2,31 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.8] - 2026-10-18: Lead Creation Streamlining, Conversion Duration Units & Automated Confirmation Email
+
+### 1. Lead & Job Creation Modal Simplification
+- **Removed Pre-Assignment Dropdowns**:
+  - In [`resources/js/Components/CreateJobModal.tsx`](file:///d:/jobmanagement/resources/js/Components/CreateJobModal.tsx), removed `Assigned Staff` (`assigned_to`) and `Assigned Team` (`team_id`) controls.
+  - Creation now focuses purely on client identity, service requirements, site address, and priority. Work orders and leads default unassigned until confirmed and officially scheduled.
+
+### 2. Streamlined Lead-to-Job Conversion Modal
+- **Removed Redundant Initial Status**:
+  - Eliminated the `Initial Status` select box from the "Confirm & Convert Lead to Job" modal in [`resources/js/Pages/Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx).
+  - Default status upon conversion now safely defaults to `pending` in [`LeadController.php`](file:///d:/jobmanagement/app/Http/Controllers/LeadController.php).
+- **Flexible Estimated Duration (Hours vs. Days)**:
+  - Added interactive unit toggle (`Hours` / `Days`) in [`Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx).
+  - Admins and staff can enter project estimation in days (calculating 8 standard business hours/day with live equivalence preview) or exact hours, persisting accurately into `estimated_hours`.
+
+### 3. Automated Job Confirmation Email & Localhost Delivery
+- **Automated Client Notification Flow**:
+  - In [`Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx), configured `send_email` to automatically default to `true` whenever client email is provided or typed.
+  - Client email address field is now always accessible and synced upon opening modal.
+  - In [`LeadController.php`](file:///d:/jobmanagement/app/Http/Controllers/LeadController.php), enhanced dispatch reporting to flash transparent session alerts (`success` when email dispatches, and `warning` if delivery encounters SMTP network issues).
+- **Localhost Email Verification**:
+  - Verified local SMTP email delivery using Gmail credentials (`smtp.gmail.com:465` SSL), successfully dispatching live test emails to recipient inbox with 0 errors.
+
+---
+
 ## [1.39.7] - 2026-10-18: Production Database Synchronization & Deployment Packaging
 
 ### 1. Production Data Synchronization from `hscreati_jobs.sql`

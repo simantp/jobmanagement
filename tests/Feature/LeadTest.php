@@ -388,4 +388,31 @@ class LeadTest extends TestCase
         $response = $this->get(route('jobs.public.tracking', 'invalid-non-existent-token'));
         $response->assertNotFound();
     }
+
+    public function test_lead_conversion_without_status_defaults_to_pending_and_accepts_estimated_hours(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $lead = JobTicket::create([
+            'title' => 'Window Vinyl - Solar Panels NSW',
+            'client_name' => 'Solar Panels NSW',
+            'status' => 'lead',
+            'priority' => 'high',
+            'created_by' => $admin->id,
+        ]);
+
+        // Notice: no 'status' passed in request
+        $response = $this->actingAs($admin)->patch(route('leads.convert', $lead->id), [
+            'confirmed_title' => 'Solar Panels NSW - Main Office Window Vinyl',
+            'estimated_hours' => 16.0, // e.g. 2 days converted to 16 hours
+            'notes' => 'Confirmed order for front entrance.',
+        ]);
+
+        $response->assertRedirect();
+
+        $lead->refresh();
+        $this->assertEquals('pending', $lead->status);
+        $this->assertEquals(16.0, $lead->estimated_hours);
+        $this->assertEquals('Solar Panels NSW - Main Office Window Vinyl', $lead->title);
+    }
 }

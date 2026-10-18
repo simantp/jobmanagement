@@ -169,7 +169,7 @@ class LeadController extends Controller
 
         $validated = $request->validate([
             'confirmed_title' => 'nullable|string|max:255',
-            'status' => 'required|in:pending,in_progress',
+            'status' => 'nullable|in:pending,in_progress',
             'assigned_to' => 'nullable|exists:users,id',
             'estimated_hours' => 'nullable|numeric|min:0|max:999.99',
             'due_date' => 'nullable|date',
@@ -179,8 +179,10 @@ class LeadController extends Controller
             'email_custom_message' => 'nullable|string|max:2000',
         ]);
 
+        $status = $validated['status'] ?? 'pending';
+
         $updates = [
-            'status' => $validated['status'],
+            'status' => $status,
         ];
 
         if (! empty($validated['confirmed_title'])) {
@@ -209,6 +211,7 @@ class LeadController extends Controller
         $trackingUrl = route('jobs.public.tracking', $trackingToken);
 
         $emailSent = false;
+        $emailError = null;
         if (! empty($validated['send_email']) && ! empty($validated['client_email'])) {
             $clientEmail = $validated['client_email'];
             $clientName = $job->contact_person ?: $job->client_name;
@@ -244,11 +247,12 @@ class LeadController extends Controller
                     'status' => 'sent',
                 ]);
             } catch (\Throwable $e) {
+                $emailError = $e->getMessage();
                 Log::error("Failed to send job tracking email to {$clientEmail}: ".$e->getMessage());
             }
         }
 
-        $noteContent = "Lead converted to confirmed job order by {$request->user()->name}. Status set to '{$validated['status']}'.";
+        $noteContent = "Lead converted to confirmed job order by {$request->user()->name}. Status set to '{$status}'.";
         if (! empty($validated['notes'])) {
             $noteContent .= "\nConfirmation notes: ".$validated['notes'];
         }
@@ -275,6 +279,14 @@ class LeadController extends Controller
         $successMsg = "Lead {$job->job_number} converted to confirmed job order!";
         if ($emailSent) {
             $successMsg .= " Live tracking link emailed to client ({$validated['client_email']}).";
+
+            return redirect()->back()->with('success', $successMsg);
+        }
+
+        if ($emailError) {
+            return redirect()->back()
+                ->with('success', $successMsg)
+                ->with('warning', "Job order confirmed, but confirmation email could not be sent to {$validated['client_email']}: {$emailError}");
         }
 
         return redirect()->back()->with('success', $successMsg);

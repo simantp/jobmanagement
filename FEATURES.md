@@ -13,7 +13,7 @@
 | **Jobs Directory & Table View** | High-density data table with dedicated columns for Priority, Workflow Stage, and Days Created + whole-row clickable navigation | ✅ Completed | All Users |
 | **Interactive Dropdown Table Headers** | Embedded column header dropdowns for instant filtering and automatic multi-criteria sorting across both Jobs and Leads | ✅ Completed | All Users |
 | **Hybrid Service Selector** | Instant selection of popular service presets or dynamic custom written service input | ✅ Completed | Staff & Admin |
-| **Lead-to-Job Conversion Workflow** | 1-tap conversion of unconfirmed lead into active work order with confirmed title & hours | ✅ Completed | Staff & Admin |
+| **Lead-to-Job Conversion Workflow** | 1-tap conversion of unconfirmed lead into active work order with confirmed title, flexible duration estimation (in hours or days), automated client confirmation email dispatch with live tracking token link, and clean modal without redundant initial status selector | ✅ Completed | Staff & Admin |
 | **Mobile-First Responsive UX** | Thumb-friendly bottom navigation bar, safe tap targets (44px), 1-tap dial/map | ✅ Completed | Field Staff & Mobile |
 | **Mobile Camera Photo Capture** | Direct camera integration on smartphones (`capture="environment"`) to upload site photos | ✅ Completed | Staff & Admin |
 | **Photo Lightbox & Gallery** | Full-screen interactive site photo viewer with download capabilities | ✅ Completed | All Users |
