@@ -439,9 +439,9 @@ ALTER TABLE `job_attachments` ADD INDEX IF NOT EXISTS `idx_attachments_job_type`
 -- SECTION 4: DEFAULT DATA & SYSTEM SEEDS
 -- =================================================================================
 
--- Ensure default General Announcements channel exists
+-- Ensure default HSCreations channel exists
 INSERT IGNORE INTO `chat_channels` (`id`, `name`, `slug`, `type`, `description`, `created_by`, `created_at`, `updated_at`) 
-VALUES (1, 'General Announcements', 'general', 'general', 'Company-wide updates, discussions, and notices for all team members.', 1, NOW(), NOW());
+VALUES (1, 'HSCreations', 'general', 'general', 'Company-wide updates, discussions, and notices for all team members.', 1, NOW(), NOW());
 
 -- Ensure On Site workflow stage exists after Measurement Required
 INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)

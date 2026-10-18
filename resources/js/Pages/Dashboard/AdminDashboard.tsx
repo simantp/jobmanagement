@@ -8,12 +8,18 @@ import {
     ChevronRight,
     SlidersHorizontal,
     Plus,
+    Briefcase,
+    Clock,
+    CheckCircle2,
+    AlertTriangle,
+    Sparkles,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface AdminDashboardProps {
     stats?: {
         total: number;
+        active?: number;
         leads?: number;
         pending: number;
         in_progress: number;
@@ -32,6 +38,7 @@ interface AdminDashboardProps {
 }
 
 export default function AdminDashboard({
+    stats,
     staffMembers = [],
     workflowStages = [],
 }: AdminDashboardProps) {
@@ -47,11 +54,124 @@ export default function AdminDashboard({
 
     const displayedStages = stageFilter === 'with_jobs' ? stagesWithJobs : workflowStages;
 
+    const statCards = [
+        {
+            title: 'Active Jobs',
+            value: stats?.active ?? (stats ? stats.pending + stats.in_progress + stats.on_hold : 0),
+            icon: Briefcase,
+            color: 'text-[#22396F] dark:text-[#FCF1D0]',
+            bg: 'bg-[#22396F]/10 dark:bg-[#22396F]/40',
+            borderColor: 'border-l-4 border-l-[#22396F]',
+            desc: 'Active production & dispatch orders',
+            href: route('jobs.index'),
+        },
+        {
+            title: 'New Leads',
+            value: stats?.leads ?? 0,
+            icon: Sparkles,
+            color: 'text-[#C78F57] dark:text-[#D8A46E]',
+            bg: 'bg-[#C78F57]/15',
+            borderColor: 'border-l-4 border-l-[#C78F57]',
+            desc: 'Prospect inquiries & on-site surveys',
+            href: route('leads.index'),
+        },
+        {
+            title: 'In Progress',
+            value: stats?.in_progress ?? 0,
+            icon: Clock,
+            color: 'text-[#22396F] dark:text-[#FCF1D0]',
+            bg: 'bg-[#22396F]/15 dark:bg-[#22396F]/40',
+            borderColor: 'border-l-4 border-l-[#22396F]',
+            desc: 'Under active fabrication or site work',
+            href: route('jobs.index', { status: 'in_progress' }),
+        },
+        {
+            title: 'Completed',
+            value: stats?.completed ?? 0,
+            icon: CheckCircle2,
+            color: 'text-emerald-700 dark:text-emerald-400',
+            bg: 'bg-emerald-500/15',
+            borderColor: 'border-l-4 border-l-emerald-600',
+            desc: 'Successfully delivered & installed',
+            href: route('jobs.index', { status: 'completed' }),
+        },
+    ];
+
     return (
         <AppLayout>
             <Head title="Workflow Pipeline - HS Creations" />
 
             <div className="max-w-7xl mx-auto space-y-6">
+                {/* Urgent Warning Banner if any urgent jobs */}
+                {Boolean(stats?.urgent && stats.urgent > 0) && (
+                    <motion.div
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="flex items-center justify-between p-4 rounded-2xl bg-destructive/10 border border-destructive/30 text-destructive"
+                    >
+                        <div className="flex items-center gap-3">
+                            <div className="h-9 w-9 rounded-xl bg-destructive text-white flex items-center justify-center font-bold">
+                                <AlertTriangle className="h-5 w-5" />
+                            </div>
+                            <div>
+                                <h4 className="text-sm font-bold text-foreground">
+                                    {stats?.urgent} Urgent {stats?.urgent === 1 ? 'Job' : 'Jobs'} Require Immediate Action
+                                </h4>
+                                <p className="text-xs text-muted-foreground">
+                                    High priority SLA ticket in progress.
+                                </p>
+                            </div>
+                        </div>
+                        <Link href={route('jobs.index', { priority: 'urgent' })}>
+                            <button
+                                type="button"
+                                className="px-3.5 py-1.5 rounded-xl bg-destructive text-destructive-foreground text-xs font-bold hover:bg-destructive/90 transition-colors cursor-pointer"
+                            >
+                                View Urgent
+                            </button>
+                        </Link>
+                    </motion.div>
+                )}
+
+                {/* Top KPI Metrics Cards Ribbon */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {statCards.map((card, idx) => {
+                        const Icon = card.icon;
+                        return (
+                            <Link
+                                key={card.title}
+                                href={card.href}
+                                className="block group transition-all duration-200 cursor-pointer"
+                            >
+                                <motion.div
+                                    initial={{ opacity: 0, y: 15 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: idx * 0.05, duration: 0.25 }}
+                                    whileHover={{ y: -2, transition: { duration: 0.15 } }}
+                                    className={`rounded-2xl border border-border bg-card p-5 shadow-xs group-hover:border-primary/50 group-hover:shadow-md transition-all ${card.borderColor || ''}`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider group-hover:text-foreground transition-colors">
+                                            {card.title}
+                                        </span>
+                                        <div
+                                            className={`h-9 w-9 rounded-xl ${card.bg} ${card.color} flex items-center justify-center group-hover:scale-110 transition-transform`}
+                                        >
+                                            <Icon className="h-4 w-4" />
+                                        </div>
+                                    </div>
+                                    <div className="mt-3 flex items-baseline gap-2">
+                                        <span className="text-3xl font-extrabold tracking-tight text-foreground">
+                                            {card.value}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">{card.desc}</span>
+                                    </div>
+                                </motion.div>
+                            </Link>
+                        );
+                    })}
+                </div>
+
                 {/* Workflow Stages Pipeline Section */}
                 <motion.div
                     initial={{ opacity: 0, y: 12 }}

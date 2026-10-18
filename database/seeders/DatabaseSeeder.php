@@ -41,7 +41,67 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 2. Create Staff members
+        // 2. Create Staff & Admin members
+        User::firstOrCreate(
+            ['email' => 'shikhar@hscreations.com.au'],
+            [
+                'name' => 'Shikhar Poddyal',
+                'password' => Hash::make('password'),
+                'role' => 'admin',
+                'phone' => '0449987411',
+                'department' => 'Busincess Manager',
+                'is_active' => true,
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'santosh@hscreations.com.au'],
+            [
+                'name' => 'Santosh Bhandari',
+                'password' => Hash::make('password'),
+                'role' => 'admin',
+                'phone' => '0432352798',
+                'department' => 'Busincess Manager',
+                'is_active' => true,
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'rabin@hscreations.com.au'],
+            [
+                'name' => 'Rabin Poudel',
+                'password' => Hash::make('password'),
+                'role' => 'staff',
+                'phone' => '0415 437 178',
+                'department' => 'Signage Specialist',
+                'is_active' => true,
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'ujwal@hscreations.com.au'],
+            [
+                'name' => 'Ujwal Ghimire',
+                'password' => Hash::make('password'),
+                'role' => 'staff',
+                'phone' => '0416 521 957',
+                'department' => 'Designer / Client Support',
+                'is_active' => true,
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'simantpaudyal@gmail.com'],
+            [
+                'name' => 'System Administrator',
+                'password' => Hash::make('password'),
+                'role' => 'admin',
+                'phone' => '+61 400 000 001',
+                'department' => 'System Administration',
+                'is_active' => true,
+            ]
+        );
+
         $staff1 = User::firstOrCreate(
             ['email' => 'staff@jobpulse.com'],
             [

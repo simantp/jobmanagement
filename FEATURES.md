@@ -18,8 +18,8 @@
 | **Mobile Camera Photo Capture** | Direct camera integration on smartphones (`capture="environment"`) to upload site photos | ✅ Completed | Staff & Admin |
 | **Photo Lightbox & Gallery** | Full-screen interactive site photo viewer with download capabilities | ✅ Completed | All Users |
 | **Detailed Activity Timeline** | Chronological feed showing notes, status changes, and photo attachments | ✅ Completed | All Users |
-| **Admin Operations Command** | KPI cards, urgent alert counts, recent dispatches, staff capacity stats, and interactive Workflow Stages Pipeline breakdown showing all 17 stages with live job counts, distribution bar, and 1-click filter links | ✅ Completed | Admin |
-| **Staff Field Portal** | Personal assigned tickets, quick lead creation modal, status progression | ✅ Completed | Staff |
+| **Admin Operations Command** | KPI cards (Active Jobs, New Leads, In Progress, Completed), urgent SLA alerts, recent dispatches, staff capacity stats, and interactive Workflow Stages Pipeline breakdown showing all stages with scoped active job counts, distribution bar, and 1-click filter links | ✅ Completed | Admin |
+| **Staff Field Portal** | Personal assigned tickets, active work orders KPI cards, quick lead creation modal, status progression | ✅ Completed | Staff |
 | **Interactive Job Cards & Table Rows** | Whole-row and whole-card clickable routing, priority badges, workflow stage pills, confetti celebrations | ✅ Completed | All Users |
 | **Kanban Board & Grid View** | Switch between multi-column Kanban board, cards grid, and compact list | ✅ Completed | All Users |
 | **Interactive Celebrations** | Satisfying confetti animation on ticket completion and lead conversion | ✅ Completed | All Users |

@@ -20,6 +20,7 @@ import { motion } from 'framer-motion';
 interface StaffDashboardProps {
     stats: {
         total: number;
+        active?: number;
         leads?: number;
         pending: number;
         in_progress: number;
@@ -44,13 +45,14 @@ export default function StaffDashboard({
 
     const statCards = [
         {
-            title: 'Assigned Work Orders',
-            value: stats.total,
+            title: 'Active Jobs',
+            value: stats.active ?? (stats.pending + stats.in_progress),
             icon: Briefcase,
-            color: 'text-[#1F3345] dark:text-[#85ABAB]',
-            bg: 'bg-[#1F3345]/10 dark:bg-[#1F3345]/40',
-            borderColor: 'border-l-4 border-l-[#1F3345]',
-            desc: 'Total assigned to you',
+            color: 'text-[#22396F] dark:text-[#FCF1D0]',
+            bg: 'bg-[#22396F]/10 dark:bg-[#22396F]/40',
+            borderColor: 'border-l-4 border-l-[#22396F]',
+            desc: 'Active work assigned to you',
+            href: route('jobs.index', { scope: 'mine' }),
         },
         {
             title: 'New Leads',
@@ -60,24 +62,27 @@ export default function StaffDashboard({
             bg: 'bg-[#C78F57]/15',
             borderColor: 'border-l-4 border-l-[#C78F57]',
             desc: 'On-site captured leads',
+            href: route('leads.index', { scope: 'mine' }),
         },
         {
             title: 'In Progress',
             value: stats.in_progress,
             icon: Clock,
-            color: 'text-[#1F3345] dark:text-[#85ABAB]',
-            bg: 'bg-[#1F3345]/15 dark:bg-[#1F3345]/40',
-            borderColor: 'border-l-4 border-l-[#1F3345]',
+            color: 'text-[#22396F] dark:text-[#FCF1D0]',
+            bg: 'bg-[#22396F]/15 dark:bg-[#22396F]/40',
+            borderColor: 'border-l-4 border-l-[#22396F]',
             desc: 'Currently underway',
+            href: route('jobs.index', { status: 'in_progress', scope: 'mine' }),
         },
         {
             title: 'Completed by You',
             value: stats.completed,
             icon: CheckCircle2,
-            color: 'text-[#2C5252] dark:text-[#85ABAB]',
-            bg: 'bg-[#85ABAB]/20',
-            borderColor: 'border-l-4 border-l-[#85ABAB]',
+            color: 'text-emerald-700 dark:text-emerald-400',
+            bg: 'bg-emerald-500/15',
+            borderColor: 'border-l-4 border-l-emerald-600',
             desc: 'Successfully finished',
+            href: route('jobs.index', { status: 'completed', scope: 'mine' }),
         },
     ];
 
@@ -148,31 +153,36 @@ export default function StaffDashboard({
                     {statCards.map((card, idx) => {
                         const Icon = card.icon;
                         return (
-                            <motion.div
+                            <Link
                                 key={card.title}
-                                initial={{ opacity: 0, y: 15 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: idx * 0.08, duration: 0.3 }}
-                                whileHover={{ y: -3, transition: { duration: 0.15 } }}
-                                className={`rounded-2xl border border-border/80 bg-card p-5 shadow-sm ${card.borderColor || ''}`}
+                                href={card.href}
+                                className="block group transition-all duration-200 cursor-pointer"
                             >
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                                        {card.title}
-                                    </span>
-                                    <div
-                                        className={`h-9 w-9 rounded-xl ${card.bg} ${card.color} flex items-center justify-center`}
-                                    >
-                                        <Icon className="h-4 w-4" />
+                                <motion.div
+                                    initial={{ opacity: 0, y: 15 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: idx * 0.08, duration: 0.3 }}
+                                    whileHover={{ y: -3, transition: { duration: 0.15 } }}
+                                    className={`rounded-2xl border border-border/80 bg-card p-5 shadow-sm group-hover:border-primary/50 group-hover:shadow-md transition-all ${card.borderColor || ''}`}
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider group-hover:text-foreground transition-colors">
+                                            {card.title}
+                                        </span>
+                                        <div
+                                            className={`h-9 w-9 rounded-xl ${card.bg} ${card.color} flex items-center justify-center group-hover:scale-110 transition-transform`}
+                                        >
+                                            <Icon className="h-4 w-4" />
+                                        </div>
                                     </div>
-                                </div>
-                                <div className="mt-3 flex items-baseline gap-2">
-                                    <span className="text-3xl font-extrabold tracking-tight text-foreground">
-                                        {card.value}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">{card.desc}</span>
-                                </div>
-                            </motion.div>
+                                    <div className="mt-3 flex items-baseline gap-2">
+                                        <span className="text-3xl font-extrabold tracking-tight text-foreground">
+                                            {card.value}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">{card.desc}</span>
+                                    </div>
+                                </motion.div>
+                            </Link>
                         );
                     })}
                 </div>

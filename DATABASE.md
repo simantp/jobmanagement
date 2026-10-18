@@ -296,7 +296,12 @@ erDiagram
 | `created_by` | `BIGINT UNSIGNED` | No | - | Foreign key referencing `users.id` (creator) |
 | `due_date` | `DATE` | Yes | `NULL` | Target deadline date |
 | `estimated_hours`| `DECIMAL(5,2)` | No | `0.00` | Estimated task hours |
-| `actual_hours` | `DECIMAL(5,2)` | No | `0.00` | Cumulative logged work hours |
+| `measurement_assigned_type` | `VARCHAR(50)` | Yes | `NULL` | Assignment mode: `'individual'`, `'multiple'`, or `'team'` |
+| `measurement_staff_ids` | `JSON` | Yes | `NULL` | Array of assigned staff user IDs for measurement survey |
+| `measurement_team_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key referencing assigned crew `teams.id` |
+| `measurement_assigned_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp when site measurement task was assigned |
+| `measurement_assigned_by` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key referencing assigner `users.id` |
+| `measurement_instructions` | `TEXT` | Yes | `NULL` | Special field survey or site instructions |
 | `deleted_at` | `TIMESTAMP` | Yes | `NULL` | Soft delete timestamp used for non-destructive archival & instant restoration |
 | `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
 

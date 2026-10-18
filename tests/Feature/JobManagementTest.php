@@ -19,12 +19,20 @@ class JobManagementTest extends TestCase
             'role' => 'admin',
         ]);
 
+        JobTicket::factory()->create(['status' => 'pending']);
+        JobTicket::factory()->create(['status' => 'in_progress']);
+        JobTicket::factory()->create(['status' => 'completed']);
+        JobTicket::factory()->create(['status' => 'lead']);
+
         $response = $this->actingAs($admin)->get('/dashboard');
 
         $response->assertStatus(200);
         $response->assertInertia(fn ($page) => $page
             ->component('Dashboard/AdminDashboard')
             ->has('workflowStages')
+            ->where('stats.active', 2)
+            ->where('stats.leads', 1)
+            ->where('stats.completed', 1)
         );
     }
 
@@ -34,10 +42,17 @@ class JobManagementTest extends TestCase
             'role' => 'staff',
         ]);
 
+        JobTicket::factory()->create(['assigned_to' => $staff->id, 'status' => 'in_progress']);
+        JobTicket::factory()->create(['assigned_to' => $staff->id, 'status' => 'completed']);
+
         $response = $this->actingAs($staff)->get('/dashboard');
 
         $response->assertStatus(200);
-        $response->assertInertia(fn ($page) => $page->component('Dashboard/StaffDashboard'));
+        $response->assertInertia(fn ($page) => $page
+            ->component('Dashboard/StaffDashboard')
+            ->where('stats.active', 1)
+            ->where('stats.completed', 1)
+        );
     }
 
     public function test_admin_can_create_job_ticket(): void

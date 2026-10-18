@@ -2,6 +2,61 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.7] - 2026-10-18: Production Database Synchronization & Deployment Packaging
+
+### 1. Production Data Synchronization from `hscreati_jobs.sql`
+- **Extracted and Synced Live Production Records**:
+  - Parsed live cPanel MySQL dump (`c:\Users\siman\Videos\New folder\hscreati_jobs.sql`) and imported real production records into local SQLite database (`database/database.sqlite`):
+    - **Users**: Shikhar Poddyal (`shikhar@hscreations.com.au`, Business Manager / Admin), System Administrator (`simantpaudyal@gmail.com` / `admin@hscreations.com.au`), Santosh Bhandari (`santosh@hscreations.com.au`, Business Manager / Admin), Rabin Poudel (`rabin@hscreations.com.au`, Signage Specialist / Staff), Ujwal Ghimire (`ujwal@hscreations.com.au`, Designer / Client Support / Staff) with production password hashes, contact phones, avatars, and permissions.
+    - **Clients**: Dynamic Access (Contact: Darcy, Phone: 0415664101, Marrickville NSW) and Ashlar Project (Contact: Erol Djemal, Phone: 0414745443, Marrickville NSW).
+    - **Job Tickets**: `JOB-01001` (Custom Signage - Dynamic Access, High priority, Stage: Measurement Required) and `JOB-01013` (Window Frosting & Vinyl Graphics - Ashlar Project, Assigned to Shikhar Poddyal, Stage: Measurement Required).
+    - **Job Notes & Histories**: Full audit logs (notes, stage transitions, initial stage telemetry) for `JOB-01001` and `JOB-01013`.
+    - **Chat & Notifications**: General announcements channel updated to `HSCreations` with team members synced; notifications and push subscriptions imported.
+  - Added dedicated reusable import script [`database/import_production_dump.php`](file:///d:/jobmanagement/database/import_production_dump.php) for ongoing sync.
+  - Updated [`DatabaseSeeder.php`](file:///d:/jobmanagement/database/seeders/DatabaseSeeder.php) to automatically include the production team members and credentials.
+
+### 2. Master Schema & Shared Hosting Deployment Preparation
+- **Synchronized Master SQL Script**:
+  - Validated and updated [`database/update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql) to ensure complete MariaDB/MySQL compatibility for cPanel phpMyAdmin execution, including the new `On Site` workflow stage, measurement assignment columns (`measurement_assigned_type`, `measurement_staff_ids`, `measurement_team_id`, `measurement_assigned_at`, `measurement_assigned_by`, `measurement_instructions`), and composite indexes.
+- **Production Asset Compilation & Packaging**:
+  - Built fresh frontend production bundle via Vite (`npm run build`, 3,094 modules in 20.36s).
+  - Executed [`package_deployment.ps1`](file:///d:/jobmanagement/package_deployment.ps1) creating clean, upload-ready zip archives:
+    - `deploy_shared_hosting/public_html.zip` (13.48 MB)
+    - `deploy_shared_hosting/hscreations_core.zip` (34.55 MB)
+    - `deploy_shared_hosting/update_schema_latest.sql` (23.50 KB)
+- **Quality Assurance**:
+  - Ran full test suite (`php.exe vendor/phpunit/phpunit/phpunit`): 214 tests passing with 0 failures (1,163 assertions).
+  - Formatted all PHP code with Laravel Pint (`vendor/bin/pint`).
+
+## [1.39.6] - 2026-10-18: Accurate Active Jobs Metrics & Dashboard KPI Alignment
+
+### 1. Active Jobs KPI Metric Calculation Fix
+- **Backend Metric Precision**:
+  - In [`DashboardController.php`](file:///d:/jobmanagement/app/Http/Controllers/DashboardController.php), added explicit `active` metric calculation for both Admin and Staff dashboards:
+    `SUM(CASE WHEN status NOT IN ('lead', 'completed', 'cancelled') THEN 1 ELSE 0 END) as active`.
+  - Previously, Staff Dashboard used `stats.total` which counted all lifetime tickets ever assigned to that staff member (including completed jobs), distorting active work order metrics.
+  - Now, `stats.active` accurately reports only live, ongoing tickets (`pending`, `in_progress`, `on_hold`).
+
+### 2. Workflow Stage Pipeline Active Count Scoping
+- **Scoped Pipeline Stage Counts**:
+  - In [`DashboardController.php`](file:///d:/jobmanagement/app/Http/Controllers/DashboardController.php), updated `WorkflowStage::withCount('jobs')` to filter out non-active statuses:
+    `$query->where('status', '!=', 'lead')->where('status', '!=', 'completed')->where('status', '!=', 'cancelled')`.
+  - Previously, pipeline stage cards (such as Stage #1 "Active Jobs") counted unconfirmed leads (`status = 'lead'`) and completed orders, causing discrepancies where clicking a stage card displayed "No jobs found" because `JobTicketController` excludes leads.
+  - With the scoped counts, all workflow stage cards and the total pipeline badge reflect only true active work orders.
+
+### 3. Admin & Staff Dashboard KPI Ribbon Alignment
+- **Admin Dashboard KPI Cards**:
+  - In [`AdminDashboard.tsx`](file:///d:/jobmanagement/resources/js/Pages/Dashboard/AdminDashboard.tsx), enabled the top KPI metrics ribbon (Active Jobs, New Leads, In Progress, Completed) with clickable routing directly to `/jobs` and `/leads` filters.
+  - Styled with HS Creations obsidian navy, royal blue, and ivory zero-gradient palette.
+- **Staff Dashboard KPI Cards**:
+  - In [`StaffDashboard.tsx`](file:///d:/jobmanagement/resources/js/Pages/Dashboard/StaffDashboard.tsx), updated Card 1 to display "Active Jobs" using `stats.active` with clickable navigation to `/jobs?scope=mine`.
+
+### 4. Automated Tests & Quality Assurance
+- Updated [`JobManagementTest.php`](file:///d:/jobmanagement/tests/Feature/JobManagementTest.php) with assertions verifying that `stats.active`, `stats.leads`, and `stats.completed` reflect accurate status distributions on both admin and staff dashboards.
+- Ran Laravel Pint code formatter (`vendor/bin/pint app database routes tests`).
+- Built production frontend assets with Vite (`npm run build`).
+- Verified all 214 PHPUnit tests pass with 0 failures (`vendor/bin/phpunit`).
+
 ## [1.39.5] - 2026-10-18: Consistent Measurement Task Staff Attribution & Total Elapsed Hours/Days Metric
 
 ### 1. Consistent Site Measurement Assigned Staff Attribution in Field Measurement Records
