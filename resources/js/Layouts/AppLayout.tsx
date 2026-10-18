@@ -52,7 +52,9 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, header }: AppLayoutProps) {
-    const { auth, flash, leadsCount = 0, unreadNotificationsCount = 0, unreadChatCount = 0, brandTheme } = usePage<PageProps>().props;
+    const page = usePage<PageProps>();
+    const { auth, flash, leadsCount = 0, unreadNotificationsCount = 0, unreadChatCount = 0, brandTheme } = page.props;
+    const url = page.url;
     const [unreadAlerts, setUnreadAlerts] = useState<number>(unreadNotificationsCount);
 
     useEffect(() => {
@@ -168,7 +170,7 @@ export default function AppLayout({ children, header }: AppLayoutProps) {
                 setChatDrawerOpen(true);
             }
         }
-    }, []);
+    }, [url]);
 
     useEffect(() => {
         const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;

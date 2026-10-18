@@ -255,15 +255,17 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                 setTotalUnread(data.total_unread || 0);
 
                 setSelectedChannel((current) => {
+                    if (initialChannelId) {
+                        const target = data.channels?.find((c: ChatChannel) => c.id === initialChannelId);
+                        if (target) return target;
+                    }
                     if (current) {
                         const updated = data.channels?.find((c: ChatChannel) => c.id === current.id);
                         return updated || current;
                     }
                     if (data.channels?.length > 0) {
-                        const match = initialChannelId
-                            ? data.channels.find((c: ChatChannel) => c.id === initialChannelId)
-                            : data.channels[0];
-                        return match || data.channels[0];
+                        const unreadChannel = data.channels.find((c: ChatChannel) => (c.unread_count || 0) > 0);
+                        return unreadChannel || data.channels[0];
                     }
                     return null;
                 });
@@ -277,8 +279,8 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
 
     // Fetch Messages for Selected Channel
     const fetchMessages = useCallback(async (channelId: number, silent = false) => {
-        // Instant render from offline cache first
-        const cached = chatStorage.getCachedMessages(channelId);
+        // Instant render from offline cache first (scoped by user ID)
+        const cached = chatStorage.getCachedMessages(channelId, currentUser.id);
         if (cached && cached.length > 0) {
             setMessages(cached);
         } else if (!silent) {
@@ -311,7 +313,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                     if (latest) {
                         prevLatestMsgIdRef.current = latest.id;
                     }
-                    chatStorage.setCachedMessages(channelId, newMessages);
+                    chatStorage.setCachedMessages(channelId, newMessages, currentUser.id);
                     return newMessages;
                 });
             }
@@ -330,7 +332,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
             const lastMsg = messagesRef.current[messagesRef.current.length - 1];
             const afterId = lastMsg && typeof lastMsg.id === 'number' ? lastMsg.id : 0;
 
-            const res = await fetch(`${route('chat.sync', channelId)}?after_id=${afterId}`, {
+            const res = await fetch(`${route('chat.sync', channelId)}?after_id=${afterId}&is_active_view=1`, {
                 headers: { Accept: 'application/json' },
             });
 
@@ -358,7 +360,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                             return msg;
                         });
                         if (changed) {
-                            chatStorage.setCachedMessages(channelId, next);
+                            chatStorage.setCachedMessages(channelId, next, currentUser.id);
                         }
                         return changed ? next : prev;
                     });
@@ -377,7 +379,7 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                             return msg;
                         });
                         if (changed) {
-                            chatStorage.setCachedMessages(channelId, next);
+                            chatStorage.setCachedMessages(channelId, next, currentUser.id);
                         }
                         return changed ? next : prev;
                     });
@@ -398,8 +400,8 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
                                 prevList.map((c) => (c.id === channelId ? { ...c, is_archived: false } : c))
                             );
                         }
-                        const merged = [...prev, ...fresh];
-                        chatStorage.setCachedMessages(channelId, merged);
+                        const merged = [...prev, ...fresh].sort((a, b) => (Number(a.id) > Number(b.id) ? 1 : -1));
+                        chatStorage.setCachedMessages(channelId, merged, currentUser.id);
                         return merged;
                     });
                     setTimeout(() => scrollToBottom('smooth'), 50);
@@ -671,6 +673,16 @@ export function ChatDrawer({ isOpen, onClose, initialChannelId }: ChatDrawerProp
         if (!isOpen) return;
         fetchChannels();
     }, [isOpen, fetchChannels]);
+
+    useEffect(() => {
+        if (!initialChannelId) return;
+        if (channels.length > 0) {
+            const target = channels.find((c) => c.id === initialChannelId);
+            if (target && selectedChannel?.id !== initialChannelId) {
+                setSelectedChannel(target);
+            }
+        }
+    }, [initialChannelId, channels, selectedChannel?.id]);
 
     const activeChannelId = selectedChannel?.id;
 

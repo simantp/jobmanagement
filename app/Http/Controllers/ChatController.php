@@ -107,12 +107,12 @@ class ChatController extends Controller
             'created_at' => $msg->created_at->toISOString(),
             'updated_at' => $msg->updated_at->toISOString(),
             'user' => [
-                'id' => $msg->user->id,
-                'name' => $msg->user->name,
-                'role' => $msg->user->role,
-                'avatar' => $msg->user->avatar,
-                'department' => $msg->user->department,
-                'is_online' => ($msg->user->last_active_at && $msg->user->last_active_at >= now()->subMinutes(3)) || Cache::has("user_online_{$msg->user->id}"),
+                'id' => $msg->user?->id ?? $msg->user_id,
+                'name' => $msg->user?->name ?? 'Team Member',
+                'role' => $msg->user?->role ?? 'staff',
+                'avatar' => $msg->user?->avatar,
+                'department' => $msg->user?->department,
+                'is_online' => $msg->user ? (($msg->user->last_active_at && $msg->user->last_active_at >= now()->subMinutes(3)) || Cache::has("user_online_{$msg->user->id}")) : false,
             ],
         ];
     }
@@ -403,9 +403,11 @@ class ChatController extends Controller
 
         $messages = $channel->messages()
             ->with('user:id,name,role,avatar,department,last_active_at')
-            ->orderBy('created_at', 'asc')
-            ->take(80)
+            ->latest('id')
+            ->take(100)
             ->get()
+            ->reverse()
+            ->values()
             ->map(fn (ChatMessage $msg) => $this->formatMessage($msg, $user, $channel));
 
         return response()->json([
@@ -570,10 +572,13 @@ class ChatController extends Controller
         $user->update(['last_active_at' => now()]);
         Cache::put("user_online_{$user->id}", now(), now()->addMinutes(3));
 
-        // Update user read position
-        $channel->members()->updateExistingPivot($user->id, [
-            'last_read_at' => now(),
-        ]);
+        // Update user read position if actively viewing
+        if ($request->boolean('is_active_view', true)) {
+            $channel->members()->updateExistingPivot($user->id, [
+                'last_read_at' => now(),
+            ]);
+            $channel->load('members');
+        }
 
         // Mark incoming messages as delivered
         $channel->messages()

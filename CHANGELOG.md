@@ -2,6 +2,31 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.13] - 2026-10-18: Team Chat Message Delivery, Soft-Deleted User Resilience & Seen Status Fixes
+
+### 1. Root Cause Resolution for Chat Message Display Failures
+- **Soft-Deleted Message Author Resilience**:
+  - Identified that earlier user updates/replacements soft-deleted past administrative/staff user accounts (such as User ID 5).
+  - When staff retrieved messages via `GET /api/chat/channels/{channel}/messages`, the `user` relationship on `ChatMessage` applied the default `deleted_at IS NULL` scope, returning `null` for past messages.
+  - In [`app/Http/Controllers/ChatController.php`](file:///d:/jobmanagement/app/Http/Controllers/ChatController.php), `formatMessage` attempted to directly access `$msg->user->id`, causing an uncaught 500 error (`Attempt to read property "id" on null`).
+  - Because `fetchMessages()` failed on the client, the staff team chat window retained stale cache or blank history and did not display the new message.
+  - Crucially, before throwing the exception, the endpoint had already bumped the member's `last_read_at` to `now()`, falsely reporting to the admin that the staff member had "Seen" the message.
+  - **Resolution**:
+    - In [`app/Models/ChatMessage.php`](file:///d:/jobmanagement/app/Models/ChatMessage.php), updated `user()` relationship to include `->withTrashed()`.
+    - In [`app/Http/Controllers/ChatController.php`](file:///d:/jobmanagement/app/Http/Controllers/ChatController.php), made sender resolution null-safe (`$msg->user?->name ?? 'Team Member'`).
+    - Updated message query in `messages()` to retrieve latest records in chronological order (`latest('id')->take(100)->get()->reverse()->values()`).
+
+### 2. Multi-User LocalStorage Isolation & Channel Selection
+- **User-Scoped Local Storage Cache**:
+  - In [`resources/js/lib/chatStorage.ts`](file:///d:/jobmanagement/resources/js/lib/chatStorage.ts), isolated offline message cache by user ID (`hs_chat_u{userId}_messages_{channelId}`) to prevent cross-session cache poisoning on local development environments where admin and staff share a single browser origin.
+- **Smart Channel Selection & Inertia Deep Linking**:
+  - In [`resources/js/Components/ChatDrawer.tsx`](file:///d:/jobmanagement/resources/js/Components/ChatDrawer.tsx), prioritized channels with unread messages (`unread_count > 0`) or active notification targets (`initialChannelId`).
+  - In [`resources/js/Layouts/AppLayout.tsx`](file:///d:/jobmanagement/resources/js/Layouts/AppLayout.tsx), bonded `?open_chat={id}` auto-opening to Inertia URL state transitions (`[url]`).
+- **Pivot Timestamp Refresh in Real-Time Sync**:
+  - In [`app/Http/Controllers/ChatController.php`](file:///d:/jobmanagement/app/Http/Controllers/ChatController.php) `syncChannel`, added `$channel->load('members')` after updating pivot read position so `updated_seen_by` readers and message statuses never rely on stale in-memory collections.
+
+---
+
 ## [1.39.12] - 2026-10-18: Staff Authentication Normalization & Password Management Fixes
 
 ### 1. Root Cause Resolution for Staff Login Failures

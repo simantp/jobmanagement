@@ -19,10 +19,12 @@ export const chatStorage = {
     /**
      * Get cached messages for a channel so technicians can view history offline.
      */
-    getCachedMessages(channelId: number): ChatMessage[] {
+    getCachedMessages(channelId: number, userId?: number | null): ChatMessage[] {
         if (typeof window === 'undefined') return [];
         try {
-            const raw = localStorage.getItem(`${STORAGE_PREFIX}messages_${channelId}`);
+            const userKey = userId ? `${STORAGE_PREFIX}u${userId}_messages_${channelId}` : null;
+            const legacyKey = `${STORAGE_PREFIX}messages_${channelId}`;
+            const raw = (userKey ? localStorage.getItem(userKey) : null) || localStorage.getItem(legacyKey);
             if (!raw) return [];
             return JSON.parse(raw);
         } catch (e) {
@@ -34,12 +36,13 @@ export const chatStorage = {
     /**
      * Persist messages locally for instant offline availability.
      */
-    setCachedMessages(channelId: number, messages: ChatMessage[]): void {
+    setCachedMessages(channelId: number, messages: ChatMessage[], userId?: number | null): void {
         if (typeof window === 'undefined') return;
         try {
             // Keep recent 120 messages per channel to conserve localStorage
             const toStore = messages.slice(-120);
-            localStorage.setItem(`${STORAGE_PREFIX}messages_${channelId}`, JSON.stringify(toStore));
+            const userKey = userId ? `${STORAGE_PREFIX}u${userId}_messages_${channelId}` : `${STORAGE_PREFIX}messages_${channelId}`;
+            localStorage.setItem(userKey, JSON.stringify(toStore));
         } catch (e) {
             console.warn('Failed to cache chat messages:', e);
         }

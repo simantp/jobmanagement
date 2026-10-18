@@ -663,4 +663,39 @@ class GroupChatTest extends TestCase
             'type' => 'chat_mention',
         ]);
     }
+
+    public function test_messages_and_sync_load_cleanly_when_author_is_soft_deleted(): void
+    {
+        $author = User::factory()->create(['name' => 'Departed Member', 'role' => 'staff']);
+        $viewer = User::factory()->create(['name' => 'Active Staff', 'role' => 'staff']);
+
+        $channel = ChatChannel::create([
+            'name' => 'HSCreations General',
+            'slug' => 'hscreations-general-trash-test',
+            'type' => 'general',
+            'created_by' => $author->id,
+        ]);
+
+        $channel->members()->attach([$author->id, $viewer->id], ['last_read_at' => now()]);
+
+        $msg = ChatMessage::create([
+            'channel_id' => $channel->id,
+            'user_id' => $author->id,
+            'message' => 'Legacy message from user who might be deactivated later',
+        ]);
+
+        // Soft delete author
+        $author->delete();
+        $this->assertSoftDeleted('users', ['id' => $author->id]);
+
+        // Viewer fetches messages
+        $messagesResponse = $this->actingAs($viewer)->getJson(route('chat.messages', $channel->id));
+        $messagesResponse->assertOk()
+            ->assertJsonPath('messages.0.id', $msg->id)
+            ->assertJsonPath('messages.0.user.name', 'Departed Member');
+
+        // Viewer syncs channel
+        $syncResponse = $this->actingAs($viewer)->getJson(route('chat.sync', $channel->id).'?is_active_view=1');
+        $syncResponse->assertOk();
+    }
 }
