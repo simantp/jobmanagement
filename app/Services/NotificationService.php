@@ -8,6 +8,7 @@ use App\Models\ChatMessage;
 use App\Models\JobAttachment;
 use App\Models\JobNote;
 use App\Models\JobTicket;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -368,6 +369,87 @@ class NotificationService
                 'data' => [
                     'assignee_id' => $assignee->id,
                     'job_number' => $job->job_number,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Notify when a site measurement task is assigned to an individual staff, group of staff, or team crew.
+     *
+     * @param  list<User>  $assignedStaffMembers
+     */
+    public static function notifyMeasurementTaskAssigned(
+        JobTicket $job,
+        array $assignedStaffMembers,
+        ?Team $team,
+        User $actor,
+        ?string $instructions = null
+    ): void {
+        $actionUrl = route('jobs.show', $job->id);
+        $locationText = $job->location ? " at {$job->location}" : '';
+        $instructionSnippet = $instructions ? "\nNotes: ".Str::limit($instructions, 80) : '';
+
+        $notifiedIds = [];
+
+        foreach ($assignedStaffMembers as $staff) {
+            $staffId = $staff instanceof User ? $staff->id : (int) $staff;
+            $staffModel = $staff instanceof User ? $staff : User::find($staffId);
+            if (! $staffModel) {
+                continue;
+            }
+
+            $message = $team
+                ? "{$actor->name} assigned your crew '{$team->name}' to conduct site measurement for #{$job->job_number} ({$job->client_name}){$locationText}.{$instructionSnippet}"
+                : "{$actor->name} assigned you to conduct site measurement for #{$job->job_number} ({$job->client_name}){$locationText}.{$instructionSnippet}";
+
+            AppNotification::create([
+                'user_id' => $staffModel->id,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'measurement_assigned',
+                'title' => "Measurement Task Assigned: #{$job->job_number}",
+                'message' => $message,
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'client_name' => $job->client_name,
+                    'location' => $job->location,
+                    'team_id' => $team?->id,
+                    'team_name' => $team?->name,
+                    'instructions' => $instructions,
+                ],
+            ]);
+
+            $notifiedIds[] = $staffModel->id;
+        }
+
+        // Also notify administrators who are not the actor and not already notified as assignees
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->where('id', '!=', $actor->id)
+            ->whereNotIn('id', $notifiedIds)
+            ->pluck('id');
+
+        $targetSummary = $team
+            ? "team '{$team->name}'"
+            : (count($assignedStaffMembers) === 1
+                ? (reset($assignedStaffMembers)->name ?? 'staff')
+                : count($assignedStaffMembers).' staff members');
+
+        foreach ($adminIds as $adminId) {
+            AppNotification::create([
+                'user_id' => $adminId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'measurement_assigned',
+                'title' => "Site Measurement Assigned: #{$job->job_number}",
+                'message' => "{$actor->name} assigned site measurement for #{$job->job_number} ({$job->client_name}) to {$targetSummary}.",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'client_name' => $job->client_name,
+                    'team_id' => $team?->id,
                 ],
             ]);
         }

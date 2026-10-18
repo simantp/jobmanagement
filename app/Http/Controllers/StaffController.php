@@ -95,9 +95,11 @@ class StaffController extends Controller
             'password' => ['required', 'string', Rules\Password::min(8)],
             'role' => 'nullable|in:admin,staff',
             'department' => 'nullable|string|max:255',
-            'phone' => 'nullable|string|max:50',
+            'phone' => 'required|string|max:50',
             'permissions' => 'nullable|array',
             'permissions.*' => 'string',
+        ], [
+            'phone.required' => 'The phone number is compulsory.',
         ]);
 
         $role = $request->input('role', 'staff');
@@ -172,13 +174,15 @@ class StaffController extends Controller
             'email' => 'required|string|lowercase|email|max:255|unique:users,email,'.$user->id,
             'role' => 'required|in:admin,staff',
             'department' => 'nullable|string|max:255',
-            'phone' => 'nullable|string|max:50',
+            'phone' => 'required|string|max:50',
             'password' => ['nullable', 'string', Rules\Password::min(8)],
             'permissions' => 'nullable|array',
             'permissions.*' => 'string',
             'is_active' => 'nullable|boolean',
             'avatar' => 'nullable|image|mimes:jpeg,png,jpg,webp,gif|max:5120',
             'remove_avatar' => 'nullable|boolean',
+        ], [
+            'phone.required' => 'The phone number is compulsory.',
         ]);
 
         $data = [

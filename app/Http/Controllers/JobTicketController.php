@@ -240,9 +240,12 @@ class JobTicketController extends Controller
         }
 
         $job->load([
-            'assignedUser:id,name,email,department,phone',
-            'team.leader:id,name,email,department',
-            'team.members:id,name,email,department',
+            'assignedUser:id,name,email,department,phone,avatar',
+            'team.leader:id,name,email,department,avatar',
+            'team.members:id,name,email,department,avatar',
+            'measurementTeam.leader:id,name,email,department,avatar',
+            'measurementTeam.members:id,name,email,department,avatar',
+            'measurementAssignedBy:id,name,email,avatar',
             'creator:id,name,email,role',
             'attachments.user:id,name',
             'currentStage',
@@ -268,12 +271,12 @@ class JobTicketController extends Controller
         ]);
 
         $staffMembers = User::where('is_active', true)
-            ->select('id', 'name', 'email', 'role', 'department')
+            ->select('id', 'name', 'email', 'role', 'department', 'avatar', 'phone')
             ->orderBy('name')
             ->get();
 
         $workflowStages = WorkflowStage::active()->get();
-        $teams = Team::where('is_active', true)->with(['leader:id,name', 'members:id,name'])->get();
+        $teams = Team::where('is_active', true)->with(['leader:id,name,avatar,department', 'members:id,name,avatar,department'])->get();
 
         return Inertia::render('Jobs/Show', [
             'job' => $job,
@@ -408,6 +411,16 @@ class JobTicketController extends Controller
             'measurement_staff_id' => 'nullable|exists:users,id',
             'measurement_date' => 'nullable|date',
             'measurement_notes' => 'nullable|string|max:1000',
+            'measurement_assigned_type' => 'nullable|in:staff,group,team',
+            'assign_measurement_staff_id' => 'nullable|exists:users,id',
+            'assign_measurement_staff_ids' => 'nullable|array',
+            'assign_measurement_staff_ids.*' => 'exists:users,id',
+            'measurement_staff_ids' => 'nullable|array',
+            'measurement_staff_ids.*' => 'exists:users,id',
+            'assign_measurement_team_id' => 'nullable|exists:teams,id',
+            'measurement_team_id' => 'nullable|exists:teams,id',
+            'assign_measurement_instructions' => 'nullable|string|max:1000',
+            'measurement_instructions' => 'nullable|string|max:1000',
         ]);
 
         $stage = WorkflowStage::findOrFail($validated['stage_id']);
@@ -523,9 +536,19 @@ class JobTicketController extends Controller
             : null;
 
         if ($hoursSpent) {
-            $staffId = ! empty($validated['measurement_staff_id'])
-                ? (int) $validated['measurement_staff_id']
-                : ($job->assigned_to ?: $user->id);
+            $assignedMeasurementStaffId = null;
+            if (! empty($job->measurement_staff_ids) && is_array($job->measurement_staff_ids) && count($job->measurement_staff_ids) > 0) {
+                $assignedMeasurementStaffId = (int) $job->measurement_staff_ids[0];
+            } elseif ($job->measurementTeam?->leader_id) {
+                $assignedMeasurementStaffId = (int) $job->measurementTeam->leader_id;
+            } elseif ($job->measurementTeam && $job->measurementTeam->members()->exists()) {
+                $assignedMeasurementStaffId = (int) $job->measurementTeam->members()->first()->id;
+            }
+
+            $staffId = $assignedMeasurementStaffId
+                ?: (! empty($validated['measurement_staff_id'])
+                    ? (int) $validated['measurement_staff_id']
+                    : ($job->assigned_to ?: $user->id));
 
             $staffMember = User::find($staffId);
             $measurementDate = ! empty($validated['measurement_date'])
@@ -565,12 +588,28 @@ class JobTicketController extends Controller
             $fileCount = $designProof->files()->count();
             $content .= "\nCreated Design Proof #{$designProof->proof_number} ({$fileCount} file(s) attached).\nClient Review Portal: {$designProof->public_url}";
         }
+        $measurementAssignmentDesc = null;
+        if (! empty($validated['measurement_assigned_type'])) {
+            $staffIds = $validated['assign_measurement_staff_ids'] ?? ($validated['measurement_staff_ids'] ?? null);
+            $staffId = $validated['assign_measurement_staff_id'] ?? ($staffIds[0] ?? null);
+            $measurementAssignmentDesc = $this->handleMeasurementAssignment($job, $user, [
+                'assignment_type' => $validated['measurement_assigned_type'],
+                'staff_id' => $staffId,
+                'staff_ids' => $staffIds,
+                'team_id' => $validated['assign_measurement_team_id'] ?? ($validated['measurement_team_id'] ?? null),
+                'instructions' => $validated['assign_measurement_instructions'] ?? ($validated['measurement_instructions'] ?? null),
+            ]);
+        }
+
         if ($measurementLog) {
             $staffName = $staffMember?->name ?: $user->name;
             $content .= "\nField measurement recorded: {$hoursSpent} hrs on site by {$staffName} on {$measurementDate}.";
             if ($measNotes) {
                 $content .= "\nMeasurement Notes: {$measNotes}";
             }
+        }
+        if ($measurementAssignmentDesc) {
+            $content .= "\nSite measurement task assigned to {$measurementAssignmentDesc}.";
         }
         if ($emailSent) {
             $content .= "\nClient notification email dispatched to {$validated['recipient_email']}.";
@@ -594,11 +633,374 @@ class JobTicketController extends Controller
         if ($measurementLog) {
             $successMsg .= " Recorded {$hoursSpent} hrs of field measurement time.";
         }
+        if ($measurementAssignmentDesc) {
+            $successMsg .= " Site measurement assigned to {$measurementAssignmentDesc}.";
+        }
         if ($emailSent) {
             $successMsg .= " Client notification email sent to {$validated['recipient_email']}.";
         }
 
         return redirect()->back()->with('success', $successMsg);
+    }
+
+    /**
+     * Assign site measurement task to an individual staff, group of staff, or team crew.
+     */
+    public function assignMeasurement(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasPermission('jobs.edit') || $user->hasPermission('workflow.change_stage'),
+            403,
+            'You do not have permission to assign measurement tasks.'
+        );
+
+        // Normalize request payload if measurement_assigned_* naming convention is supplied
+        if (! $request->has('assignment_type') && $request->has('measurement_assigned_type')) {
+            $request->merge(['assignment_type' => $request->input('measurement_assigned_type')]);
+        }
+        if (! $request->has('staff_id') && $request->has('measurement_staff_id')) {
+            $request->merge(['staff_id' => $request->input('measurement_staff_id')]);
+        }
+        if (! $request->has('staff_id') && $request->has('measurement_staff_ids') && is_array($request->input('measurement_staff_ids')) && count($request->input('measurement_staff_ids')) === 1) {
+            $request->merge(['staff_id' => $request->input('measurement_staff_ids')[0]]);
+        }
+        if (! $request->has('staff_ids') && $request->has('measurement_staff_ids')) {
+            $request->merge(['staff_ids' => $request->input('measurement_staff_ids')]);
+        }
+        if (! $request->has('team_id') && $request->has('measurement_team_id')) {
+            $request->merge(['team_id' => $request->input('measurement_team_id')]);
+        }
+
+        $validated = $request->validate([
+            'assignment_type' => 'required|in:staff,group,team',
+            'staff_id' => 'nullable|required_if:assignment_type,staff|exists:users,id',
+            'staff_ids' => 'nullable|required_if:assignment_type,group|array|min:1',
+            'staff_ids.*' => 'exists:users,id',
+            'team_id' => 'nullable|required_if:assignment_type,team|exists:teams,id',
+            'instructions' => 'nullable|string|max:1000',
+        ]);
+
+        $targetDescription = $this->handleMeasurementAssignment($job, $user, $validated);
+
+        return redirect()->back()->with('success', "Site measurement task successfully assigned to {$targetDescription}. Staff portal notifications dispatched.");
+    }
+
+    /**
+     * Process measurement task assignment, log timeline entry, and dispatch portal notifications.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function handleMeasurementAssignment(JobTicket $job, User $actor, array $data): string
+    {
+        $assignmentType = $data['assignment_type'];
+        $instructions = ! empty($data['instructions']) ? trim($data['instructions']) : null;
+        $team = null;
+        $assignedStaffModels = [];
+        $targetDescription = '';
+        $teamId = null;
+
+        if ($assignmentType === 'staff') {
+            $staff = User::findOrFail($data['staff_id']);
+            $staffIds = [$staff->id];
+            $assignedStaffModels = [$staff];
+            $targetDescription = $staff->name;
+        } elseif ($assignmentType === 'group') {
+            $staffIds = array_values(array_unique(array_map('intval', (array) ($data['staff_ids'] ?? []))));
+            $assignedStaffModels = User::whereIn('id', $staffIds)->get()->all();
+            $targetDescription = collect($assignedStaffModels)->pluck('name')->implode(', ');
+        } elseif ($assignmentType === 'team') {
+            $team = Team::with(['leader', 'members'])->findOrFail($data['team_id']);
+            $teamId = $team->id;
+            $memberIds = $team->members->pluck('id')->all();
+            if ($team->leader_id && ! in_array($team->leader_id, $memberIds, true)) {
+                $memberIds[] = $team->leader_id;
+            }
+            $staffIds = array_values(array_unique($memberIds));
+            $assignedStaffModels = User::whereIn('id', $staffIds)->get()->all();
+            $targetDescription = "team '{$team->name}'";
+            if (! empty($assignedStaffModels)) {
+                $targetDescription .= ' ('.collect($assignedStaffModels)->pluck('name')->implode(', ').')';
+            }
+        } else {
+            $staffIds = [];
+        }
+
+        $job->update([
+            'measurement_assigned_type' => $assignmentType,
+            'measurement_staff_ids' => $staffIds,
+            'measurement_team_id' => $teamId,
+            'measurement_assigned_at' => now(),
+            'measurement_assigned_by' => $actor->id,
+            'measurement_instructions' => $instructions,
+        ]);
+
+        if (empty($job->assigned_to) && ! empty($staffIds)) {
+            $job->update(['assigned_to' => $staffIds[0]]);
+        }
+
+        if ($teamId && empty($job->team_id)) {
+            $job->update(['team_id' => $teamId]);
+        }
+
+        $noteContent = "Site measurement task assigned to {$targetDescription} by {$actor->name}.";
+        if ($instructions) {
+            $noteContent .= "\nSite Instructions: {$instructions}";
+        }
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $actor->id,
+            'content' => $noteContent,
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyMeasurementTaskAssigned(
+            $job,
+            $assignedStaffModels,
+            $team,
+            $actor,
+            $instructions
+        );
+
+        return $targetDescription;
+    }
+
+    /**
+     * Complete On-Site phase: upload site images, log note, record field measurement duration,
+     * and transition the job to 'Measurement Completed'.
+     */
+    public function completeOnSite(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasPermission('measurements.complete_on_site') || $user->hasPermission('workflow.change_stage') || $user->hasPermission('notes.create'),
+            403,
+            'You do not have permission to complete the on-site measurement phase.'
+        );
+
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:3000',
+            'photos' => 'nullable|array',
+            'photos.*' => 'nullable|file|mimes:jpeg,jpg,png,webp,heic,heif,pdf|max:25600',
+            'measurement_hours' => 'required|numeric|min:0.01|max:999.99',
+            'measurement_staff_id' => 'nullable|exists:users,id',
+            'measurement_date' => 'nullable|date',
+            'confirmed' => 'nullable|boolean',
+            'confirmed_by_name' => 'nullable|string|max:255',
+            'send_email' => 'nullable|boolean',
+            'recipient_email' => 'nullable|required_if:send_email,true|email|max:255',
+            'recipient_name' => 'nullable|string|max:255',
+            'email_subject' => 'nullable|required_if:send_email,true|string|max:255',
+            'email_body' => 'nullable|required_if:send_email,true|string',
+        ], [
+            'measurement_hours.required' => 'On-site labor time is compulsory. Please record the hours spent on site.',
+            'measurement_hours.min' => 'On-site labor time must be at least 0.01 hours.',
+        ]);
+
+        $hasPhotos = $request->hasFile('photos');
+        $hasExistingPhotos = $job->attachments()->where(function ($q): void {
+            $q->where('file_type', 'photo')
+                ->orWhereNull('file_type');
+        })->exists();
+
+        if (! $hasPhotos && ! $hasExistingPhotos) {
+            return redirect()->back()
+                ->withErrors(['photos' => 'Site photos are compulsory. Please snap or upload at least one site photo before completing.'])
+                ->withInput();
+        }
+
+        if ($hasPhotos) {
+            abort_unless($user->hasPermission('photos.upload'), 403, 'You do not have permission to upload photos.');
+        }
+
+        $rawNote = isset($validated['note']) ? trim((string) $validated['note']) : '';
+
+        // 1. Locate the target "Measurement Completed" stage
+        $targetStage = WorkflowStage::where('slug', 'measurement-completed')
+            ->orWhere('id', 3)
+            ->orWhere('name', 'like', '%Measurement Completed%')
+            ->first();
+
+        abort_if(! $targetStage, 500, 'Measurement Completed workflow stage not found.');
+
+        $oldStage = $job->currentStage;
+        $oldStageName = $oldStage ? $oldStage->name : 'On Site';
+
+        // 2. Upload photos and create JobAttachments
+        $photoCount = 0;
+        $firstAttachment = null;
+        $photoAttachments = [];
+
+        if ($hasPhotos) {
+            $photoFiles = $request->file('photos');
+            if (! is_array($photoFiles)) {
+                $photoFiles = [$photoFiles];
+            }
+            $photoCount = count($photoFiles);
+
+            foreach ($photoFiles as $photoFile) {
+                if ($photoFile && $photoFile->isValid()) {
+                    $path = MediaStorageService::storePublicFile($photoFile, 'job_photos');
+                    $attachment = JobAttachment::create([
+                        'job_ticket_id' => $job->id,
+                        'user_id' => $user->id,
+                        'file_path' => $path,
+                        'file_name' => $photoFile->getClientOriginalName(),
+                        'file_type' => 'photo',
+                        'file_size' => $photoFile->getSize(),
+                    ]);
+                    $photoAttachments[] = $attachment;
+                    if (! $firstAttachment) {
+                        $firstAttachment = $attachment;
+                    }
+                }
+            }
+        }
+
+        // 3. Optional client email dispatch
+        $emailSent = false;
+        if (! empty($validated['send_email']) && ! empty($validated['recipient_email'])) {
+            $recipientEmail = $validated['recipient_email'];
+            $recipientName = $validated['recipient_name'] ?? ($job->contact_person || $job->client_name);
+            $subject = $validated['email_subject'] ?? "Site Survey & Measurement Completed: Job #{$job->job_number} - HS Creations";
+            $messageBody = $validated['email_body'] ?? "We are pleased to inform you that our technicians have completed the on-site survey and measurements for your job #{$job->job_number} ({$job->title}).";
+            $confirmedByName = $validated['confirmed_by_name'] ?? $user->name;
+
+            try {
+                Mail::to($recipientEmail)->send(new JobStageUpdatedMail(
+                    $job,
+                    $targetStage,
+                    $subject,
+                    $messageBody,
+                    $confirmedByName,
+                    null
+                ));
+
+                JobStageEmail::create([
+                    'job_ticket_id' => $job->id,
+                    'workflow_stage_id' => $targetStage->id,
+                    'email_type' => 'stage_update',
+                    'sent_by' => $user->id,
+                    'recipient_email' => $recipientEmail,
+                    'recipient_name' => $recipientName,
+                    'subject' => $subject,
+                    'body_content' => $messageBody,
+                    'sent_at' => now(),
+                    'status' => 'sent',
+                ]);
+
+                $emailSent = true;
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        // 3. Compose comprehensive timeline note
+        $noteContent = "Completed on-site measurement and survey by {$user->name}.";
+        if ($photoCount > 0) {
+            $noteContent .= "\nUploaded {$photoCount} on-site photo(s).";
+        }
+        if (! empty($rawNote)) {
+            $noteContent .= "\n\nOn-Site Notes:\n{$rawNote}";
+        }
+
+        // 4. Record field measurement duration if supplied
+        $hoursSpent = null;
+        if (! empty($validated['measurement_hours']) && (float) $validated['measurement_hours'] > 0) {
+            $hoursSpent = (float) $validated['measurement_hours'];
+
+            $assignedMeasurementStaffId = null;
+            if (! empty($job->measurement_staff_ids) && is_array($job->measurement_staff_ids) && count($job->measurement_staff_ids) > 0) {
+                $assignedMeasurementStaffId = (int) $job->measurement_staff_ids[0];
+            } elseif ($job->measurementTeam?->leader_id) {
+                $assignedMeasurementStaffId = (int) $job->measurementTeam->leader_id;
+            } elseif ($job->measurementTeam && $job->measurementTeam->members()->exists()) {
+                $assignedMeasurementStaffId = (int) $job->measurementTeam->members()->first()->id;
+            }
+
+            $staffId = $assignedMeasurementStaffId
+                ?: (! empty($validated['measurement_staff_id'])
+                    ? (int) $validated['measurement_staff_id']
+                    : ($job->assigned_to ?: $user->id));
+
+            $measDate = ! empty($validated['measurement_date']) ? $validated['measurement_date'] : now()->toDateString();
+
+            JobMeasurementLog::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $user->id,
+                'staff_id' => $staffId,
+                'hours_spent' => $hoursSpent,
+                'measurement_date' => $measDate,
+                'notes' => $rawNote ?: 'On-site survey completed.',
+                'stage_from_id' => $job->current_stage_id,
+                'stage_to_id' => $targetStage->id,
+            ]);
+
+            $job->increment('actual_hours', $hoursSpent);
+
+            $staffModel = User::find($staffId);
+            $staffName = $staffModel?->name ?: $user->name;
+            $noteContent .= "\nField time logged: {$hoursSpent} hrs on site by {$staffName}.";
+        }
+
+        // 5. Create timeline note and link attachments
+        $timelineNote = JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $user->id,
+            'content' => $noteContent,
+            'type' => 'status_change',
+        ]);
+
+        foreach ($photoAttachments as $attachment) {
+            $attachment->update(['job_note_id' => $timelineNote->id]);
+        }
+
+        // 6. Transition stage to "Measurement Completed"
+        $job->transitionToStage($targetStage, $user->id, $rawNote ?: 'On-site visit completed.');
+
+        // 7. Dispatch notifications
+        if ($photoCount > 0) {
+            NotificationService::notifyPhotoUploaded($job, $user, $photoCount, $firstAttachment);
+        }
+        NotificationService::notifyStageChanged($job, $user, $oldStageName, $targetStage->name);
+
+        $successMessage = "On-site survey finished! {$photoCount} photo(s) saved, and job moved to '{$targetStage->name}'.";
+
+        return redirect()->back()->with('success', $successMessage);
+    }
+
+    /**
+     * Reopen or redo on-site survey (Admin only).
+     * Transitions the job back to the 'On Site' workflow stage.
+     */
+    public function redoOnSite(Request $request, JobTicket $job): RedirectResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403, 'Only administrators can reopen or redo the site survey.');
+
+        $onSiteStage = WorkflowStage::where('slug', 'on-site')
+            ->orWhere('name', 'like', '%On Site%')
+            ->first();
+
+        abort_if(! $onSiteStage, 500, 'On Site workflow stage not found.');
+
+        $oldStage = $job->currentStage;
+        $oldStageName = $oldStage ? $oldStage->name : 'Measurement Completed';
+
+        $job->update([
+            'current_stage_id' => $onSiteStage->id,
+        ]);
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $request->user()->id,
+            'content' => "Site survey reopened / redo initiated by Admin {$request->user()->name}. Stage returned to '{$onSiteStage->name}'.",
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyStageChanged($job, $request->user(), $oldStageName, $onSiteStage->name);
+
+        return redirect()->back()->with('success', "Site survey reopened. Job returned to '{$onSiteStage->name}'.");
     }
 
     /**

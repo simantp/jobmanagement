@@ -21,6 +21,7 @@ import {
     Clock,
     RefreshCw,
     AtSign,
+    Compass,
 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
@@ -148,6 +149,8 @@ export default function NotificationsIndex({
                 return <CircleHelp className="h-4 w-4 text-amber-500" />;
             case 'job_assigned':
                 return <UserCheck className="h-4 w-4 text-blue-500" />;
+            case 'measurement_assigned':
+                return <Compass className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />;
             case 'lead_converted':
                 return <Sparkles className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />;
             default:
@@ -166,6 +169,7 @@ export default function NotificationsIndex({
 
     const typeOptions = [
         { label: 'All Activities', value: 'all' },
+        { label: 'Measurement Tasks', value: 'measurement_assigned' },
         { label: 'Mentions & Tags (@)', value: 'staff_mentioned' },
         { label: 'Notes & Comments', value: 'note_added' },
         { label: 'Workflow Stages', value: 'stage_changed' },

@@ -2,6 +2,175 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.5] - 2026-10-18: Consistent Measurement Task Staff Attribution & Total Elapsed Hours/Days Metric
+
+### 1. Consistent Site Measurement Assigned Staff Attribution in Field Measurement Records
+- **Resolved Assignment Discrepancy**:
+  - In [`JobTicketController.php@completeOnSite`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php) and [`JobTicketController.php@updateStage`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), prioritized `$job->measurement_staff_ids` and `$job->measurement_team_id` when attributing `$staffId` on newly created `job_measurement_logs`.
+  - In [`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx), updated `defaultStaffId` to prioritize `assignedMeasurementStaffId` over general `job.assigned_to`.
+  - In [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), added `getMeasurementRecordStaff` helper to the "Field Measurement Records" card to consistently display the assigned technician, group of staff, or team crew, while displaying `(Logged by X)` if confirmed by an administrator.
+
+### 2. Dual Hours & Days Metric for Total Elapsed in Workflow Stage Transition History
+- In [`JobStageHistoryTable.tsx`](file:///d:/jobmanagement/resources/js/Components/JobStageHistoryTable.tsx), updated the "Total Elapsed" badge in the table header to calculate and display both hours and days:
+  - Formatted as `Total Elapsed: X.XX hrs (Y.YY days)` (e.g. `36.50 hrs (1.52 days)`).
+  - Updated fallback creation row and section subtitle to reflect dual hours and days telemetry.
+
+### 3. Automated Tests & Quality Assurance
+- Added `test_complete_on_site_attributes_measurement_log_to_assigned_measurement_staff` in [`MeasurementAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementAssignmentTest.php).
+- Formatted with Laravel Pint.
+- All 214 automated tests passing with 0 failures (`php.exe artisan test`).
+
+## [1.39.4] - 2026-10-18: Stage-Gated On-Site Visibility, Compulsory Labor Time & Site Photos, Compulsory Staff Phone, and Workflow Duties & Permissions
+
+### 1. Stage-Gated Visibility for On-Site Survey Section
+- In [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), the "Active On-Site Survey & Measurements" section is now completely hidden before the job enters the `On Site` workflow stage (hidden during `Lead` and `Measurement Required` stages).
+- Once the job reaches the `On Site` stage, the section becomes available and persists in subsequent stages as an accordion for dimensional record reviews and admin re-surveys.
+
+### 2. Strictly Compulsory On-Site Labor Time & Confirmed Photos
+- **Backend & Frontend Compulsory Enforcement**:
+  - In [`JobTicketController.php@completeOnSite`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), made `measurement_hours` strictly required (`'required|numeric|min:0.01|max:999.99'`).
+  - Added server-side validation requiring that at least one photo is either staged in the current submission (`$request->hasFile('photos')`) or already exists as a confirmed photo on the job ticket (`$job->attachments()->where('file_type', 'photo')->exists()`).
+  - In [`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx), added frontend validation on both modal open and submission to prevent empty hours or zero photos with descriptive warning messages.
+  - Added visual `<span className="text-red-500 font-bold">*</span> (Compulsory)` indicators to both section labels.
+
+### 3. Compulsory Phone Number for Staff Management & Registration
+- Updated staff creation and updates in [`StaffController.php`](file:///d:/jobmanagement/app/Http/Controllers/StaffController.php) (`'phone' => 'required|string|max:50'`).
+- Updated registration in [`RegisteredUserController.php`](file:///d:/jobmanagement/app/Http/Controllers/Auth/RegisteredUserController.php) (`'phone' => 'required|string|max:50'`) and [`Register.tsx`](file:///d:/jobmanagement/resources/js/Pages/Auth/Register.tsx).
+- Added compulsory indicators, required attributes, and phone inputs to staff creation/edit modals and detail view in [`Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Staff/Index.tsx) and [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Staff/Show.tsx).
+
+### 4. Extended Workflow Duties & Permissions
+- In [`User.php`](file:///d:/jobmanagement/app/Models/User.php), added new granular permissions:
+  - `measurements.assign`: Assign field measurement tasks to staff or teams.
+  - `measurements.complete_on_site`: Submit on-site survey measurements, photos, and labor hours.
+  - `measurements.redo`: Reopen survey back to On Site stage (admin-only).
+  - `design.manage`: Upload and manage proofs and CAD drawings.
+  - `teams.manage`: Create and manage fabrication and survey teams.
+  - `clients.manage`: Create and update client directories.
+- In [`permissions.ts`](file:///d:/jobmanagement/resources/js/lib/permissions.ts), added helper functions: `canAssignMeasurements`, `canCompleteOnSite`, `canManageDesignProofs`, `canManageTeams`, and `canManageClients`.
+
+### 5. Automated Tests & Quality Assurance
+- Expanded [`MeasurementAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementAssignmentTest.php) and [`StaffManagementTest.php`](file:///d:/jobmanagement/tests/Feature/StaffManagementTest.php).
+- Formatted with Laravel Pint.
+- All 213 automated tests passing with 0 failures (`php.exe artisan test`).
+
+## [1.39.3] - 2026-10-18: On-Site Survey Default-Closed Accordion, In-Section Photo Lightbox, Admin Photo Deletion & Redo Workflow
+
+### 1. Default-Closed Accordion Layout
+- In [`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx), initialized accordion state to `false` (default closed across all workflow stages). Users can expand or collapse the section at will.
+
+### 2. In-Section Photo Lightbox & Admin-Only Deletion
+- **In-Section Photo Viewer**:
+  - Displays confirmed uploaded site photos for the job directly inside the accordion section.
+  - Clicking any thumbnail opens the high-resolution [`PhotoLightbox`](file:///d:/jobmanagement/resources/js/Components/PhotoLightbox.tsx) directly from the section.
+- **Admin-Only Deletion Protection**:
+  - Staff members cannot delete confirmed site images. The delete (`X`) button is rendered strictly for administrators (`currentUser?.role === 'admin'`).
+  - Staged (unconfirmed) local photos can still be removed from the upload queue prior to stage confirmation.
+
+### 3. Streamlined Labor Time & Stage Transition Controls
+- **Removed Assigned Staff from Labor Duration**:
+  - Removed assigned staff badge/dropdown from the on-site labor time box, leaving clean quick duration presets (`30m`, `45m`, `1.0h`, `1.5h`, `2.0h`, `3.0h`), custom hours, and date.
+- **Hidden Done Button on Completion**:
+  - The green "Done (Complete Stage)" button is strictly visible during the active `On Site` stage. Once the job transitions to `Measurement Completed` (or beyond), the "Done" button is automatically hidden.
+- **Admin-Only "Redo Site Survey" Button**:
+  - When the stage has advanced past `On Site`, a subtle inactive-styled button **"Redo site survey"** appears for administrators.
+  - Lights up with active borders and styling on hover. Clicking it prompts for confirmation, executes `POST /jobs/{job}/redo-on-site`, logs an audit status change note, and returns the work order back to `On Site` stage with the accordion expanded.
+
+### 4. Quality Assurance & Automated Tests
+- Added endpoint `POST /jobs/{job}/redo-on-site` in [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php) and [`routes/web.php`](file:///d:/jobmanagement/routes/web.php).
+- Expanded [`MeasurementAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementAssignmentTest.php) with tests for admin redo, staff forbidden redo, and admin-only attachment deletion.
+- All 210 automated tests passing with 0 failures (`php.exe artisan test`).
+
+## [1.39.2] - 2026-10-18: Measurement Stage Refinements & Accordion Survey with Client Email Modal
+
+### 1. Stage-Restricted Measurement Task Assignment
+- In [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), updated `MeasurementTaskAssignmentCard` visibility condition to strictly display **only when the job is in the "Measurement Required" stage**.
+
+### 2. Permanent Accordion Layout for On-Site Survey (`OnSiteMeasurementSection.tsx`)
+- **Always-Present Accordion Structure**:
+  - The "Active On-Site Survey & Measurements" section is now permanently present in accordion style across job stages, defaulting expanded when in the `On Site` stage and collapsible at any time.
+- **Removed Section Redundancies**:
+  - Removed internal location pill badge from the section header to prevent visual clutter.
+  - Removed technician dropdown selection from labor hours since staff assignment occurs in the preceding stage; replaced with an informative read-only badge indicating assigned personnel.
+
+### 3. Stage Completion Confirmation & Client Email Modal
+- **Completion Confirmation Modal**:
+  - Clicking **"Done (Complete Stage)"** opens an interactive confirmation dialog with authentication verification.
+  - Provides a toggle to send a stage completion notification email directly to the client (`send_email`).
+  - Pre-fills client recipient address, name, editable subject line, and an informative email body outlining the completion of survey dimensions.
+  - Automatically logs the dispatched email in `job_stage_emails` and transitions the job to `Measurement Completed`.
+
+### 4. Quality Assurance & Pint Formatting
+- Expanded [`MeasurementAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementAssignmentTest.php) to verify client email delivery and stage email logging.
+- All 208 automated tests passing with 0 failures (`php.exe artisan test`).
+
+## [1.39.1] - 2026-10-18: "On Site" Workflow Stage & Active Survey Media Capture
+
+### 1. New "On Site" Stage Sequenced After "Measurement Required"
+- **Database Migration & Canonical Schema**:
+  - Created migration `2026_10_17_235303_add_on_site_workflow_stage.php` inserting the `On Site` stage (`slug: 'on-site'`, `color: '#0284C7'`, `sort_order: 25`) directly between `Measurement Required` (20) and `Measurement Completed` (30).
+  - Updated canonical [`database/update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql) and mirrored to [`deploy_shared_hosting/update_schema_latest.sql`](file:///d:/jobmanagement/deploy_shared_hosting/update_schema_latest.sql).
+
+### 2. Active On-Site Media & Notes Card (`OnSiteMeasurementSection.tsx`)
+- **Direct Mobile Camera & Gallery Capture**:
+  - Integrated into [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx) directly below the workflow stage section when a job is in the **On Site** stage.
+  - Quick action buttons to trigger native mobile camera (`capture="environment"`) or browse local image files with instant thumbnail preview carousels and 1-tap delete controls.
+  - Dimension notes and technical specifications textarea for recording on-site findings.
+  - Optional field labor time tracking with quick presets (`30m`, `45m`, `1.0h`, `1.5h`, `2.0h`, `3.0h`) and technician assignment.
+- **1-Tap "Done" Completion Action**:
+  - Clicking **"Done (Move to Measurement Completed)"** submits photos, creates `JobAttachment` records, writes a detailed `status_change` entry to the timeline, logs labor hours, and automatically advances the job stage to **"Measurement Completed"**.
+  - Celebratory confetti and notifications dispatched to staff and administrators.
+
+### 3. Backend Endpoint & Quality Assurance
+- **Endpoint**:
+  - Added `POST /jobs/{job}/complete-on-site` route in [`routes/web.php`](file:///d:/jobmanagement/routes/web.php) mapped to `JobTicketController@completeOnSite`.
+- **Automated Tests**:
+  - Expanded [`MeasurementAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementAssignmentTest.php) to verify on-site photo upload, timeline note generation, measurement hour incrementing, and automatic transition to `Measurement Completed`.
+  - All 207 automated tests passing with 0 failures (`php.exe artisan test`).
+
+## [1.39.0] - 2026-10-18: Measurement Task Assignment & Staff Portal Notifications
+
+### 1. In-Stage Measurement Task Assignment
+- **Interactive Segmented Selector**:
+  - Implemented [`MeasurementTaskAssignmentCard.tsx`](file:///d:/jobmanagement/resources/js/Components/MeasurementTaskAssignmentCard.tsx) directly displayed when a job is in the "Measurement Required" stage (or upon advancing to it).
+  - Offers 3 assignment modes:
+    - **Individual Staff Member**: Fast dropdown select of any active technician or specialist.
+    - **Group of Staff**: Interactive multi-select chip and toggle list with counter badges for multi-technician site surveys.
+    - **Team Crew**: Team selection dropdown displaying team leader and active roster count, linking to the designated crew (`measurement_team_id`).
+  - Optional site instructions textarea ("*e.g. Bring laser distance meter, confirm structural wall clearance...*").
+  - Current assignment overview banner displaying assigned technician avatars, crew badge, assignment timestamp, assigner name, and site instructions.
+- **Workflow Stage Dropdown Modal Integration**:
+  - In [`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx), moving a job to "Measurement Required" allows direct task assignment and site instructions in the confirmation modal.
+  - Integrated into [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx) in the "Work Order Scope & Requirements" section.
+
+### 2. Portal Notifications & Real-Time Alert Center
+- **Tailored Staff Portal Notifications**:
+  - In [`NotificationService.php`](file:///d:/jobmanagement/app/Services/NotificationService.php), implemented `NotificationService::notifyMeasurementTaskAssigned()`.
+  - Dispatches in-app `AppNotification` records (`type: 'measurement_assigned'`) to all assigned individual staff, each member of a staff group, and all active team crew members & crew leaders.
+  - Notification messages include client name, job number, site location, team name, and specific site instructions.
+  - Generates awareness notifications for company administrators.
+- **Notification Center & Notifications Index**:
+  - Added `Compass` icon and `#22396F` / `#FCF1D0` brand styling for `measurement_assigned` in [`NotificationCenter.tsx`](file:///d:/jobmanagement/resources/js/Components/NotificationCenter.tsx) and [`Notifications/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Notifications/Index.tsx).
+  - Added "Measurement Tasks" filter option to the notification type filter dropdown.
+
+### 3. Backend Architecture, Database & Schema
+- **Database Schema Upgrades**:
+  - Created migration `2026_10_18_060000_add_measurement_task_assignment_to_job_tickets_table.php` adding `measurement_assigned_type`, `measurement_staff_ids`, `measurement_team_id`, `measurement_assigned_at`, `measurement_assigned_by`, and `measurement_instructions` to `job_tickets`.
+  - Updated canonical [`database/update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql) and mirrored to [`deploy_shared_hosting/update_schema_latest.sql`](file:///d:/jobmanagement/deploy_shared_hosting/update_schema_latest.sql).
+- **Controller & Routes**:
+  - Added `POST /jobs/{job}/assign-measurement` route in [`routes/web.php`](file:///d:/jobmanagement/routes/web.php).
+  - In [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), implemented `assignMeasurement()` and unified helper `handleMeasurementAssignment()`.
+  - Automatic `JobNote` (type `status_change`) logged to the job activity audit timeline.
+
+### 4. Quality Assurance & Testing
+- Created feature test suite [`MeasurementAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/MeasurementAssignmentTest.php) verifying:
+  - Individual staff measurement assignment and portal notifications.
+  - Group staff measurement assignment and portal notifications.
+  - Team crew measurement assignment to all crew members and leader.
+  - Workflow stage transition assignment.
+  - Strict authorization checks (unauthorized users cannot assign).
+- All 206 automated tests passing with 0 failures (`php.exe artisan test`).
+- Code formatted with Laravel Pint (`pint app database routes tests`).
+
 ## [1.38.6] - 2026-10-14: Consolidated Master Database Schema (`update_schema_latest.sql`)
 
 ### Single Canonical Database Migration Script

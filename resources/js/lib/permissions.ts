@@ -60,3 +60,24 @@ export function canCreateNotes(user: User | null | undefined): boolean {
 export function canManageLeads(user: User | null | undefined): boolean {
     return hasPermission(user, 'leads.manage');
 }
+
+export function canAssignMeasurements(user: User | null | undefined): boolean {
+    return hasPermission(user, 'measurements.assign') || hasPermission(user, 'workflow.change_stage');
+}
+
+export function canCompleteOnSite(user: User | null | undefined): boolean {
+    return hasPermission(user, 'measurements.complete_on_site') || hasPermission(user, 'workflow.change_stage') || hasPermission(user, 'notes.create');
+}
+
+export function canManageDesignProofs(user: User | null | undefined): boolean {
+    return hasPermission(user, 'design.manage') || hasPermission(user, 'workflow.change_stage');
+}
+
+export function canManageTeams(user: User | null | undefined): boolean {
+    return hasPermission(user, 'teams.manage');
+}
+
+export function canManageClients(user: User | null | undefined): boolean {
+    return hasPermission(user, 'clients.manage');
+}
+

@@ -134,6 +134,36 @@ class User extends Authenticatable
             'group' => 'Timeline & Activity',
             'description' => 'Can log work updates, client comments, and record billable work hours',
         ],
+        'measurements.assign' => [
+            'key' => 'measurements.assign',
+            'label' => 'Assign Measurement Tasks',
+            'group' => 'Measurements & Site Survey',
+            'description' => 'Can assign site measurement surveys to technicians, staff groups, or team crews',
+        ],
+        'measurements.complete_on_site' => [
+            'key' => 'measurements.complete_on_site',
+            'label' => 'Complete On-Site Survey',
+            'group' => 'Measurements & Site Survey',
+            'description' => 'Can log compulsory site photos, record on-site labor hours, and advance to Measurement Completed',
+        ],
+        'design.manage' => [
+            'key' => 'design.manage',
+            'label' => 'Manage Design Proofs',
+            'group' => 'Design Desk & Artwork',
+            'description' => 'Can upload proof mockups, manage customer review links, and process design revisions',
+        ],
+        'teams.manage' => [
+            'key' => 'teams.manage',
+            'label' => 'Manage Teams & Crews',
+            'group' => 'Teams & Field Crews',
+            'description' => 'Can create work crews, assign crew leaders, and roster staff specialists',
+        ],
+        'clients.manage' => [
+            'key' => 'clients.manage',
+            'label' => 'Manage Client Accounts',
+            'group' => 'Clients & Accounts',
+            'description' => 'Can create and update client profiles, corporate contacts, and customer address records',
+        ],
     ];
 
     public const DEFAULT_STAFF_PERMISSIONS = [
@@ -145,6 +175,7 @@ class User extends Authenticatable
         'photos.upload',
         'materials.manage',
         'notes.create',
+        'measurements.complete_on_site',
     ];
 
     /**

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
-import { JobTicket, PageProps, User, WorkflowStage } from '@/types';
+import { JobTicket, PageProps, Team, User, WorkflowStage } from '@/types';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -31,6 +31,8 @@ import {
     Clock,
     Calendar,
     UserCheck,
+    Compass,
+    Users,
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -55,6 +57,7 @@ interface WorkflowStageDropdownProps {
     job: JobTicket;
     workflowStages?: WorkflowStage[];
     staffMembers?: User[];
+    teams?: Team[];
     className?: string;
     variant?: 'compact' | 'prominent';
 }
@@ -63,6 +66,7 @@ export function WorkflowStageDropdown({
     job,
     workflowStages = [],
     staffMembers = [],
+    teams = [],
     className = '',
     variant = 'compact',
 }: WorkflowStageDropdownProps) {
@@ -92,6 +96,23 @@ export function WorkflowStageDropdown({
     const [measurementStaffId, setMeasurementStaffId] = useState<string | number>('');
     const [measurementDate, setMeasurementDate] = useState(new Date().toISOString().split('T')[0]);
     const [measurementNotes, setMeasurementNotes] = useState('');
+
+    // Measurement Task Assignment when advancing to Measurement Required stage
+    const [assignMeasurementTask, setAssignMeasurementTask] = useState(false);
+    const [measurementAssignType, setMeasurementAssignType] = useState<'staff' | 'group' | 'team'>('staff');
+    const [measurementSelectedStaffId, setMeasurementSelectedStaffId] = useState<string>(
+        job.assigned_to ? String(job.assigned_to) : ''
+    );
+    const [measurementSelectedStaffIds, setMeasurementSelectedStaffIds] = useState<number[]>(
+        job.assigned_to ? [job.assigned_to] : []
+    );
+    const [measurementSelectedTeamId, setMeasurementSelectedTeamId] = useState<string>('');
+    const [measurementTaskInstructions, setMeasurementTaskInstructions] = useState('');
+
+    const isMeasurementRequiredStage =
+        pendingStage?.slug === 'measurement-required' ||
+        pendingStage?.id === 2 ||
+        Boolean(pendingStage?.name?.toLowerCase().includes('measurement required'));
 
     const isMeasurementCompletedStage =
         pendingStage?.slug === 'measurement-completed' ||
@@ -167,6 +188,38 @@ export function WorkflowStageDropdown({
             }
 
             if (
+                targetStage.slug === 'measurement-required' ||
+                targetStage.id === 2 ||
+                Boolean(targetStage.name?.toLowerCase().includes('measurement required'))
+            ) {
+                setAssignMeasurementTask(true);
+                setMeasurementAssignType(
+                    (job.measurement_assigned_type as 'staff' | 'group' | 'team') ||
+                        (job.measurement_team_id ? 'team' : 'staff')
+                );
+                setMeasurementSelectedStaffId(
+                    job.measurement_staff_ids?.[0]
+                        ? String(job.measurement_staff_ids[0])
+                        : job.assigned_to
+                        ? String(job.assigned_to)
+                        : ''
+                );
+                setMeasurementSelectedStaffIds(
+                    Array.isArray(job.measurement_staff_ids) && job.measurement_staff_ids.length > 0
+                        ? job.measurement_staff_ids
+                        : job.assigned_to
+                        ? [job.assigned_to]
+                        : []
+                );
+                setMeasurementSelectedTeamId(
+                    job.measurement_team_id ? String(job.measurement_team_id) : ''
+                );
+                setMeasurementTaskInstructions(job.measurement_instructions || '');
+            } else {
+                setAssignMeasurementTask(false);
+            }
+
+            if (
                 targetStage.slug === 'measurement-completed' ||
                 targetStage.id === 3 ||
                 Boolean(targetStage.name?.toLowerCase().includes('measurement completed'))
@@ -215,6 +268,12 @@ export function WorkflowStageDropdown({
         setMeasurementStaffId('');
         setMeasurementDate(new Date().toISOString().split('T')[0]);
         setMeasurementNotes('');
+        setAssignMeasurementTask(false);
+        setMeasurementAssignType('staff');
+        setMeasurementSelectedStaffId('');
+        setMeasurementSelectedStaffIds([]);
+        setMeasurementSelectedTeamId('');
+        setMeasurementTaskInstructions('');
         setConfirmed(false);
         setIsSubmitting(false);
         setSubmissionSuccess(false);
@@ -264,6 +323,27 @@ export function WorkflowStageDropdown({
             }
             if (measurementNotes) {
                 formData.append('measurement_notes', measurementNotes);
+            }
+        }
+
+        if (isMeasurementRequiredStage && assignMeasurementTask) {
+            formData.append('assign_measurement_task', '1');
+            formData.append('measurement_assigned_type', measurementAssignType);
+            if (measurementAssignType === 'staff') {
+                if (measurementSelectedStaffId) {
+                    formData.append('measurement_staff_ids[]', measurementSelectedStaffId);
+                }
+            } else if (measurementAssignType === 'group') {
+                measurementSelectedStaffIds.forEach((id) => {
+                    formData.append('measurement_staff_ids[]', String(id));
+                });
+            } else if (measurementAssignType === 'team') {
+                if (measurementSelectedTeamId) {
+                    formData.append('measurement_team_id', measurementSelectedTeamId);
+                }
+            }
+            if (measurementTaskInstructions) {
+                formData.append('measurement_instructions', measurementTaskInstructions);
             }
         }
 
@@ -610,6 +690,164 @@ export function WorkflowStageDropdown({
                                                 ))}
                                             </div>
                                         )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Measurement Task Assignment Section (Shown when advancing to Measurement Required) */}
+                            {isMeasurementRequiredStage && (
+                                <div className="p-4 sm:p-5 rounded-2xl bg-[#0D1C42]/10 border-2 border-[#22396F]/40 space-y-3.5">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-7 w-7 rounded-lg bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shrink-0">
+                                                <Compass className="h-4 w-4" />
+                                            </div>
+                                            <div>
+                                                <span className="text-xs font-bold text-foreground block">
+                                                    Assign Measurement Task
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground block">
+                                                    Notify individual staff, multiple staff, or a team crew on their portal
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#0D1C42] text-[#FCF1D0] border border-[#22396F] shrink-0">
+                                            Portal Alert
+                                        </span>
+                                    </div>
+
+                                    {/* Assignment Type Selector */}
+                                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-background border border-border/80">
+                                        <button
+                                            type="button"
+                                            onClick={() => setMeasurementAssignType('staff')}
+                                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                measurementAssignType === 'staff'
+                                                    ? 'bg-[#22396F] text-[#FCF1D0] shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <UserCheck className="h-3.5 w-3.5" />
+                                            <span>Individual Staff</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setMeasurementAssignType('group')}
+                                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                measurementAssignType === 'group'
+                                                    ? 'bg-[#22396F] text-[#FCF1D0] shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Users className="h-3.5 w-3.5" />
+                                            <span>Group of Staff</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setMeasurementAssignType('team')}
+                                            className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                measurementAssignType === 'team'
+                                                    ? 'bg-[#22396F] text-[#FCF1D0] shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Compass className="h-3.5 w-3.5" />
+                                            <span>Team Crew</span>
+                                        </button>
+                                    </div>
+
+                                    {/* Individual Staff Dropdown */}
+                                    {measurementAssignType === 'staff' && (
+                                        <div>
+                                            <Label htmlFor="workflow_measurement_staff_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                Select Individual Staff Member
+                                            </Label>
+                                            <select
+                                                id="workflow_measurement_staff_select"
+                                                value={measurementSelectedStaffId}
+                                                onChange={(e) => setMeasurementSelectedStaffId(e.target.value)}
+                                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+                                            >
+                                                <option value="">-- Choose Staff Member --</option>
+                                                {staffMembers.map((member) => (
+                                                    <option key={member.id} value={member.id}>
+                                                        {member.name} ({member.email})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Group of Staff Multi-select */}
+                                    {measurementAssignType === 'group' && (
+                                        <div>
+                                            <Label className="text-[11px] font-semibold text-muted-foreground block mb-1.5">
+                                                Select Staff Members ({measurementSelectedStaffIds.length} selected)
+                                            </Label>
+                                            <div className="max-h-36 overflow-y-auto rounded-xl border border-border/80 bg-background p-2 space-y-1">
+                                                {staffMembers.map((member) => {
+                                                    const isSelected = measurementSelectedStaffIds.includes(member.id);
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={member.id}
+                                                            onClick={() => {
+                                                                setMeasurementSelectedStaffIds((prev) =>
+                                                                    isSelected
+                                                                        ? prev.filter((id) => id !== member.id)
+                                                                        : [...prev, member.id]
+                                                                );
+                                                            }}
+                                                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left ${
+                                                                isSelected
+                                                                    ? 'bg-[#22396F] text-[#FCF1D0]'
+                                                                    : 'hover:bg-accent/40 text-foreground'
+                                                            }`}
+                                                        >
+                                                            <span className="font-semibold">{member.name}</span>
+                                                            {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Team Crew Dropdown */}
+                                    {measurementAssignType === 'team' && (
+                                        <div>
+                                            <Label htmlFor="workflow_measurement_team_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                Select Team Crew
+                                            </Label>
+                                            <select
+                                                id="workflow_measurement_team_select"
+                                                value={measurementSelectedTeamId}
+                                                onChange={(e) => setMeasurementSelectedTeamId(e.target.value)}
+                                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+                                            >
+                                                <option value="">-- Choose Team Crew --</option>
+                                                {teams.map((t) => (
+                                                    <option key={t.id} value={t.id}>
+                                                        {t.name} {t.leader ? `(Leader: ${t.leader.name})` : ''} - {t.members?.length || 0} crew members
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Measurement Instructions */}
+                                    <div>
+                                        <Label htmlFor="workflow_measurement_instructions" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                            Site Instructions / Requirements (Optional)
+                                        </Label>
+                                        <Textarea
+                                            id="workflow_measurement_instructions"
+                                            rows={2}
+                                            value={measurementTaskInstructions}
+                                            onChange={(e) => setMeasurementTaskInstructions(e.target.value)}
+                                            placeholder="e.g. Bring laser meter, confirm structural wall clearance, take before photos..."
+                                            className="text-xs rounded-xl resize-none"
+                                        />
                                     </div>
                                 </div>
                             )}

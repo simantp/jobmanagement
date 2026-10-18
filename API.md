@@ -134,6 +134,53 @@ Appends a field progress note, uploads on-site evidence photos, and/or increment
   - `additional_hours` (numeric, optional): Billable/actual hours to add (`min:0, max:24`).
   - `photos[]` (array of image files, optional): Attached photos up to 25MB each (`jpeg, jpg, png, webp, heic, heif, pdf`).
 
+### `POST /jobs/{job}/assign-measurement`
+Assigns the on-site measurement task to an individual staff member, group of staff, or team crew.
+- **Access**: Authenticated (`auth`, with `jobs.edit` or `workflow.change_stage` permission or admin)
+- **Payload**:
+  - `assignment_type` (string, required): `'staff' | 'group' | 'team'`
+  - `staff_id` (integer, optional): Required if `assignment_type === 'staff'`. User ID of the assigned staff member.
+  - `staff_ids` (array of integers, optional): Required if `assignment_type === 'group'`. Array of User IDs.
+  - `team_id` (integer, optional): Required if `assignment_type === 'team'`. Team ID of the assigned crew.
+  - `instructions` (string, optional): Specific site measurement instructions (up to 1000 characters).
+- **Responses**:
+  - `302 Redirect` back with flash success message.
+  - Emits in-app `AppNotification` records (`type: 'measurement_assigned'`) to assignees and admin notifications.
+  - Records a `JobNote` (type `'status_change'`) on the job timeline.
+
+### `POST /jobs/{job}/complete-on-site`
+Submits on-site measurement images and notes, logs labor time, verifies confirmation, optionally dispatches client notification email, and advances the job directly to the "Measurement Completed" workflow stage.
+- **Access**: Authenticated (`auth`, with `workflow.change_stage` or `notes.create` permission or admin)
+- **Content-Type**: `multipart/form-data`
+- **Payload**:
+  - `note` (string, optional): On-site survey findings and dimension specifications (up to 3000 characters).
+  - `photos[]` (array of image files, compulsory if no existing site photos on job): Photos taken from camera or uploaded from gallery up to 25MB each (`jpeg, jpg, png, webp, heic, heif, pdf`). Must have at least 1 photo either staged or already confirmed on job.
+  - `measurement_hours` (numeric, required): Decimal labor hours spent on site (`min:0.01, max:999.99`). Compulsory.
+  - `measurement_staff_id` (integer, optional): User ID of the technician who measured on site (defaults to assigned technician).
+  - `measurement_date` (date, optional): Date of the site visit.
+  - `confirmed` (boolean, optional): Authentication confirmation flag (`1` or `true`).
+  - `confirmed_by_name` (string, optional): Name of the user confirming completion.
+  - `send_email` (boolean, optional): Whether to dispatch a completion notification email to the client.
+  - `recipient_email` (string, required if `send_email` is true): Customer email address.
+  - `recipient_name` (string, optional): Customer contact name.
+  - `email_subject` (string, required if `send_email` is true): Email subject line.
+  - `email_body` (string, required if `send_email` is true): Message content.
+- **Responses**:
+  - `302 Redirect` back with flash success message.
+  - Automatically advances job stage to `Measurement Completed`.
+  - Dispatches optional client email via `JobStageUpdatedMail` and creates `JobStageEmail` record.
+  - Dispatches `photo_uploaded` and `stage_changed` notifications.
+  - Creates a `status_change` timeline note linked to all uploaded photo attachments.
+
+### `POST /jobs/{job}/redo-on-site`
+Reopens an on-site survey for a job that has already completed measurement or advanced to subsequent stages. Transitions the job back to the `On Site` workflow stage.
+- **Access**: Admin only (`auth`, `role: admin`)
+- **Responses**:
+  - `302 Redirect` back with flash success message.
+  - Returns current workflow stage to `On Site`.
+  - Logs a `status_change` note on the timeline detailing the admin who reopened the survey.
+  - Dispatches `stage_changed` notification.
+
 ### `PATCH /jobs/{job}/status`
 Lightweight endpoint for instant 1-click status transitions (`lead` → `pending` → `in_progress` → `completed`).
 - **Access**: Authenticated (`auth`)
@@ -485,7 +532,7 @@ Registers a new user account with role, department, duties checklist, and hashed
   - `password` (string, required, min:8 characters)
   - `role` (string, required): `'admin' | 'staff'`
   - `department` (string, optional)
-  - `phone` (string, optional)
+  - `phone` (string, required): Contact phone number (compulsory)
   - `permissions` (array of strings, optional): Allocated duty permission keys
 - **Responses**:
   - `302 Redirect` to `/staff` with success flash message.
@@ -506,6 +553,7 @@ Updates team member profile, role, department, and duty permissions (supports ar
 - **Payload**:
   - `name` (string, required)
   - `email` (string, required, unique:users)
+  - `phone` (string, required): Contact phone number (compulsory)
   - `role` (string, required): `'admin' | 'staff'`
   - `department` (string, optional)
   - `permissions` (array of strings, optional)

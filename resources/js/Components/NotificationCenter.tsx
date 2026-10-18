@@ -24,6 +24,7 @@ import {
     AtSign,
     Smartphone,
     Palette,
+    Compass,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatTimeAgo } from '@/lib/utils';
@@ -422,6 +423,8 @@ export function NotificationCenter({
                 return <CircleHelp className="h-4 w-4 text-amber-500" />;
             case 'job_assigned':
                 return <UserCheck className="h-4 w-4 text-blue-500" />;
+            case 'measurement_assigned':
+                return <Compass className="h-4 w-4 text-[#22396F] dark:text-[#FCF1D0]" />;
             case 'lead_converted':
                 return <Sparkles className="h-4 w-4 text-[#22396F]" />;
             default:

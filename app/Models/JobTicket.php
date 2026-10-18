@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class JobTicket extends Model
@@ -36,9 +37,15 @@ class JobTicket extends Model
         'due_date',
         'estimated_hours',
         'actual_hours',
+        'measurement_assigned_type',
+        'measurement_staff_ids',
+        'measurement_team_id',
+        'measurement_assigned_at',
+        'measurement_assigned_by',
+        'measurement_instructions',
     ];
 
-    protected $appends = ['is_archived', 'tracking_url'];
+    protected $appends = ['is_archived', 'tracking_url', 'measurement_staff_members'];
 
     public function getIsArchivedAttribute(): bool
     {
@@ -48,6 +55,29 @@ class JobTicket extends Model
     public function getTrackingUrlAttribute(): ?string
     {
         return $this->tracking_token ? route('jobs.public.tracking', $this->tracking_token) : null;
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function getMeasurementStaffMembersAttribute(): Collection
+    {
+        if (! empty($this->measurement_staff_ids) && is_array($this->measurement_staff_ids)) {
+            return User::whereIn('id', $this->measurement_staff_ids)
+                ->select('id', 'name', 'email', 'role', 'department', 'avatar', 'phone')
+                ->get();
+        }
+
+        if ($this->measurement_team_id && $this->relationLoaded('measurementTeam') && $this->measurementTeam) {
+            $members = $this->measurementTeam->members;
+            if ($this->measurementTeam->leader && ! $members->contains('id', $this->measurementTeam->leader_id)) {
+                $members->push($this->measurementTeam->leader);
+            }
+
+            return $members;
+        }
+
+        return collect();
     }
 
     public function ensureTrackingToken(): string
@@ -71,6 +101,10 @@ class JobTicket extends Model
             'current_stage_id' => 'integer',
             'team_id' => 'integer',
             'client_id' => 'integer',
+            'measurement_staff_ids' => 'array',
+            'measurement_team_id' => 'integer',
+            'measurement_assigned_by' => 'integer',
+            'measurement_assigned_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }
@@ -132,6 +166,22 @@ class JobTicket extends Model
     public function team(): BelongsTo
     {
         return $this->belongsTo(Team::class, 'team_id')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<Team, $this>
+     */
+    public function measurementTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'measurement_team_id')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function measurementAssignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'measurement_assigned_by')->withTrashed();
     }
 
     /**

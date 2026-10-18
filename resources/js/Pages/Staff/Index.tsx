@@ -900,12 +900,13 @@ export default function StaffIndex({
                                     {/* Phone Number */}
                                     <div className="space-y-1.5">
                                         <Label htmlFor="add_phone" className="text-xs font-bold text-foreground">
-                                            Phone Number <span className="text-muted-foreground font-normal">(Optional)</span>
+                                            Phone Number <span className="text-red-500 font-bold">*</span>
                                         </Label>
                                         <div className="relative">
                                             <Input
                                                 id="add_phone"
                                                 type="tel"
+                                                required
                                                 value={addForm.data.phone || ''}
                                                 onChange={(e) => addForm.setData('phone', e.target.value)}
                                                 placeholder="e.g. 0412 345 678"
@@ -1290,12 +1291,13 @@ export default function StaffIndex({
                                     {/* Phone Number */}
                                     <div className="space-y-1.5">
                                         <Label htmlFor="edit_phone" className="text-xs font-bold text-foreground">
-                                            Phone Number <span className="text-muted-foreground font-normal">(Optional)</span>
+                                            Phone Number <span className="text-red-500 font-bold">*</span>
                                         </Label>
                                         <div className="relative">
                                             <Input
                                                 id="edit_phone"
                                                 type="tel"
+                                                required
                                                 value={editForm.data.phone || ''}
                                                 onChange={(e) => editForm.setData('phone', e.target.value)}
                                                 placeholder="e.g. 0412 345 678"

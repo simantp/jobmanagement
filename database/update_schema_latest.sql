@@ -43,6 +43,12 @@ CREATE TABLE IF NOT EXISTS `job_tickets` (
   `tracking_token` varchar(64) UNIQUE DEFAULT NULL,
   `team_id` bigint(20) unsigned DEFAULT NULL,
   `client_id` bigint(20) unsigned DEFAULT NULL,
+  `measurement_assigned_type` varchar(50) DEFAULT NULL,
+  `measurement_staff_ids` json DEFAULT NULL,
+  `measurement_team_id` bigint(20) unsigned DEFAULT NULL,
+  `measurement_assigned_at` timestamp NULL DEFAULT NULL,
+  `measurement_assigned_by` bigint(20) unsigned DEFAULT NULL,
+  `measurement_instructions` text DEFAULT NULL,
   `deleted_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL
@@ -358,6 +364,12 @@ ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `current_stage_id` BIGINT(20)
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `tracking_token` VARCHAR(64) UNIQUE NULL AFTER `current_stage_id`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `team_id` BIGINT(20) UNSIGNED NULL AFTER `tracking_token`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `client_id` BIGINT(20) UNSIGNED NULL AFTER `team_id`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_assigned_type` VARCHAR(50) NULL AFTER `client_id`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_staff_ids` JSON NULL AFTER `measurement_assigned_type`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_team_id` BIGINT(20) UNSIGNED NULL AFTER `measurement_staff_ids`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_assigned_at` TIMESTAMP NULL AFTER `measurement_team_id`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_assigned_by` BIGINT(20) UNSIGNED NULL AFTER `measurement_assigned_at`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `measurement_instructions` TEXT NULL AFTER `measurement_assigned_by`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `deleted_at` TIMESTAMP NULL DEFAULT NULL AFTER `updated_at`;
 
 -- 3. Job attachments columns
@@ -430,5 +442,9 @@ ALTER TABLE `job_attachments` ADD INDEX IF NOT EXISTS `idx_attachments_job_type`
 -- Ensure default General Announcements channel exists
 INSERT IGNORE INTO `chat_channels` (`id`, `name`, `slug`, `type`, `description`, `created_by`, `created_at`, `updated_at`) 
 VALUES (1, 'General Announcements', 'general', 'general', 'Company-wide updates, discussions, and notices for all team members.', 1, NOW(), NOW());
+
+-- Ensure On Site workflow stage exists after Measurement Required
+INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)
+VALUES ('On Site', 'on-site', '#0284C7', 'Technician or crew actively present on customer site conducting surveys, taking measurements and photos.', 25, 1, 0, NOW(), NOW());
 
 SET FOREIGN_KEY_CHECKS = 1;

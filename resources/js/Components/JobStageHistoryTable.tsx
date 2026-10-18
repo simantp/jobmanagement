@@ -51,6 +51,11 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
         return sortedHistories.reduce((acc, curr) => acc + getHours(curr), 0);
     }, [sortedHistories, createdAt]);
 
+    // Calculate total days across all stages
+    const totalDays = useMemo(() => {
+        return totalHours / 24;
+    }, [totalHours]);
+
     return (
         <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
             {/* Header */}
@@ -67,15 +72,17 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
                             </span>
                         </h3>
                         <p className="text-[11px] text-muted-foreground">
-                            Real timestamps recorded when advancing stages, with duration calculated in hours
+                            Real timestamps recorded when advancing stages, with duration calculated in hours and days
                         </p>
                     </div>
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#0D1C42] text-[#FCF1D0] font-mono text-xs font-bold shadow-2xs border border-[#22396F]/40">
-                        <Clock className="h-3.5 w-3.5 text-[#FCF1D0]/80" />
-                        <span>Total Elapsed: {totalHours.toFixed(2)} hrs</span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D1C42] text-[#FCF1D0] font-mono text-xs font-bold shadow-2xs border border-[#22396F]/40">
+                        <Clock className="h-3.5 w-3.5 text-[#FCF1D0]/80 shrink-0" />
+                        <span>
+                            Total Elapsed: {totalHours.toFixed(2)} hrs ({totalDays.toFixed(2)} {totalDays === 1 ? 'day' : 'days'})
+                        </span>
                     </span>
                 </div>
             </div>
@@ -216,7 +223,9 @@ export const JobStageHistoryTable: React.FC<JobStageHistoryTableProps> = ({
                                 </td>
                                 <td className="px-3.5 py-3 whitespace-nowrap">
                                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#0D1C42] border border-slate-200 dark:border-[#22396F]/40 shadow-2xs font-mono font-bold text-xs text-foreground">
-                                        <span>{totalHours.toFixed(2)} hrs</span>
+                                        <span>
+                                            {totalHours.toFixed(2)} hrs ({totalDays.toFixed(2)} {totalDays === 1 ? 'day' : 'days'})
+                                        </span>
                                         <span className="text-[10px] text-muted-foreground font-normal">
                                             (elapsed)
                                         </span>

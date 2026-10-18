@@ -41,6 +41,7 @@ import {
     ExternalLink,
     Camera,
     Upload,
+    Phone,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -105,6 +106,7 @@ export default function StaffShow({
                 remove_avatar: true,
                 name: form.data.name,
                 email: form.data.email,
+                phone: form.data.phone,
                 role: form.data.role,
             },
             {
@@ -134,6 +136,7 @@ export default function StaffShow({
     const form = useForm({
         name: staffMember.name || '',
         email: staffMember.email || '',
+        phone: staffMember.phone || '',
         role: (staffMember.role as 'admin' | 'staff') || 'staff',
         department: staffMember.department || '',
         is_active: Boolean(staffMember.is_active),
@@ -535,8 +538,8 @@ export default function StaffShow({
                         </div>
                     </div>
 
-                    {/* Name, Email, Department Fields */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Name, Email, Phone Fields */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
                             <Label htmlFor="staff_name" className="text-xs font-bold">
                                 Full Name *
@@ -569,6 +572,27 @@ export default function StaffShow({
                             />
                             {form.errors.email && (
                                 <p className="text-xs text-destructive">{form.errors.email}</p>
+                            )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="staff_phone" className="text-xs font-bold">
+                                Phone Number *
+                            </Label>
+                            <div className="relative">
+                                <Input
+                                    id="staff_phone"
+                                    type="tel"
+                                    value={form.data.phone}
+                                    onChange={(e) => form.setData('phone', e.target.value)}
+                                    placeholder="e.g. 0412 345 678"
+                                    className="h-10 text-xs rounded-xl pl-9"
+                                    required
+                                />
+                                <Phone className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                            {form.errors.phone && (
+                                <p className="text-xs text-destructive">{form.errors.phone}</p>
                             )}
                         </div>
                     </div>

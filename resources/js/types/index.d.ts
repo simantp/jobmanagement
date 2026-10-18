@@ -160,6 +160,15 @@ export interface JobTicket {
     stage_emails?: JobStageEmail[];
     measurement_logs?: JobMeasurementLog[];
     stage_histories?: JobStageHistory[];
+    measurement_assigned_type?: 'staff' | 'group' | 'team' | null;
+    measurement_staff_ids?: number[] | null;
+    measurement_team_id?: number | null;
+    measurement_team?: Team | null;
+    measurement_assigned_at?: string | null;
+    measurement_assigned_by?: number | null;
+    measurement_assigned_by_user?: User | null;
+    measurement_instructions?: string | null;
+    measurement_staff_members?: User[];
 }
 
 export interface JobStageHistory {

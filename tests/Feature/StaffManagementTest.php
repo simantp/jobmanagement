@@ -81,6 +81,7 @@ class StaffManagementTest extends TestCase
         $response = $this->actingAs($admin)->post('/staff', [
             'name' => 'Co Admin',
             'email' => 'coadmin@hscreations.com.au',
+            'phone' => '0412 888 999',
             'password' => 'password123',
             'role' => 'admin',
             'department' => 'Executive Office',
@@ -89,8 +90,26 @@ class StaffManagementTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('users', [
             'email' => 'coadmin@hscreations.com.au',
+            'phone' => '0412 888 999',
             'role' => 'admin',
             'department' => 'Executive Office',
+        ]);
+    }
+
+    public function test_creating_staff_member_requires_phone_number(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)->post('/staff', [
+            'name' => 'Staff Without Phone',
+            'email' => 'nophone@hscreations.com.au',
+            'password' => 'password123',
+            'role' => 'staff',
+        ]);
+
+        $response->assertSessionHasErrors(['phone']);
+        $this->assertDatabaseMissing('users', [
+            'email' => 'nophone@hscreations.com.au',
         ]);
     }
 
@@ -350,6 +369,7 @@ class StaffManagementTest extends TestCase
         $updateResponse = $this->actingAs($admin)->patch("/staff/{$createdUser->id}", [
             'name' => 'Print Lead',
             'email' => 'print@hscreations.com.au',
+            'phone' => '+61 400 123 456',
             'role' => 'staff',
             'department' => 'Print & Production',
             'permissions' => $updatedPermissions,

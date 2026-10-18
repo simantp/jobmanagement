@@ -14,6 +14,8 @@ import {
 import { StatusBadge, PriorityBadge } from '@/Components/ui/badge';
 import { PhotoLightbox } from '@/Components/PhotoLightbox';
 import { WorkflowStageDropdown } from '@/Components/WorkflowStageDropdown';
+import { MeasurementTaskAssignmentCard } from '@/Components/MeasurementTaskAssignmentCard';
+import { OnSiteMeasurementSection } from '@/Components/OnSiteMeasurementSection';
 import { JobMaterialsManager } from '@/Components/JobMaterialsManager';
 import { JobQuotesManager } from '@/Components/JobQuotesManager';
 import { JobDesignProofManager } from '@/Components/JobDesignProofManager';
@@ -661,8 +663,42 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             job={job}
                             workflowStages={workflowStages}
                             staffMembers={staffMembers}
+                            teams={teams}
                             variant="prominent"
                         />
+
+                        {/* Measurement Task Assignment Section (Visible ONLY when job is in Measurement Required stage) */}
+                        {(job.current_stage?.slug === 'measurement-required' ||
+                            job.current_stage_id === 2 ||
+                            job.current_stage?.name?.toLowerCase().includes('measurement required')) && (
+                            <div className="pt-1">
+                                <MeasurementTaskAssignmentCard
+                                    job={job}
+                                    staffMembers={staffMembers}
+                                    teams={teams}
+                                />
+                            </div>
+                        )}
+
+                        {/* Active On-Site Survey & Measurements Section (Visible once job reaches On Site stage or beyond) */}
+                        {!(
+                            job.current_stage?.slug === 'lead' ||
+                            job.current_stage?.slug === 'measurement-required' ||
+                            job.current_stage_id === 1 ||
+                            job.current_stage_id === 2 ||
+                            (job.current_stage?.name && (
+                                job.current_stage.name.toLowerCase().includes('lead') ||
+                                job.current_stage.name.toLowerCase().includes('measurement required')
+                            )) ||
+                            (typeof job.current_stage?.sort_order === 'number' && job.current_stage.sort_order < 25)
+                        ) && (
+                            <div className="pt-1">
+                                <OnSiteMeasurementSection
+                                    job={job}
+                                    staffMembers={staffMembers}
+                                />
+                            </div>
+                        )}
 
                         {/* Confirmed Job Title Banner */}
                         <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
@@ -826,46 +862,129 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                     </div>
 
                     {/* On-Site Field Measurement Records Card */}
-                    {job.measurement_logs && job.measurement_logs.length > 0 && (
-                        <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-3">
-                            <div className="flex items-center justify-between pb-2 border-b border-border/60">
-                                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                                    <Clock className="h-4 w-4 text-primary" />
-                                    Field Measurement Records ({job.measurement_logs.length})
-                                </h3>
-                                <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#22396F]/10 text-primary border border-[#22396F]/30">
-                                    Total: {job.measurement_logs.reduce((acc, curr) => acc + (parseFloat(String(curr.hours_spent)) || 0), 0).toFixed(2)} hrs
-                                </span>
-                            </div>
+                    {job.measurement_logs && job.measurement_logs.length > 0 && (() => {
+                        const getMeasurementRecordStaff = (log: JobMeasurementLog) => {
+                            // 1. If assigned to a team crew for measurement
+                            if (job.measurement_assigned_type === 'team' && (job.measurement_team?.name || job.measurement_team_id)) {
+                                const teamName =
+                                    job.measurement_team?.name ||
+                                    teams.find((t) => t.id === job.measurement_team_id)?.name ||
+                                    'Survey Crew';
+                                return {
+                                    name: teamName,
+                                    badge: 'Team Crew',
+                                    isTeam: true,
+                                    recordedBy: log.user && log.user.name !== teamName ? log.user.name : null,
+                                };
+                            }
 
-                            <div className="divide-y divide-border/60">
-                                {job.measurement_logs.map((log) => (
-                                    <div key={log.id} className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                                        <div className="space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-bold text-foreground">
-                                                    {log.staff?.name || log.user?.name || 'Staff Member'}
-                                                </span>
-                                                <span className="text-[11px] text-muted-foreground">
-                                                    • {formatDate(log.measurement_date)}
-                                                </span>
+                            // 2. If assigned to a group of staff for measurement
+                            if (
+                                (job.measurement_assigned_type === 'group' || (job.measurement_staff_ids && job.measurement_staff_ids.length > 1)) &&
+                                (job.measurement_staff_members && job.measurement_staff_members.length > 0)
+                            ) {
+                                const groupNames = job.measurement_staff_members.map((m) => m.name).join(', ');
+                                return {
+                                    name: groupNames,
+                                    badge: 'Assigned Group',
+                                    isTeam: false,
+                                    recordedBy: log.user && !job.measurement_staff_members.some((m) => m.id === log.user?.id) ? log.user.name : null,
+                                };
+                            }
+
+                            // 3. If assigned to an individual staff member for measurement
+                            if (
+                                (job.measurement_assigned_type === 'staff' || (job.measurement_staff_ids && job.measurement_staff_ids.length === 1)) &&
+                                job.measurement_staff_members &&
+                                job.measurement_staff_members.length > 0
+                            ) {
+                                const assignedStaff = job.measurement_staff_members[0];
+                                return {
+                                    name: assignedStaff.name,
+                                    badge: 'Assigned Technician',
+                                    isTeam: false,
+                                    recordedBy: log.user && log.user.id !== assignedStaff.id ? log.user.name : null,
+                                };
+                            }
+
+                            // 4. If measurement_staff_ids has IDs, match against staffMembers prop
+                            if (job.measurement_staff_ids && job.measurement_staff_ids.length > 0) {
+                                const matchedStaff = staffMembers.filter((m) => job.measurement_staff_ids!.includes(m.id));
+                                if (matchedStaff.length > 0) {
+                                    return {
+                                        name: matchedStaff.map((m) => m.name).join(', '),
+                                        badge: matchedStaff.length > 1 ? 'Assigned Group' : 'Assigned Technician',
+                                        isTeam: false,
+                                        recordedBy: log.user && !matchedStaff.some((m) => m.id === log.user?.id) ? log.user.name : null,
+                                    };
+                                }
+                            }
+
+                            // 5. Fallback to log's recorded staff, user, or job assigned user
+                            const staffName = log.staff?.name || log.user?.name || job.assigned_user?.name || 'Staff Member';
+                            return {
+                                name: staffName,
+                                badge: null,
+                                isTeam: false,
+                                recordedBy: null,
+                            };
+                        };
+
+                        return (
+                            <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-3">
+                                <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                                    <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                                        <Clock className="h-4 w-4 text-primary" />
+                                        Field Measurement Records ({job.measurement_logs.length})
+                                    </h3>
+                                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#22396F]/10 text-primary border border-[#22396F]/30">
+                                        Total: {job.measurement_logs.reduce((acc, curr) => acc + (parseFloat(String(curr.hours_spent)) || 0), 0).toFixed(2)} hrs
+                                    </span>
+                                </div>
+
+                                <div className="divide-y divide-border/60">
+                                    {job.measurement_logs.map((log) => {
+                                        const recStaff = getMeasurementRecordStaff(log);
+
+                                        return (
+                                            <div key={log.id} className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                                                <div className="space-y-1">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="font-bold text-foreground">
+                                                            {recStaff.name}
+                                                        </span>
+                                                        {recStaff.badge && (
+                                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                                                                {recStaff.badge}
+                                                            </span>
+                                                        )}
+                                                        <span className="text-[11px] text-muted-foreground">
+                                                            • {formatDate(log.measurement_date)}
+                                                        </span>
+                                                        {recStaff.recordedBy && (
+                                                            <span className="text-[10px] text-muted-foreground italic">
+                                                                (Logged by {recStaff.recordedBy})
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {log.notes && (
+                                                        <p className="text-[11px] text-muted-foreground italic">
+                                                            &ldquo;{log.notes}&rdquo;
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <span className="px-2.5 py-1 rounded-lg bg-[#0D1C42] text-[#FCF1D0] font-mono font-bold text-xs">
+                                                        {parseFloat(String(log.hours_spent)).toFixed(2)} hrs
+                                                    </span>
+                                                </div>
                                             </div>
-                                            {log.notes && (
-                                                <p className="text-[11px] text-muted-foreground italic">
-                                                    &ldquo;{log.notes}&rdquo;
-                                                </p>
-                                            )}
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <span className="px-2.5 py-1 rounded-lg bg-[#0D1C42] text-[#FCF1D0] font-mono font-bold text-xs">
-                                                {parseFloat(String(log.hours_spent)).toFixed(2)} hrs
-                                            </span>
-                                        </div>
-                                    </div>
-                                ))}
+                                        );
+                                    })}
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        );
+                    })()}
 
                     {/* Workflow Stage Transition History Table Card */}
                     <JobStageHistoryTable
