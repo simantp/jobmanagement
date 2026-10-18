@@ -2,6 +2,21 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.24] - 2026-10-18: Streamlined Photo Lightbox Modal View
+
+### 1. Minimalist Full-Image Lightbox Modal
+- **Photo Lightbox Component ([`PhotoLightbox.tsx`](file:///d:/jobmanagement/resources/js/Components/PhotoLightbox.tsx))**:
+  - Streamlined modal layout to showcase the image in full view (`h-[78vh]`) with distraction-free presentation.
+  - Retained strictly the essential elements:
+    - **Photo ID** badge (`#JOB.INDEX`) with one-click **Copy ID** button.
+    - **Caption** badge rendered prominently at the top with sparkle indicator.
+    - **Show in Job** button (`#22396F` and `#FCF1D0` brand styling) navigating directly to the photo inside the job ticket.
+    - **Download** button to save the full original image.
+    - Modal close button.
+  - Removed redundant bottom metadata panels (client name, job title, uploader name, upload date, and location) for maximum image focus.
+
+---
+
 ## [1.39.23] - 2026-10-18: Per-Image Upload Captions & Prominent Lightbox Header Display
 
 ### 1. Per-Image Photo Captions on Upload
