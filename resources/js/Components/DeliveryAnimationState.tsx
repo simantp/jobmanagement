@@ -18,6 +18,7 @@ import {
     Check,
     FolderKanban,
     Plus,
+    Ruler,
 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import confetti from 'canvas-confetti';
@@ -31,7 +32,8 @@ export type DeliveryAnimationType =
     | 'quote_send'
     | 'lead_create'
     | 'lead_convert'
-    | 'customer_inquiry';
+    | 'customer_inquiry'
+    | 'measurement_complete';
 
 interface DeliveryAnimationStateProps {
     type: DeliveryAnimationType;
@@ -117,6 +119,12 @@ export function DeliveryAnimationState({
             'Establishing secure channel to operations desk...',
             'Delivering question to administration team...',
             'Updating job communication timeline records...',
+        ],
+        measurement_complete: [
+            'Verifying site survey dimensions & compulsory photo records...',
+            'Logging technician on-site labor hours & survey notes...',
+            'Updating workflow stage to Measurement Completed...',
+            'Notifying project management & drafting queue...',
         ],
     };
 
@@ -272,6 +280,20 @@ export function DeliveryAnimationState({
                     destIcon: Building2,
                     sourceLabel: recipientName || 'Customer Question',
                     destLabel: 'HS Creations Desk',
+                };
+            case 'measurement_complete':
+                return {
+                    primaryColor: 'text-emerald-600 dark:text-emerald-400',
+                    accentBg: 'bg-emerald-600',
+                    defaultTitle: 'Finalizing On-Site Survey & Measurements...',
+                    defaultSuccessTitle: 'Measurements Successfully Completed!',
+                    defaultSuccessMessage: recipientEmail
+                        ? `Survey verified, labor logged, and notification dispatched to ${recipientEmail}.`
+                        : 'Survey verified, labor hours logged, and job progressed to Measurement Completed.',
+                    icon: Ruler,
+                    destIcon: CheckCircle2,
+                    sourceLabel: recipientName || 'On-Site Specialist',
+                    destLabel: 'Drafting & Review Desk',
                 };
         }
     };

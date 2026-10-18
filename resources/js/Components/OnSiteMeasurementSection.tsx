@@ -14,6 +14,7 @@ import {
     DialogFooter,
 } from '@/Components/ui/dialog';
 import { PhotoLightbox } from '@/Components/PhotoLightbox';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 import { hasPermission } from '@/lib/permissions';
 import confetti from 'canvas-confetti';
 import {
@@ -91,6 +92,7 @@ export function OnSiteMeasurementSection({
     const [measurementHours, setMeasurementHours] = useState('');
     const [measurementDate, setMeasurementDate] = useState(new Date().toISOString().split('T')[0]);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isSuccess, setIsSuccess] = useState(false);
     const [isRedoing, setIsRedoing] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -241,22 +243,22 @@ export function OnSiteMeasurementSection({
             forceFormData: true,
             onSuccess: () => {
                 setIsSubmitting(false);
-                setConfirmModalOpen(false);
+                setIsSuccess(true);
                 setPhotos([]);
                 setPhotoPreviews([]);
                 setNote('');
                 setMeasurementHours('');
-                confetti({
-                    particleCount: 80,
-                    spread: 80,
-                    origin: { y: 0.6 },
-                });
                 if (onCompleted) {
                     onCompleted();
                 }
+                setTimeout(() => {
+                    setIsSuccess(false);
+                    setConfirmModalOpen(false);
+                }, 2400);
             },
             onError: (errors) => {
                 setIsSubmitting(false);
+                setIsSuccess(false);
                 const firstErr = Object.values(errors)[0];
                 setErrorMessage(typeof firstErr === 'string' ? firstErr : 'Failed to complete on-site phase.');
             },
@@ -670,14 +672,30 @@ export function OnSiteMeasurementSection({
                         </DialogDescription>
                     </DialogHeader>
 
-                    {errorMessage && (
-                        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 shrink-0" />
-                            <span>{errorMessage}</span>
+                    {isSubmitting || isSuccess ? (
+                        <div className="py-4">
+                            <DeliveryAnimationState
+                                type="measurement_complete"
+                                isSubmitting={isSubmitting}
+                                isSuccess={isSuccess}
+                                recipientName={recipientName || currentUser?.name || 'On-Site Specialist'}
+                                recipientEmail={sendEmail ? recipientEmail : undefined}
+                                onClose={() => {
+                                    setIsSuccess(false);
+                                    setConfirmModalOpen(false);
+                                }}
+                            />
                         </div>
-                    )}
+                    ) : (
+                        <>
+                            {errorMessage && (
+                                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-2">
+                                    <AlertCircle className="h-4 w-4 shrink-0" />
+                                    <span>{errorMessage}</span>
+                                </div>
+                            )}
 
-                    <form onSubmit={handleFinalConfirm} className="space-y-4 pt-2">
+                            <form onSubmit={handleFinalConfirm} className="space-y-4 pt-2">
                         {/* Summary of items recorded */}
                         <div className="p-3.5 rounded-xl bg-accent/40 border border-border/80 space-y-1.5">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
@@ -840,6 +858,8 @@ export function OnSiteMeasurementSection({
                             </Button>
                         </DialogFooter>
                     </form>
+                    </>
+                    )}
                 </DialogContent>
             </Dialog>
         </div>

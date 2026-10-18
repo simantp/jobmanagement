@@ -34,13 +34,13 @@ import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 
 interface PublicTrackingProps {
-    job: JobTicket;
-    isCompleted: boolean;
+    job?: JobTicket;
+    isCompleted?: boolean;
 }
 
 export default function PublicTracking({
     job,
-    isCompleted,
+    isCompleted = false,
 }: PublicTrackingProps) {
     const page = usePage();
     const flashSuccess = (page.props.flash as { success?: string })?.success;
@@ -50,16 +50,17 @@ export default function PublicTracking({
 
     // Form for customer question inquiry
     const form = useForm({
-        name: job.contact_person || job.client_name || '',
-        email: job.client_email || '',
-        phone: job.client_phone || '',
-        subject: `Inquiry regarding Job #${job.job_number} - ${job.title}`,
+        name: job?.contact_person || job?.client_name || '',
+        email: job?.client_email || '',
+        phone: job?.client_phone || '',
+        subject: `Inquiry regarding Job #${job?.job_number || ''} - ${job?.title || ''}`,
         message: '',
     });
 
     const handleSendInquiry = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post(route('jobs.public.inquiry', job.tracking_token || ''), {
+        if (!job?.tracking_token) return;
+        form.post(route('jobs.public.inquiry', job.tracking_token), {
             preserveScroll: true,
             onSuccess: () => {
                 setInquirySent(true);
@@ -71,6 +72,18 @@ export default function PublicTracking({
             },
         });
     };
+
+    if (!job) {
+        return (
+            <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-4 shadow-sm">
+                    <Loader2 className="h-8 w-8 animate-spin text-[#22396F] mx-auto" />
+                    <h2 className="text-base font-bold text-[#010736]">Loading Job Tracking Details...</h2>
+                    <p className="text-xs text-slate-500">Connecting to HS Creations operations dispatch...</p>
+                </div>
+            </div>
+        );
+    }
 
     const currentStageName = job.current_stage?.name || (job.status ? job.status.replace(/_/g, ' ') : 'Production Pending');
     const stageColor = job.current_stage?.color || '#22396F';

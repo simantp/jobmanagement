@@ -2,6 +2,34 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.16] - 2026-10-18: On-Site Stage Completion Animation, Quotation Discount Removal & Customer Email Link Hardening
+
+### 1. On-Site to Measurement Completed Loading Animation
+- **Visual Multi-Step Animation Engine ([`DeliveryAnimationState.tsx`](file:///d:/jobmanagement/resources/js/Components/DeliveryAnimationState.tsx))**:
+  - Registered `'measurement_complete'` workflow type with dynamic step progression:
+    1. *Verifying site survey dimensions & compulsory photo records...*
+    2. *Logging technician on-site labor hours & survey notes...*
+    3. *Updating workflow stage to Measurement Completed...*
+    4. *Notifying project management & drafting queue...*
+  - Designed with brand emerald-teal colors (`#10B981`) and `Ruler` + `CheckCircle2` stage transition badges.
+- **Integration in ([`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx))**:
+  - Replaced instant modal close with [`DeliveryAnimationState`](file:///d:/jobmanagement/resources/js/Components/DeliveryAnimationState.tsx) active during form flight (`isSubmitting`) and completion (`isSuccess`).
+  - Added a 2.4-second celebratory transition delay upon successful response before dismissing dialog and cleaning temporary staged photos.
+
+### 2. Quotation Creation Simplification
+- **Removed Discount from Create Quotation Modal ([`JobQuotesManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobQuotesManager.tsx))**:
+  - Removed the `Discount Amount ($ AUD)` input field from the Create Quotation dialog to streamline estimator entry.
+  - Maintained GST / Tax Rate (%) as a dedicated, clean input with live calculation of taxes and grand total.
+
+### 3. Customer Tracking Email Link Blank Screen Hardening
+- **Email Link Hardening ([`client_tracking.blade.php`](file:///d:/jobmanagement/resources/views/emails/jobs/client_tracking.blade.php))**:
+  - Added `rel="noopener noreferrer"` to all target link tags, preventing browser process-context deadlocks or `window.opener` cross-origin security freezes when opening the tracking portal from webmail clients in a new tab.
+- **Component Safety & Fallback Loading ([`PublicTracking.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/PublicTracking.tsx))**:
+  - Guarded all `job` property accesses with safe navigation operators and default props.
+  - Added an inline spinner and loading state (`Loading Job Tracking Details...`) for initial mount phases.
+
+---
+
 ## [1.39.15] - 2026-10-18: Workflow Email Opt-In Defaults & Strict Task Assignment Permission Controls
 
 ### 1. Default Email Notification Behavior

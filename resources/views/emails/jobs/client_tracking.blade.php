@@ -203,14 +203,14 @@
                     <strong>Please note:</strong> This tracking link will remain active throughout production and will automatically be deactivated once the job has been completed.
                 </div>
 
-                <a href="{{ $trackingUrl }}" class="btn-cta" target="_blank">
+                <a href="{{ $trackingUrl }}" class="btn-cta" target="_blank" rel="noopener noreferrer">
                     Track Live Job Status &rarr;
                 </a>
 
                 <div style="margin-top: 16px; font-size: 11px; color: #64748b;">
                     If the button above does not work, copy and paste this link into your browser:
                     <br>
-                    <a href="{{ $trackingUrl }}" class="direct-link">{{ $trackingUrl }}</a>
+                    <a href="{{ $trackingUrl }}" class="direct-link" target="_blank" rel="noopener noreferrer">{{ $trackingUrl }}</a>
                 </div>
             </div>
 

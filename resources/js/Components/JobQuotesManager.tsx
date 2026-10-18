@@ -851,8 +851,8 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             </div>
                         </div>
 
-                        {/* Tax & Discount Row */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        {/* Tax Row */}
+                        <div className="pt-1">
                             <div>
                                 <Label htmlFor="tax_rate">GST / Tax Rate (%)</Label>
                                 <Input
@@ -861,18 +861,7 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                                     step="0.1"
                                     value={createForm.data.tax_rate}
                                     onChange={(e) => createForm.setData('tax_rate', parseFloat(e.target.value) || 0)}
-                                    className="rounded-xl mt-1 text-xs"
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="discount_amount">Discount Amount ($ AUD)</Label>
-                                <Input
-                                    id="discount_amount"
-                                    type="number"
-                                    step="0.01"
-                                    value={createForm.data.discount_amount}
-                                    onChange={(e) => createForm.setData('discount_amount', parseFloat(e.target.value) || 0)}
-                                    className="rounded-xl mt-1 text-xs"
+                                    className="rounded-xl mt-1 text-xs max-w-xs"
                                 />
                             </div>
                         </div>
