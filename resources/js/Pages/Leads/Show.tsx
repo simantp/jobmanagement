@@ -813,20 +813,47 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                 </p>
                             ) : (
                                 <div className="relative pl-5 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border/80">
-                                    {notes.map((note) => (
-                                        <div key={note.id} className="relative group">
-                                            {/* Node icon */}
-                                            <div className="absolute -left-5 top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-card" />
+                                    {notes.map((note) => {
+                                        const authorName = note.display_author_name || (note.is_customer ? 'Customer' : note.user?.name) || 'Staff Member';
+                                        const authorRole = note.display_author_role || (note.is_customer ? 'Customer' : note.user?.role) || 'staff';
+                                        const isCustomer = Boolean(note.is_customer) || authorRole.toLowerCase() === 'customer' || note.type === 'customer_inquiry';
 
-                                            <div className="p-3 rounded-xl bg-accent/20 border border-border/60 space-y-1.5">
-                                                <div className="flex items-center justify-between text-[11px]">
-                                                    <span className="font-bold text-foreground">
-                                                        {note.user?.name || 'Staff Member'}
-                                                    </span>
-                                                    <span className="text-muted-foreground">
-                                                        {formatTimeAgo(note.created_at)}
-                                                    </span>
-                                                </div>
+                                        return (
+                                            <div key={note.id} className="relative group">
+                                                {/* Node icon */}
+                                                <div
+                                                    className={`absolute -left-5 top-1 h-3 w-3 rounded-full ring-4 ring-card ${
+                                                        isCustomer ? 'bg-emerald-600' : 'bg-primary'
+                                                    }`}
+                                                />
+
+                                                <div
+                                                    className={`p-3 rounded-xl border space-y-1.5 ${
+                                                        isCustomer
+                                                            ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-500/30'
+                                                            : 'bg-accent/20 border-border/60'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between text-[11px]">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <span className="font-bold text-foreground">
+                                                                {authorName}
+                                                            </span>
+                                                            {isCustomer ? (
+                                                                <span className="text-[10px] px-2 py-0.2 rounded-full font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                                                                    <UserCheck className="h-2.5 w-2.5" />
+                                                                    <span>Customer</span>
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-secondary text-muted-foreground font-semibold uppercase">
+                                                                    {authorRole}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-muted-foreground">
+                                                            {formatTimeAgo(note.created_at)}
+                                                        </span>
+                                                    </div>
 
                                                 <p className="text-xs text-foreground/90 leading-relaxed whitespace-pre-line">
                                                     {note.content}
@@ -867,7 +894,8 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                                 )}
                                             </div>
                                         </div>
-                                    ))}
+                                    );
+                                })}
                                 </div>
                             )}
                         </div>

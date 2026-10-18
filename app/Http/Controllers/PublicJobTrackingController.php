@@ -57,12 +57,14 @@ class PublicJobTrackingController extends Controller
         $phoneText = ! empty($validated['phone']) ? " [Phone: {$validated['phone']}]" : '';
         $subjectText = ! empty($validated['subject']) ? "Subject: {$validated['subject']}\n" : '';
 
-        // Record customer inquiry in job activity timeline
+        // Record customer inquiry in job activity timeline with customer identity
         JobNote::create([
             'job_ticket_id' => $job->id,
             'user_id' => $authorId,
+            'author_name' => $validated['name'],
+            'author_role' => 'Customer',
+            'type' => 'customer_inquiry',
             'content' => "Customer Inquiry from {$validated['name']} ({$validated['email']}){$phoneText}:\n{$subjectText}{$validated['message']}",
-            'type' => 'note',
         ]);
 
         // Dispatch in-app notification to administrators and assigned personnel

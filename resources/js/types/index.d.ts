@@ -51,8 +51,13 @@ export interface JobNote {
     id: number;
     job_ticket_id: number;
     user_id: number;
+    author_name?: string | null;
+    author_role?: string | null;
+    display_author_name?: string;
+    display_author_role?: string;
+    is_customer?: boolean;
     content: string;
-    type: 'note' | 'status_change' | 'time_log';
+    type: 'note' | 'status_change' | 'time_log' | 'customer_inquiry' | string;
     created_at: string;
     updated_at: string;
     user?: User;

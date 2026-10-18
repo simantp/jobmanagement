@@ -419,15 +419,20 @@ class LeadTest extends TestCase
         $response->assertRedirect();
         $response->assertSessionHas('success');
 
-        // Check Job Note was created
+        // Check Job Note was created with customer author
         $this->assertDatabaseHas('job_notes', [
             'job_ticket_id' => $job->id,
-            'type' => 'note',
+            'type' => 'customer_inquiry',
+            'author_name' => 'Alex Sunrise',
+            'author_role' => 'Customer',
         ]);
 
         $note = JobNote::where('job_ticket_id', $job->id)->latest()->first();
         $this->assertStringContainsString('Alex Sunrise', $note->content);
         $this->assertStringContainsString('Installation Schedule Question', $note->content);
+        $this->assertEquals('Alex Sunrise', $note->display_author_name);
+        $this->assertEquals('Customer', $note->display_author_role);
+        $this->assertTrue($note->is_customer);
 
         // Check Mail was sent to admin
         Mail::assertSent(ClientInquiryAdminMail::class, function ($mail) {

@@ -409,6 +409,10 @@ ALTER TABLE `chat_channel_members` ADD COLUMN IF NOT EXISTS `is_muted` TINYINT(1
 ALTER TABLE `chat_channel_members` ADD COLUMN IF NOT EXISTS `is_archived` TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_muted`;
 ALTER TABLE `chat_channel_members` ADD COLUMN IF NOT EXISTS `archived_at` TIMESTAMP NULL AFTER `is_archived`;
 
+-- 10. Job Notes author attributes for customer inquiries
+ALTER TABLE `job_notes` ADD COLUMN IF NOT EXISTS `author_name` VARCHAR(255) NULL AFTER `user_id`;
+ALTER TABLE `job_notes` ADD COLUMN IF NOT EXISTS `author_role` VARCHAR(50) NULL AFTER `author_name`;
+
 
 -- =================================================================================
 -- SECTION 3: COMPOSITE PERFORMANCE INDEXES

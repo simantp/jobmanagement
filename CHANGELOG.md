@@ -2,6 +2,23 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.11] - 2026-10-18: Accurate Customer Author Identity on Job Timeline Inquiries
+
+### 1. Job Notes Customer Author Resolution
+- **Root Cause Resolved**:
+  - Previously, `PublicJobTrackingController::sendInquiry` set `user_id` to the assigned staff member or ticket creator because `job_notes.user_id` is a non-null foreign key to `users.id`.
+  - The timeline views rendered `note.user?.name` and `note.user?.role`, causing customer questions to appear as if posted by the internal staff member.
+- **Database & Model Architecture**:
+  - Added migration [`database/migrations/2026_10_18_053911_add_author_name_to_job_notes_table.php`](file:///d:/jobmanagement/database/migrations/2026_10_18_053911_add_author_name_to_job_notes_table.php) introducing `author_name` and `author_role` to `job_notes`.
+  - Synchronized master deployment schema in [`database/update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql).
+  - In [`app/Models/JobNote.php`](file:///d:/jobmanagement/app/Models/JobNote.php), added accessors `display_author_name`, `display_author_role`, and `is_customer`, featuring fallback regex parsing to auto-identify customer inquiries from legacy notes.
+  - In [`app/Http/Controllers/PublicJobTrackingController.php`](file:///d:/jobmanagement/app/Http/Controllers/PublicJobTrackingController.php), stored `'author_name' => $validated['name']`, `'author_role' => 'Customer'`, and `'type' => 'customer_inquiry'`.
+
+### 2. Timeline Presentation Updates
+- In [`resources/js/Pages/Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx) and [`resources/js/Pages/Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx), updated the timeline feed to resolve customer author names (`authorName`) and render a distinct emerald `Customer` badge.
+
+---
+
 ## [1.39.10] - 2026-10-18: Streamlined Customer Job Tracking Portal & Interactive Inquiry Modal
 
 ### 1. Focused Current Status Display in Customer Tracking
