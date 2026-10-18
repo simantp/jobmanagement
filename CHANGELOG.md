@@ -2,6 +2,36 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.26] - 2026-10-18: Job in Production Green Theme, Installation Staff Assignment & Job Completed Stage
+
+### 1. "Job in Production" Green Theme Standard & Customer Emails
+- **Workflow Stage Color ([`workflow_stages`](file:///d:/jobmanagement/database/update_schema_latest.sql))**:
+  - Updated stage color for `Job in Production` (`job-in-production`) from crimson red (`#B91C1C`) to vibrant green (`#16A34A`).
+  - Outgoing customer email template ([`stage_updated.blade.php`](file:///d:/jobmanagement/resources/views/emails/jobs/stage_updated.blade.php)) dynamically reflects this green palette across stage pills, status badges, and left accent border bars.
+
+### 2. Staff & Crew Assignment for "Ready to Install" Stage
+- **Database Schema ([`job_tickets`](file:///d:/jobmanagement/database/update_schema_latest.sql))**:
+  - Added installation assignment columns: `installation_assigned_type`, `installation_staff_ids`, `installation_team_id`, `installation_assigned_at`, `installation_assigned_by`, `installation_instructions`, `installation_claimed_by`, `installation_claimed_at`, `installation_scheduled_date`.
+- **Backend Model & Endpoints ([`JobTicket.php`](file:///d:/jobmanagement/app/Models/JobTicket.php), [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), [`NotificationService.php`](file:///d:/jobmanagement/app/Services/NotificationService.php))**:
+  - Added fillable fields, array/date casts, and relations (`installationTeam`, `installationAssignedBy`, `installationClaimedBy`).
+  - Added endpoints:
+    - `POST /jobs/{job}/assign-installation` (`jobs.assign-installation`)
+    - `POST /jobs/{job}/claim-installation` (`jobs.claim-installation`) with atomic race condition protection (`WHERE id = ? AND installation_claimed_by IS NULL`).
+  - Dispatches targeted notifications (`type: 'installation_assigned'`, `'installation_claimed'`) to crew members and administrators.
+- **Frontend UI ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx), [`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Added interactive installation assignment selector when transitioning to "Ready to Install / Call Client and Set Date", supporting Single Staff, Group/Pool, or Team Crew selection, target installation date picker, and site access notes.
+  - Added persistent **Installation Stage Assignment** card in Work Order Scope on Job Details page with claim buttons, scheduled date indicator, and installer roster.
+
+### 3. Final "Job Completed" Workflow Stage & Ticket Status Auto-Sync
+- **Workflow Stage ([`workflow_stages`](file:///d:/jobmanagement/database/update_schema_latest.sql))**:
+  - Added final stage: Name `"Job Completed"`, slug `"job-completed"`, color `"#059669"`, sort order `180`.
+- **Status Auto-Sync ([`JobTicket.php`](file:///d:/jobmanagement/app/Models/JobTicket.php))**:
+  - In `transitionToStage()`, whenever a job advances to `job-completed`, the overarching ticket status (`job_tickets.status`) is automatically synchronized to `completed`.
+- **Automated Test Coverage ([`InstallationAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/InstallationAssignmentTest.php))**:
+  - 4 comprehensive feature tests verifying green theme, stage transition auto-completion, single staff assignment, and atomic group pool task claiming. Test suite expanded to 234 passing tests.
+
+---
+
 ## [1.39.25] - 2026-10-18: Real-Time Mobile Push Notifications for All Actions & Closed/Background Delivery
 
 ### 1. High-Priority Background WebPush Delivery

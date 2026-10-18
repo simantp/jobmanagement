@@ -238,4 +238,21 @@ To streamline client pricing and sign-offs directly associated with jobs:
    - **Session Signaling**: Collision-resistant room names generated on demand by Laravel backend (`chat_channels.active_call_room`). Active calls sync automatically to all channel participants via the sync heartbeat (`/api/chat/channels/{channel}/sync`).
    - **Picture-in-Picture Minimizer**: Technicians can collapse live calls into a floating pill widget at the bottom right corner of the screen, continuing their voice/video discussion while simultaneously viewing job ticket specs, measurement logs, or attachments.
 
+---
+
+## 16. Installation Task Assignment & Job Completion Lifecycle Architecture
+
+1. **Multi-Mode Installation Assignment Engine**:
+   - **Trigger Stage**: "Ready to Install / Call Client and Set Date" (`ready-to-install-call-client-and-set-date`).
+   - **Assignment Models**:
+     - `staff`: Direct assignment to a single specialist, automatically designating them as the assigned user and claimer.
+     - `group`: Assignment to an installer pool (`installation_staff_ids`), enabling any eligible specialist to claim the task on their dashboard.
+     - `team`: Assignment to an operational team crew (`installation_team_id`).
+   - **Target Date & Site Instructions**: Captures `installation_scheduled_date` and site access details `installation_instructions` which display in the persistent Work Order Scope card.
+2. **Atomic Claiming with Race-Condition Prevention**:
+   - `JobTicketController::claimInstallation` uses database-level atomic lock updates (`WHERE id = ? AND installation_claimed_by IS NULL`) to eliminate race conditions if two technicians attempt to claim the job simultaneously.
+3. **Automated Final Job Completion Synchronization**:
+   - Transitioning to the final "Job Completed" workflow stage (`slug: 'job-completed'`, `#059669`) automatically triggers `JobTicket::transitionToStage()`, which synchronizes the overarching ticket status (`job_tickets.status`) to `'completed'`.
+
+
 

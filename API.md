@@ -171,6 +171,30 @@ Atomically claims an unclaimed design task that is assigned to a designer group 
   - Emits in-app `AppNotification` record (`type: 'design_claimed'`) to administrators.
   - Records a `JobNote` (type `'status_change'`) on the job timeline.
 
+### `POST /jobs/{job}/assign-installation`
+Assigns the installation & delivery task to an individual staff member, group of installers, or installation team crew.
+- **Access**: Authenticated (`auth`, with `jobs.edit_schedule`, `workflow.change_stage` permission or admin)
+- **Payload**:
+  - `assignment_type` (string, required): `'staff' | 'group' | 'team'`
+  - `staff_id` (integer, optional): Required if `assignment_type === 'staff'`.
+  - `staff_ids` (array of integers, optional): Required if `assignment_type === 'group'`.
+  - `team_id` (integer, optional): Required if `assignment_type === 'team'`.
+  - `instructions` (string, optional): Specific installation instructions, site access notes, or gear requirements.
+  - `scheduled_date` (date, optional): Target installation date (`YYYY-MM-DD`).
+- **Responses**:
+  - `302 Redirect` back with flash success message.
+  - Emits in-app `AppNotification` records (`type: 'installation_assigned'`) to target installers.
+  - Automatically sets `installation_claimed_by` and `installation_claimed_at` if single staff is selected.
+
+### `POST /jobs/{job}/claim-installation`
+Atomically claims an unclaimed installation task assigned to an installer group pool or installation team. Enforces database-level race condition protection.
+- **Access**: Authenticated (`auth`, member of the assigned group/team or admin)
+- **Responses**:
+  - `302 Redirect` back with `flash.success` if successfully claimed.
+  - `302 Redirect` back with `flash.error` if already claimed in real time by another crew member.
+  - Emits in-app `AppNotification` record (`type: 'installation_claimed'`) to administrators.
+  - Records a `JobNote` (type `'status_change'`) on the job timeline.
+
 ### `POST /jobs/{job}/complete-on-site`
 Submits on-site measurement images and notes, logs labor time, verifies confirmation, optionally dispatches client notification email, and advances the job directly to the "Measurement Completed" workflow stage.
 - **Access**: Authenticated (`auth`, with `workflow.change_stage` or `notes.create` permission or admin)

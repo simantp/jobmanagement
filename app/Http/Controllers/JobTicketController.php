@@ -257,6 +257,11 @@ class JobTicketController extends Controller
             'designAssignedBy:id,name,email,avatar',
             'designClaimedBy:id,name,email,department,avatar',
             'designClaimedByUser:id,name,email,department,avatar',
+            'installationTeam.leader:id,name,email,department,avatar',
+            'installationTeam.members:id,name,email,department,avatar',
+            'installationAssignedBy:id,name,email,avatar',
+            'installationClaimedBy:id,name,email,department,avatar',
+            'installationClaimedByUser:id,name,email,department,avatar',
             'creator:id,name,email,role',
             'attachments.user:id,name',
             'currentStage',
@@ -442,6 +447,18 @@ class JobTicketController extends Controller
             'design_team_id' => 'nullable|exists:teams,id',
             'assign_design_instructions' => 'nullable|string|max:1000',
             'design_instructions' => 'nullable|string|max:1000',
+            'installation_assigned_type' => 'nullable|in:staff,group,team',
+            'assign_installation_staff_id' => 'nullable|exists:users,id',
+            'installation_staff_id' => 'nullable|exists:users,id',
+            'assign_installation_staff_ids' => 'nullable|array',
+            'assign_installation_staff_ids.*' => 'exists:users,id',
+            'installation_staff_ids' => 'nullable|array',
+            'installation_staff_ids.*' => 'exists:users,id',
+            'assign_installation_team_id' => 'nullable|exists:teams,id',
+            'installation_team_id' => 'nullable|exists:teams,id',
+            'assign_installation_instructions' => 'nullable|string|max:1000',
+            'installation_instructions' => 'nullable|string|max:1000',
+            'installation_scheduled_date' => 'nullable|date',
         ]);
 
         $stage = WorkflowStage::findOrFail($validated['stage_id']);
@@ -686,6 +703,20 @@ class JobTicketController extends Controller
             ]);
         }
 
+        $installationAssignmentDesc = null;
+        if (! empty($validated['installation_assigned_type']) && $canAssignTasks) {
+            $installationStaffIds = $validated['assign_installation_staff_ids'] ?? ($validated['installation_staff_ids'] ?? null);
+            $installationStaffId = $validated['assign_installation_staff_id'] ?? ($validated['installation_staff_id'] ?? ($installationStaffIds[0] ?? null));
+            $installationAssignmentDesc = $this->handleInstallationAssignment($job, $user, [
+                'assignment_type' => $validated['installation_assigned_type'],
+                'staff_id' => $installationStaffId,
+                'staff_ids' => $installationStaffIds,
+                'team_id' => $validated['assign_installation_team_id'] ?? ($validated['installation_team_id'] ?? null),
+                'instructions' => $validated['assign_installation_instructions'] ?? ($validated['installation_instructions'] ?? null),
+                'scheduled_date' => $validated['installation_scheduled_date'] ?? null,
+            ]);
+        }
+
         if ($measurementLog) {
             $staffName = $staffMember?->name ?: $user->name;
             $content .= "\nField measurement recorded: {$hoursSpent} hrs on site by {$staffName} on {$measurementDate}.";
@@ -698,6 +729,9 @@ class JobTicketController extends Controller
         }
         if ($designAssignmentDesc) {
             $content .= "\nDesign task assigned to {$designAssignmentDesc}.";
+        }
+        if ($installationAssignmentDesc) {
+            $content .= "\nInstallation task assigned to {$installationAssignmentDesc}.";
         }
         if ($emailSent) {
             $content .= "\nClient notification email dispatched to {$validated['recipient_email']}.";
@@ -723,6 +757,9 @@ class JobTicketController extends Controller
         }
         if ($measurementAssignmentDesc) {
             $successMsg .= " Site measurement assigned to {$measurementAssignmentDesc}.";
+        }
+        if ($installationAssignmentDesc) {
+            $successMsg .= " Installation assigned to {$installationAssignmentDesc}.";
         }
         if ($emailSent) {
             $successMsg .= " Client notification email sent to {$validated['recipient_email']}.";
@@ -1042,6 +1079,203 @@ class JobTicketController extends Controller
         NotificationService::notifyDesignTaskClaimed($job, $user);
 
         return redirect()->back()->with('success', "You have successfully claimed the design task for Job #{$job->job_number}!");
+    }
+
+    /**
+     * Process installation task assignment, log timeline entry, and dispatch portal notifications.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function handleInstallationAssignment(JobTicket $job, User $actor, array $data): string
+    {
+        $assignmentType = $data['assignment_type'];
+        $instructions = ! empty($data['instructions']) ? trim($data['instructions']) : null;
+        $scheduledDate = ! empty($data['scheduled_date']) ? $data['scheduled_date'] : null;
+        $team = null;
+        $assignedStaffModels = [];
+        $targetDescription = '';
+        $teamId = null;
+
+        if ($assignmentType === 'staff') {
+            $staff = User::findOrFail($data['staff_id']);
+            $staffIds = [$staff->id];
+            $assignedStaffModels = [$staff];
+            $targetDescription = $staff->name;
+        } elseif ($assignmentType === 'group') {
+            $staffIds = array_values(array_unique(array_map('intval', (array) ($data['staff_ids'] ?? []))));
+            $assignedStaffModels = User::whereIn('id', $staffIds)->get()->all();
+            $targetDescription = collect($assignedStaffModels)->pluck('name')->implode(', ');
+        } elseif ($assignmentType === 'team') {
+            $team = Team::with(['leader', 'members'])->findOrFail($data['team_id']);
+            $teamId = $team->id;
+            $memberIds = $team->members->pluck('id')->all();
+            if ($team->leader_id && ! in_array($team->leader_id, $memberIds, true)) {
+                $memberIds[] = $team->leader_id;
+            }
+            $staffIds = array_values(array_unique($memberIds));
+            $assignedStaffModels = User::whereIn('id', $staffIds)->get()->all();
+            $targetDescription = "team '{$team->name}'";
+            if (! empty($assignedStaffModels)) {
+                $targetDescription .= ' ('.collect($assignedStaffModels)->pluck('name')->implode(', ').')';
+            }
+        } else {
+            $staffIds = [];
+        }
+
+        $job->update([
+            'installation_assigned_type' => $assignmentType,
+            'installation_staff_ids' => $staffIds,
+            'installation_team_id' => $teamId,
+            'installation_assigned_at' => now(),
+            'installation_assigned_by' => $actor->id,
+            'installation_instructions' => $instructions,
+            'installation_scheduled_date' => $scheduledDate,
+            'installation_claimed_by' => null,
+            'installation_claimed_at' => null,
+        ]);
+
+        // If explicitly assigned to a single staff member, automatically designate them as the assigned user and claimer
+        if ($assignmentType === 'staff' && ! empty($staffIds)) {
+            $job->update([
+                'assigned_to' => $staffIds[0],
+                'installation_claimed_by' => $staffIds[0],
+                'installation_claimed_at' => now(),
+            ]);
+        }
+
+        if ($teamId && empty($job->team_id)) {
+            $job->update(['team_id' => $teamId]);
+        }
+
+        $noteContent = "Installation task assigned to {$targetDescription} by {$actor->name}.";
+        if ($scheduledDate) {
+            $noteContent .= " Target installation date: {$scheduledDate}.";
+        }
+        if ($assignmentType !== 'staff') {
+            $noteContent .= ' Eligible crew members can claim this task in their dashboard.';
+        }
+        if ($instructions) {
+            $noteContent .= "\nInstallation Instructions / Notes: {$instructions}";
+        }
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $actor->id,
+            'content' => $noteContent,
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyInstallationTaskAssigned(
+            $job,
+            $assignedStaffModels,
+            $team,
+            $actor,
+            $instructions,
+            $scheduledDate
+        );
+
+        return $targetDescription;
+    }
+
+    /**
+     * Dedicated standalone endpoint to assign installation task to a staff member, group, or team.
+     */
+    public function assignInstallation(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasPermission('jobs.edit_schedule') || $user->hasPermission('workflow.change_stage'),
+            403,
+            'You do not have permission to assign installation tasks.'
+        );
+
+        // Normalize parameters
+        if (! $request->has('assignment_type') && $request->has('installation_assigned_type')) {
+            $request->merge(['assignment_type' => $request->input('installation_assigned_type')]);
+        }
+        if (! $request->has('staff_id') && $request->has('installation_staff_id')) {
+            $request->merge(['staff_id' => $request->input('installation_staff_id')]);
+        }
+        if (! $request->has('staff_id') && $request->has('installation_staff_ids') && is_array($request->input('installation_staff_ids')) && count($request->input('installation_staff_ids')) === 1) {
+            $request->merge(['staff_id' => $request->input('installation_staff_ids')[0]]);
+        }
+        if (! $request->has('staff_ids') && $request->has('installation_staff_ids')) {
+            $request->merge(['staff_ids' => $request->input('installation_staff_ids')]);
+        }
+        if (! $request->has('team_id') && $request->has('installation_team_id')) {
+            $request->merge(['team_id' => $request->input('installation_team_id')]);
+        }
+
+        $validated = $request->validate([
+            'assignment_type' => 'required|in:staff,group,team',
+            'staff_id' => 'nullable|required_if:assignment_type,staff|exists:users,id',
+            'staff_ids' => 'nullable|required_if:assignment_type,group|array|min:1',
+            'staff_ids.*' => 'exists:users,id',
+            'team_id' => 'nullable|required_if:assignment_type,team|exists:teams,id',
+            'instructions' => 'nullable|string|max:1000',
+            'scheduled_date' => 'nullable|date',
+        ]);
+
+        $targetDescription = $this->handleInstallationAssignment($job, $user, $validated);
+
+        return redirect()->back()->with('success', "Installation task successfully assigned to {$targetDescription}! Staff notifications dispatched.");
+    }
+
+    /**
+     * Atomic claim of an installation task by an eligible staff member.
+     * Prevents race conditions so the same installation task cannot be claimed by 2 staff simultaneously.
+     */
+    public function claimInstallation(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+
+        // Check if user is eligible to claim
+        $eligible = false;
+        if ($user->isAdmin()) {
+            $eligible = true;
+        } elseif (! empty($job->installation_staff_ids) && is_array($job->installation_staff_ids)) {
+            $eligible = in_array($user->id, $job->installation_staff_ids, true);
+        } elseif ($job->installation_team_id) {
+            $eligible = $job->installationTeam && (
+                $job->installationTeam->members()->where('users.id', $user->id)->exists() ||
+                $job->installationTeam->leader_id === $user->id
+            );
+        }
+
+        if (! $eligible) {
+            return redirect()->back()->with('error', 'You are not assigned or authorized to claim this installation task.');
+        }
+
+        // Atomic lock check: only update if installation_claimed_by IS NULL
+        $affected = JobTicket::where('id', $job->id)
+            ->whereNull('installation_claimed_by')
+            ->update([
+                'installation_claimed_by' => $user->id,
+                'installation_claimed_at' => now(),
+                'assigned_to' => $user->id,
+            ]);
+
+        if ($affected === 0) {
+            // Reload job to find out who claimed it
+            $fresh = $job->fresh(['installationClaimedBy']);
+            $claimedByName = $fresh->installationClaimedBy?->name ?? 'another crew member';
+
+            return redirect()->back()->with('error', "This installation task has already been claimed in real time by {$claimedByName}.");
+        }
+
+        // Fresh instance for post-claim logging and notifications
+        $job->refresh();
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $user->id,
+            'content' => "Installation task officially claimed and taken up by {$user->name}.",
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyInstallationTaskClaimed($job, $user);
+
+        return redirect()->back()->with('success', "You have successfully claimed the installation task for Job #{$job->job_number}!");
     }
 
     /**

@@ -663,4 +663,128 @@ class NotificationService
             ]);
         }
     }
+
+    /**
+     * Dispatch notification when job transitions to Ready to Install with staff / group / team assignment.
+     *
+     * @param  list<User>  $assignedStaffMembers
+     */
+    public static function notifyInstallationTaskAssigned(
+        JobTicket $job,
+        array $assignedStaffMembers,
+        ?Team $team,
+        User $actor,
+        ?string $instructions = null,
+        ?string $scheduledDate = null
+    ): void {
+        $actionUrl = route('jobs.show', $job->id);
+        $instructionSnippet = $instructions ? "\nInstructions: ".Str::limit($instructions, 80) : '';
+        $dateSnippet = $scheduledDate ? " (Target Date: {$scheduledDate})" : '';
+
+        $notifiedIds = [];
+
+        foreach ($assignedStaffMembers as $staff) {
+            $staffId = $staff instanceof User ? $staff->id : (int) $staff;
+            $staffModel = $staff instanceof User ? $staff : User::find($staffId);
+            if (! $staffModel) {
+                continue;
+            }
+
+            $message = $team
+                ? "{$actor->name} assigned installation task for #{$job->job_number} ({$job->client_name}){$dateSnippet} to your crew '{$team->name}'. You can claim/view this task in your dashboard.{$instructionSnippet}"
+                : "{$actor->name} assigned installation task for #{$job->job_number} ({$job->client_name}){$dateSnippet} to you.{$instructionSnippet}";
+
+            AppNotification::create([
+                'user_id' => $staffModel->id,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'installation_assigned',
+                'title' => "Installation Task: #{$job->job_number}",
+                'message' => $message,
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'team_id' => $team?->id,
+                    'team_name' => $team?->name,
+                    'instructions' => $instructions,
+                    'scheduled_date' => $scheduledDate,
+                ],
+            ]);
+
+            $notifiedIds[] = $staffModel->id;
+        }
+
+        // Notify administrators
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->where('id', '!=', $actor->id)
+            ->whereNotIn('id', $notifiedIds)
+            ->pluck('id');
+
+        $targetSummary = $team
+            ? "team '{$team->name}'"
+            : (count($assignedStaffMembers) === 1
+                ? (reset($assignedStaffMembers)->name ?? 'staff')
+                : count($assignedStaffMembers).' installation staff');
+
+        foreach ($adminIds as $adminId) {
+            AppNotification::create([
+                'user_id' => $adminId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $actor->id,
+                'type' => 'installation_assigned',
+                'title' => "Installation Assigned: #{$job->job_number}",
+                'message' => "{$actor->name} assigned installation for #{$job->job_number} ({$job->client_name}){$dateSnippet} to {$targetSummary}.",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'team_id' => $team?->id,
+                    'scheduled_date' => $scheduledDate,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Dispatch notification when a staff member successfully claims the installation task.
+     */
+    public static function notifyInstallationTaskClaimed(JobTicket $job, User $claimer): void
+    {
+        $actionUrl = route('jobs.show', $job->id);
+
+        // Notify admins and creator
+        $recipientIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+
+        if ($job->created_by && ! in_array($job->created_by, $recipientIds, true)) {
+            $recipientIds[] = $job->created_by;
+        }
+
+        // Exclude the claimer
+        $recipientIds = array_diff($recipientIds, [$claimer->id]);
+
+        foreach ($recipientIds as $recipientId) {
+            AppNotification::create([
+                'user_id' => $recipientId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $claimer->id,
+                'type' => 'installation_claimed',
+                'title' => "Installation Task Claimed: #{$job->job_number}",
+                'message' => "{$claimer->name} has claimed the installation work for #{$job->job_number} ({$job->client_name}).",
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'claimed_by_name' => $claimer->name,
+                ],
+            ]);
+        }
+    }
 }

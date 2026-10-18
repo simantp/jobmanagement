@@ -186,6 +186,19 @@ export interface JobTicket {
     design_claimed_by?: number | null;
     design_claimed_at?: string | null;
     design_claimed_by_user?: User | null;
+    installation_assigned_type?: 'staff' | 'group' | 'team' | null;
+    installation_staff_ids?: number[] | null;
+    installation_team_id?: number | null;
+    installation_team?: Team | null;
+    installation_assigned_at?: string | null;
+    installation_assigned_by?: number | null;
+    installation_assigned_by_user?: User | null;
+    installation_instructions?: string | null;
+    installation_staff_members?: User[];
+    installation_claimed_by?: number | null;
+    installation_claimed_at?: string | null;
+    installation_claimed_by_user?: User | null;
+    installation_scheduled_date?: string | null;
 }
 
 export interface JobStageHistory {

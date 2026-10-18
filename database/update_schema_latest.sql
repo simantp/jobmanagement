@@ -378,6 +378,15 @@ ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_assigned_by` BIGINT(2
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_instructions` TEXT NULL AFTER `design_assigned_by`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_claimed_by` BIGINT(20) UNSIGNED NULL AFTER `design_instructions`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `design_claimed_at` TIMESTAMP NULL AFTER `design_claimed_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_assigned_type` VARCHAR(20) NULL AFTER `design_claimed_at`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_staff_ids` JSON NULL AFTER `installation_assigned_type`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_team_id` BIGINT(20) UNSIGNED NULL AFTER `installation_staff_ids`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_assigned_at` TIMESTAMP NULL AFTER `installation_team_id`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_assigned_by` BIGINT(20) UNSIGNED NULL AFTER `installation_assigned_at`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_instructions` TEXT NULL AFTER `installation_assigned_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_claimed_by` BIGINT(20) UNSIGNED NULL AFTER `installation_instructions`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_claimed_at` TIMESTAMP NULL AFTER `installation_claimed_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_scheduled_date` DATE NULL AFTER `installation_claimed_at`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `deleted_at` TIMESTAMP NULL DEFAULT NULL AFTER `updated_at`;
 
 -- 3. Job attachments columns
@@ -462,5 +471,12 @@ VALUES ('On Site', 'on-site', '#0284C7', 'Technician or crew actively present on
 -- Ensure Design Completed workflow stage exists between In Design Desk and Design Sent for Approval
 INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)
 VALUES ('Design Completed', 'design-completed', '#0D9488', 'Graphic design and artwork completed by assigned designer. Production mockups and drawings uploaded and verified.', 65, 1, 0, NOW(), NOW());
+
+-- Update Job in Production color to green (#16A34A)
+UPDATE `workflow_stages` SET `color` = '#16A34A', `updated_at` = NOW() WHERE `slug` = 'job-in-production' OR `name` = 'Job in Production';
+
+-- Ensure final Job Completed workflow stage exists
+INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)
+VALUES ('Job Completed', 'job-completed', '#059669', 'Project completed and signed off. All installations, handovers, and documentation finalized.', 180, 1, 0, NOW(), NOW());
 
 SET FOREIGN_KEY_CHECKS = 1;

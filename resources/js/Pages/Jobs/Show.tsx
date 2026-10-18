@@ -105,6 +105,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [copiedTracking, setCopiedTracking] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
     const [isClaimingDesign, setIsClaimingDesign] = useState(false);
+    const [isClaimingInstallation, setIsClaimingInstallation] = useState(false);
     const [completeDesignModalOpen, setCompleteDesignModalOpen] = useState(false);
     const [completeDesignFiles, setCompleteDesignFiles] = useState<File[]>([]);
     const [completeDesignTitle, setCompleteDesignTitle] = useState('');
@@ -123,6 +124,18 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
             {
                 preserveScroll: true,
                 onFinish: () => setIsClaimingDesign(false),
+            }
+        );
+    };
+
+    const handleClaimInstallation = () => {
+        setIsClaimingInstallation(true);
+        router.post(
+            route('jobs.claim-installation', job.id),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setIsClaimingInstallation(false),
             }
         );
     };
@@ -419,6 +432,17 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
         job.current_stage?.slug === 'in-design-desk' ||
         job.current_stage_id === 6 ||
         Boolean(job.current_stage?.name?.toLowerCase().includes('in design'))
+    );
+
+    const assignedInstaller = job.installation_claimed_by_user || (job.installation_claimed_by ? staffMembers.find((s) => s.id === job.installation_claimed_by) : null);
+    const isEligibleToClaimInstallation = !job.installation_claimed_by && (
+        isAdmin ||
+        (job.installation_assigned_type === 'group' && Array.isArray(job.installation_staff_ids) && job.installation_staff_ids.includes(user.id)) ||
+        (job.installation_assigned_type === 'team' && (
+            (job.installation_team?.members && job.installation_team.members.some((m) => m.id === user.id)) ||
+            job.installation_team?.leader_id === user.id ||
+            (!!user.team_id && user.team_id === job.installation_team_id)
+        ))
     );
 
     const allDesignFiles = React.useMemo(() => {
@@ -1097,6 +1121,119 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                 );
                                             })}
                                         </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Installation & Delivery Assignment Section */}
+                        {(job.installation_claimed_by ||
+                            job.installation_assigned_type ||
+                            job.current_stage?.slug === 'ready-to-install-call-client-and-set-date' ||
+                            job.current_stage_id === 17 ||
+                            job.current_stage?.name?.toLowerCase().includes('install')) && (
+                            <div className="rounded-xl border border-emerald-600/30 bg-emerald-500/5 dark:bg-[#0D1C42]/50 p-4 space-y-3">
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2.5 border-b border-border/60">
+                                    <div className="flex items-center gap-3">
+                                        <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black shadow-xs shrink-0">
+                                            <Wrench className="h-4 w-4" />
+                                        </div>
+                                        <div>
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
+                                                Installation Stage Assignment
+                                            </span>
+                                            <div className="text-sm font-extrabold text-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                                                {assignedInstaller ? (
+                                                    <span className="flex items-center gap-1.5">
+                                                        <span className="text-muted-foreground font-normal">Installer / Field Specialist:</span>
+                                                        <span className="text-emerald-700 dark:text-emerald-400 font-black underline decoration-emerald-600/40 underline-offset-2">
+                                                            {assignedInstaller.name}
+                                                        </span>
+                                                    </span>
+                                                ) : job.installation_assigned_type === 'team' ? (
+                                                    <span>Open to Crew: {job.installation_team?.name || 'Assigned Install Team'}</span>
+                                                ) : job.installation_assigned_type === 'group' ? (
+                                                    <span>Open to Installer Pool ({job.installation_staff_members?.length || (job.installation_staff_ids?.length || 0)} Specialists)</span>
+                                                ) : (
+                                                    <span className="text-muted-foreground font-medium">No installer assigned yet</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {assignedInstaller ? (
+                                        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs">
+                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                                <span>Assigned to Install</span>
+                                            </span>
+                                            {job.installation_claimed_at && (
+                                                <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                                                    Claimed {formatTimeAgo(job.installation_claimed_at)}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ) : isEligibleToClaimInstallation ? (
+                                        <Button
+                                            size="sm"
+                                            onClick={handleClaimInstallation}
+                                            disabled={isClaimingInstallation}
+                                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs cursor-pointer self-start sm:self-auto"
+                                        >
+                                            {isClaimingInstallation ? (
+                                                <>
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                                                    <span>Claiming Task...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                                                    <span>Claim Installation Task</span>
+                                                </>
+                                            )}
+                                        </Button>
+                                    ) : (
+                                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 self-start sm:self-auto">
+                                            Awaiting Installer Claim
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Scheduled Date Badge if set */}
+                                {job.installation_scheduled_date && (
+                                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                                        <span className="text-muted-foreground">Target Installation Date:</span>
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 border border-emerald-600/30 font-bold">
+                                            <Calendar className="h-3.5 w-3.5" />
+                                            {formatDate(job.installation_scheduled_date)}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Eligible Installers List when Unclaimed in a Pool */}
+                                {!assignedInstaller && job.installation_assigned_type === 'group' && job.installation_staff_members && job.installation_staff_members.length > 0 && (
+                                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground flex-wrap pt-0.5">
+                                        <span className="font-bold text-foreground">Eligible Installers:</span>
+                                        {job.installation_staff_members.map((member) => (
+                                            <span
+                                                key={member.id}
+                                                className="px-2.5 py-0.5 rounded-lg bg-secondary text-foreground text-xs font-semibold border border-border"
+                                            >
+                                                {member.name}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Specific Installation Instructions */}
+                                {job.installation_instructions && (
+                                    <div className="p-3 rounded-xl bg-card border border-border/80 text-xs text-foreground leading-relaxed">
+                                        <span className="font-bold text-emerald-700 dark:text-emerald-400 mr-1 block sm:inline">
+                                            Installation Instructions / Site Access Details:
+                                        </span>
+                                        <span className="whitespace-pre-line text-muted-foreground font-medium">
+                                            {job.installation_instructions}
+                                        </span>
                                     </div>
                                 )}
                             </div>

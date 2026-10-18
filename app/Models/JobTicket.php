@@ -51,6 +51,15 @@ class JobTicket extends Model
         'design_instructions',
         'design_claimed_by',
         'design_claimed_at',
+        'installation_assigned_type',
+        'installation_staff_ids',
+        'installation_team_id',
+        'installation_assigned_at',
+        'installation_assigned_by',
+        'installation_instructions',
+        'installation_claimed_by',
+        'installation_claimed_at',
+        'installation_scheduled_date',
     ];
 
     protected $appends = [
@@ -59,6 +68,8 @@ class JobTicket extends Model
         'measurement_staff_members',
         'design_staff_members',
         'design_claimed_by_user',
+        'installation_staff_members',
+        'installation_claimed_by_user',
     ];
 
     public function getIsArchivedAttribute(): bool
@@ -132,6 +143,44 @@ class JobTicket extends Model
         return null;
     }
 
+    /**
+     * @return Collection<int, User>
+     */
+    public function getInstallationStaffMembersAttribute(): Collection
+    {
+        if (! empty($this->installation_staff_ids) && is_array($this->installation_staff_ids)) {
+            return User::whereIn('id', $this->installation_staff_ids)
+                ->select('id', 'name', 'email', 'role', 'department', 'avatar', 'phone')
+                ->get();
+        }
+
+        if ($this->installation_team_id && $this->relationLoaded('installationTeam') && $this->installationTeam) {
+            $members = $this->installationTeam->members;
+            if ($this->installationTeam->leader && ! $members->contains('id', $this->installationTeam->leader_id)) {
+                $members->push($this->installationTeam->leader);
+            }
+
+            return $members;
+        }
+
+        return collect();
+    }
+
+    public function getInstallationClaimedByUserAttribute(): ?User
+    {
+        if ($this->relationLoaded('installationClaimedByUser')) {
+            return $this->getRelation('installationClaimedByUser');
+        }
+        if ($this->relationLoaded('installationClaimedBy')) {
+            return $this->getRelation('installationClaimedBy');
+        }
+        if (! empty($this->installation_claimed_by)) {
+            return User::find($this->installation_claimed_by);
+        }
+
+        return null;
+    }
+
     public function ensureTrackingToken(): string
     {
         if (empty($this->tracking_token)) {
@@ -189,6 +238,13 @@ class JobTicket extends Model
             'design_assigned_at' => 'datetime',
             'design_claimed_by' => 'integer',
             'design_claimed_at' => 'datetime',
+            'installation_staff_ids' => 'array',
+            'installation_team_id' => 'integer',
+            'installation_assigned_by' => 'integer',
+            'installation_assigned_at' => 'datetime',
+            'installation_claimed_by' => 'integer',
+            'installation_claimed_at' => 'datetime',
+            'installation_scheduled_date' => 'date',
             'deleted_at' => 'datetime',
         ];
     }
@@ -297,6 +353,38 @@ class JobTicket extends Model
     public function designClaimedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'design_claimed_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<Team, $this>
+     */
+    public function installationTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'installation_team_id')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function installationAssignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'installation_assigned_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function installationClaimedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'installation_claimed_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function installationClaimedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'installation_claimed_by')->withTrashed();
     }
 
     /**
@@ -418,8 +506,12 @@ class JobTicket extends Model
             ]);
         }
 
-        // 2. Update job current stage
-        $this->update(['current_stage_id' => $stageModel->id]);
+        // 2. Update job current stage (auto-complete status if final Job Completed stage)
+        $updateData = ['current_stage_id' => $stageModel->id];
+        if ($stageModel->slug === 'job-completed' || str_contains(strtolower($stageModel->name), 'job completed')) {
+            $updateData['status'] = 'completed';
+        }
+        $this->update($updateData);
 
         // 3. Create new stage history record
         return $this->stageHistories()->create([

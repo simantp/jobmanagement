@@ -35,6 +35,7 @@ import {
     Users,
     Palette,
     Eye,
+    Wrench,
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -137,6 +138,20 @@ export function WorkflowStageDropdown({
     const [designSelectedStaffIds, setDesignSelectedStaffIds] = useState<number[]>([]);
     const [designSelectedTeamId, setDesignSelectedTeamId] = useState<string>('');
     const [designTaskInstructions, setDesignTaskInstructions] = useState('');
+
+    // Installation Task Assignment when advancing to Ready to Install / Call Client and Set Date stage
+    const [assignInstallationTask, setAssignInstallationTask] = useState(false);
+    const [installationAssignType, setInstallationAssignType] = useState<'staff' | 'group' | 'team'>('staff');
+    const [installationSelectedStaffId, setInstallationSelectedStaffId] = useState<string>('');
+    const [installationSelectedStaffIds, setInstallationSelectedStaffIds] = useState<number[]>([]);
+    const [installationSelectedTeamId, setInstallationSelectedTeamId] = useState<string>('');
+    const [installationTaskInstructions, setInstallationTaskInstructions] = useState('');
+    const [installationScheduledDate, setInstallationScheduledDate] = useState('');
+
+    const isReadyToInstallStage =
+        pendingStage?.slug === 'ready-to-install-call-client-and-set-date' ||
+        pendingStage?.id === 17 ||
+        Boolean(pendingStage?.name?.toLowerCase().includes('install'));
 
     const isInDesignStage =
         pendingStage?.slug === 'in-design-desk' ||
@@ -304,6 +319,37 @@ export function WorkflowStageDropdown({
             }
 
             if (
+                targetStage.slug === 'ready-to-install-call-client-and-set-date' ||
+                targetStage.id === 17 ||
+                Boolean(targetStage.name?.toLowerCase().includes('install'))
+            ) {
+                setAssignInstallationTask(true);
+                setInstallationAssignType(
+                    (job.installation_assigned_type as 'staff' | 'group' | 'team') ||
+                        (job.installation_team_id ? 'team' : 'staff')
+                );
+                setInstallationSelectedStaffId(
+                    job.installation_claimed_by
+                        ? String(job.installation_claimed_by)
+                        : (job.installation_staff_ids?.[0]
+                            ? String(job.installation_staff_ids[0])
+                            : (job.assigned_to ? String(job.assigned_to) : ''))
+                );
+                setInstallationSelectedStaffIds(
+                    Array.isArray(job.installation_staff_ids) && job.installation_staff_ids.length > 0
+                        ? job.installation_staff_ids
+                        : (job.assigned_to ? [job.assigned_to] : [])
+                );
+                setInstallationSelectedTeamId(
+                    job.installation_team_id ? String(job.installation_team_id) : ''
+                );
+                setInstallationTaskInstructions(job.installation_instructions || '');
+                setInstallationScheduledDate(job.installation_scheduled_date || '');
+            } else {
+                setAssignInstallationTask(false);
+            }
+
+            if (
                 targetStage.slug === 'measurement-completed' ||
                 targetStage.id === 3 ||
                 Boolean(targetStage.name?.toLowerCase().includes('measurement completed'))
@@ -365,6 +411,13 @@ export function WorkflowStageDropdown({
         setDesignSelectedStaffIds([]);
         setDesignSelectedTeamId('');
         setDesignTaskInstructions('');
+        setAssignInstallationTask(false);
+        setInstallationAssignType('staff');
+        setInstallationSelectedStaffId('');
+        setInstallationSelectedStaffIds([]);
+        setInstallationSelectedTeamId('');
+        setInstallationTaskInstructions('');
+        setInstallationScheduledDate('');
         setConfirmed(false);
         setIsSubmitting(false);
         setSubmissionSuccess(false);
@@ -463,6 +516,31 @@ export function WorkflowStageDropdown({
             }
             if (designTaskInstructions) {
                 formData.append('design_instructions', designTaskInstructions);
+            }
+        }
+
+        if (isReadyToInstallStage && assignInstallationTask) {
+            formData.append('assign_installation_task', '1');
+            formData.append('installation_assigned_type', installationAssignType);
+            if (installationAssignType === 'staff') {
+                if (installationSelectedStaffId) {
+                    formData.append('installation_staff_id', installationSelectedStaffId);
+                    formData.append('installation_staff_ids[]', installationSelectedStaffId);
+                }
+            } else if (installationAssignType === 'group') {
+                installationSelectedStaffIds.forEach((id) => {
+                    formData.append('installation_staff_ids[]', String(id));
+                });
+            } else if (installationAssignType === 'team') {
+                if (installationSelectedTeamId) {
+                    formData.append('installation_team_id', installationSelectedTeamId);
+                }
+            }
+            if (installationTaskInstructions) {
+                formData.append('installation_instructions', installationTaskInstructions);
+            }
+            if (installationScheduledDate) {
+                formData.append('installation_scheduled_date', installationScheduledDate);
             }
         }
 
@@ -1239,6 +1317,183 @@ export function WorkflowStageDropdown({
                                             value={designTaskInstructions}
                                             onChange={(e) => setDesignTaskInstructions(e.target.value)}
                                             placeholder="e.g. Follow vector logo specifications, prepare CMYK acrylic mockup, verify bleed dimensions..."
+                                            className="text-xs rounded-xl resize-none"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Installation Task Assignment (Shown when changing to Ready to Install / Call Client and Set Date) */}
+                            {isReadyToInstallStage && (
+                                <div className="p-4 sm:p-5 rounded-2xl bg-[#0D1C42]/10 border-2 border-[#22396F]/40 space-y-3.5">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-7 w-7 rounded-lg bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shrink-0">
+                                                <Wrench className="h-4 w-4" />
+                                            </div>
+                                            <div>
+                                                <span className="text-xs font-bold text-foreground block">
+                                                    Assign Installation &amp; Delivery Task
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground block">
+                                                    Designate installation technician, group pool, or team crew for on-site install
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-600/20 text-emerald-600 dark:text-emerald-400 border border-emerald-600/30 shrink-0">
+                                            Installation Stage
+                                        </span>
+                                    </div>
+
+                                    {/* Assignment Type Selector */}
+                                    <div>
+                                        <Label className="text-[11px] font-semibold text-muted-foreground block mb-1.5">
+                                            Who will handle installation?
+                                        </Label>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {[
+                                                { type: 'staff' as const, label: 'Single Staff', icon: UserCheck },
+                                                { type: 'group' as const, label: 'Group / Pool', icon: Users },
+                                                { type: 'team' as const, label: 'Team Crew', icon: Layers },
+                                            ].map((opt) => {
+                                                const Icon = opt.icon;
+                                                const isActive = installationAssignType === opt.type;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={opt.type}
+                                                        onClick={() => setInstallationAssignType(opt.type)}
+                                                        className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                                                            isActive
+                                                                ? 'bg-[#22396F] text-[#FCF1D0] border-[#22396F] shadow-xs'
+                                                                : 'bg-background hover:bg-muted text-foreground border-border/80'
+                                                        }`}
+                                                    >
+                                                        <Icon className="h-3.5 w-3.5" />
+                                                        <span>{opt.label}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {/* Single Staff Dropdown */}
+                                    {installationAssignType === 'staff' && (
+                                        <div>
+                                            <Label htmlFor="workflow_install_staff_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                Select Installer / Field Specialist
+                                            </Label>
+                                            <select
+                                                id="workflow_install_staff_select"
+                                                value={installationSelectedStaffId}
+                                                onChange={(e) => setInstallationSelectedStaffId(e.target.value)}
+                                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#22396F]"
+                                            >
+                                                <option value="">-- Choose Installer / Staff --</option>
+                                                {staffMembers.map((member) => (
+                                                    <option key={member.id} value={member.id}>
+                                                        {member.name} ({member.department || 'Installer'})
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Group of Staff Multi-select */}
+                                    {installationAssignType === 'group' && (
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <Label className="text-[11px] font-semibold text-muted-foreground block">
+                                                    Select Installers ({installationSelectedStaffIds.length} selected)
+                                                </Label>
+                                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                                    Eligible crew pool
+                                                </span>
+                                            </div>
+                                            <div className="max-h-36 overflow-y-auto rounded-xl border border-border/80 bg-background p-2 space-y-1">
+                                                {staffMembers.map((member) => {
+                                                    const isSelected = installationSelectedStaffIds.includes(member.id);
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={member.id}
+                                                            onClick={() => {
+                                                                setInstallationSelectedStaffIds((prev) =>
+                                                                    isSelected
+                                                                        ? prev.filter((id) => id !== member.id)
+                                                                        : [...prev, member.id]
+                                                                );
+                                                            }}
+                                                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left ${
+                                                                isSelected
+                                                                    ? 'bg-[#22396F] text-[#FCF1D0]'
+                                                                    : 'hover:bg-accent/40 text-foreground'
+                                                            }`}
+                                                        >
+                                                            <div>
+                                                                <span className="font-semibold">{member.name}</span>
+                                                                {member.department && (
+                                                                    <span className="text-[10px] opacity-75 ml-1.5">({member.department})</span>
+                                                                )}
+                                                            </div>
+                                                            {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Team Crew Dropdown */}
+                                    {installationAssignType === 'team' && (
+                                        <div>
+                                            <Label htmlFor="workflow_install_team_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                                Select Installation Team Crew
+                                            </Label>
+                                            <select
+                                                id="workflow_install_team_select"
+                                                value={installationSelectedTeamId}
+                                                onChange={(e) => setInstallationSelectedTeamId(e.target.value)}
+                                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#22396F]"
+                                            >
+                                                <option value="">-- Choose Team Crew --</option>
+                                                {teams.map((t) => (
+                                                    <option key={t.id} value={t.id}>
+                                                        {t.name} {t.leader ? `(Leader: ${t.leader.name})` : ''} - {t.members?.length || 0} crew members
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {/* Target Scheduled Installation Date */}
+                                    <div>
+                                        <Label htmlFor="workflow_install_date" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                            Target Installation Date (Optional)
+                                        </Label>
+                                        <div className="relative">
+                                            <Input
+                                                id="workflow_install_date"
+                                                type="date"
+                                                value={installationScheduledDate}
+                                                onChange={(e) => setInstallationScheduledDate(e.target.value)}
+                                                className="h-9 text-xs rounded-xl pl-9"
+                                            />
+                                            <Calendar className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        </div>
+                                    </div>
+
+                                    {/* Installation Instructions */}
+                                    <div>
+                                        <Label htmlFor="workflow_install_instructions" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                            Installation Instructions / Site Access Details (Optional)
+                                        </Label>
+                                        <Textarea
+                                            id="workflow_install_instructions"
+                                            rows={2}
+                                            value={installationTaskInstructions}
+                                            onChange={(e) => setInstallationTaskInstructions(e.target.value)}
+                                            placeholder="e.g. Bring scaffolding, check client contact for gate access code, confirm ladder height..."
                                             className="text-xs rounded-xl resize-none"
                                         />
                                     </div>
