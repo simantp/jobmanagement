@@ -122,12 +122,14 @@
                     Our design team has prepared the mockups for your signage order. Please inspect the high-resolution files, request any revisions, or approve the proof directly online:
                 </p>
                 <div>
-                    <a href="{{ $designProof->public_url }}" style="background-color: #22396F; color: #FCF1D0; border: 1px solid #FCF1D0; padding: 12px 28px; border-radius: 10px; font-weight: 800; font-size: 14px; text-decoration: none; display: inline-block;">
+                    <a href="{{ $designProof->public_url }}" target="_blank" rel="noopener noreferrer" style="background-color: #22396F; color: #FCF1D0; border: 1px solid #FCF1D0; padding: 12px 28px; border-radius: 10px; font-weight: 800; font-size: 14px; text-decoration: none; display: inline-block;">
                         Review &amp; Approve Design Online &rarr;
                     </a>
                 </div>
-                <div style="font-size: 11px; color: #94a3b8; margin-top: 12px;">
+                <div style="font-size: 11px; color: #94a3b8; margin-top: 14px; line-height: 1.5;">
                     No login required. You can approve or request revisions directly via the link.
+                    <br><br>
+                    Direct link: <a href="{{ $designProof->public_url }}" target="_blank" rel="noopener noreferrer" style="color: #FCF1D0; word-break: break-all;">{{ $designProof->public_url }}</a>
                 </div>
             </div>
             @endif

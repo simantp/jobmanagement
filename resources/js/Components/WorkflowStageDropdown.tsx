@@ -86,12 +86,22 @@ export function WorkflowStageDropdown({
     const [submissionSuccess, setSubmissionSuccess] = useState(false);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
 
-    // Design proof attachments for customer
     const [designTitle, setDesignTitle] = useState('');
     const [designFiles, setDesignFiles] = useState<File[]>([]);
-    const allExistingDesignerFiles: JobDesignProofFile[] = (job.design_proofs || []).flatMap(
-        (proof) => proof.files || []
-    );
+    const allExistingDesignerFiles: JobDesignProofFile[] = React.useMemo(() => {
+        const list: JobDesignProofFile[] = [];
+        const seen = new Set<string>();
+        (job.design_proofs || []).forEach((proof) => {
+            (proof.files || []).forEach((file) => {
+                const key = file.file_path || file.file_name || String(file.id);
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    list.push(file);
+                }
+            });
+        });
+        return list;
+    }, [job.design_proofs]);
     const [selectedExistingFileIds, setSelectedExistingFileIds] = useState<number[]>([]);
     const isDesignSentStage =
         pendingStage?.slug === 'design-sent-for-approval' ||

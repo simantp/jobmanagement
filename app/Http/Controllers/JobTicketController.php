@@ -476,7 +476,13 @@ class JobTicketController extends Controller
             // 1. Copy selected existing designer files if provided
             if ($hasExistingFiles) {
                 $existingFiles = JobDesignProofFile::whereIn('id', $validated['existing_design_file_ids'])->get();
+                $seenPaths = [];
                 foreach ($existingFiles as $existingFile) {
+                    $pathKey = $existingFile->file_path ?: $existingFile->file_name;
+                    if (isset($seenPaths[$pathKey])) {
+                        continue;
+                    }
+                    $seenPaths[$pathKey] = true;
                     $designProof->files()->create([
                         'file_path' => $existingFile->file_path,
                         'file_name' => $existingFile->file_name,
@@ -492,7 +498,13 @@ class JobTicketController extends Controller
                     ->latest()
                     ->first();
                 if ($previousProof) {
+                    $seenPaths = [];
                     foreach ($previousProof->files as $prevFile) {
+                        $pathKey = $prevFile->file_path ?: $prevFile->file_name;
+                        if (isset($seenPaths[$pathKey])) {
+                            continue;
+                        }
+                        $seenPaths[$pathKey] = true;
                         $designProof->files()->create([
                             'file_path' => $prevFile->file_path,
                             'file_name' => $prevFile->file_name,

@@ -19,7 +19,6 @@ import { MeasurementTaskAssignmentCard } from '@/Components/MeasurementTaskAssig
 import { OnSiteMeasurementSection } from '@/Components/OnSiteMeasurementSection';
 import { JobMaterialsManager } from '@/Components/JobMaterialsManager';
 import { JobQuotesManager } from '@/Components/JobQuotesManager';
-import { JobDesignProofManager } from '@/Components/JobDesignProofManager';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -423,8 +422,15 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
 
     const allDesignFiles = React.useMemo(() => {
         const list: JobDesignProofFile[] = [];
+        const seen = new Set<string>();
         job.design_proofs?.forEach((proof) => {
-            proof.files?.forEach((f) => list.push(f));
+            proof.files?.forEach((f) => {
+                const key = f.file_path || f.file_name || String(f.id);
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    list.push(f);
+                }
+            });
         });
         return list;
     }, [job.design_proofs]);
@@ -960,7 +966,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                                     {f.file_name}
                                                                 </p>
                                                                 <span className="text-[10px] text-muted-foreground block">
-                                                                    {isPdf ? 'PDF Document' : 'Artwork File'} &bull; {(f.file_size / (1024 * 1024)).toFixed(2)} MB
+                                                                    {isPdf ? 'PDF Document' : 'Artwork File'} &bull; {(((f.file_size || 0)) / (1024 * 1024)).toFixed(2)} MB
                                                                 </span>
                                                             </div>
                                                         </div>
@@ -1035,12 +1041,6 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
 
                     {/* Quotation & Pricing Section */}
                     <JobQuotesManager job={job} isAdmin={isAdmin} />
-
-                    {/* Design Proofs & Artwork Approval Section (Hidden during Design Completed stage) */}
-                    {job.current_stage?.slug !== 'design-completed' &&
-                        !job.current_stage?.name?.toLowerCase().includes('design completed') && (
-                            <JobDesignProofManager job={job} isAdmin={isAdmin} />
-                        )}
 
                     {/* Materials Used & Inventory Section */}
                     <JobMaterialsManager job={job} isAdmin={isAdmin} />

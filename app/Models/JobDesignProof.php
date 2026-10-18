@@ -68,7 +68,7 @@ class JobDesignProof extends Model
      */
     public function jobTicket(): BelongsTo
     {
-        return $this->belongsTo(JobTicket::class);
+        return $this->belongsTo(JobTicket::class)->withTrashed();
     }
 
     /**

@@ -28,9 +28,15 @@ class PublicDesignProofController extends Controller
             ->with(['jobTicket.currentStage', 'files', 'creator:id,name', 'sender:id,name'])
             ->firstOrFail();
 
+        $job = $proof->jobTicket ?? new JobTicket([
+            'title' => 'Design Proof',
+            'job_number' => 'DP-REF',
+            'client_name' => 'Valued Client',
+        ]);
+
         return Inertia::render('DesignProofs/PublicView', [
             'proof' => $proof,
-            'job' => $proof->jobTicket,
+            'job' => $job,
         ]);
     }
 

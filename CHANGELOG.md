@@ -2,6 +2,36 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.20] - 2026-10-18: Designer Artwork Deduplication, Removal of Unneeded Proofs Section & Customer Review Portal Hardening
+
+### 1. Designer Artwork File Deduplication
+- **Work Order Scope & Requirements ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Implemented deduplication in `allDesignFiles` based on unique file path and file name.
+  - Eliminated duplicate renderings of designer artwork cards when jobs transition to `"Design Sent For Approval"` or between proof versions.
+- **Workflow Stage Transition Modal ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx))**:
+  - Wrapped `allExistingDesignerFiles` with `React.useMemo` and unique path deduplication so that existing files are only listed once in the auto-selected artwork checklist.
+- **Backend File Transfer ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Added path deduplication when copying existing proof files into a newly created `JobDesignProof` instance, preventing duplicate record creation in `job_design_proof_files`.
+
+### 2. Removal of "Design Proofs & Client Approval" Section
+- **Job Show View ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Completely removed `<JobDesignProofManager />` and its component import.
+  - The dedicated "Design Proofs & Client Approval" card is no longer rendered on any job stages, leaving artwork directly accessible in the streamlined "Work Order Scope & Requirements" section.
+
+### 3. Customer Design Review & Quotation Portal Hardening (Blank Screen Elimination)
+- **Defensive Prop Handling & Loading Guard ([`PublicView.tsx`](file:///d:/jobmanagement/resources/js/Pages/DesignProofs/PublicView.tsx), [`Quotes/PublicView.tsx`](file:///d:/jobmanagement/resources/js/Pages/Quotes/PublicView.tsx))**:
+  - Added safe optional chaining (`job?.contact_person`, `job?.client_name`, `job?.client_email`) in `useForm` initialization to eliminate `Cannot read properties of undefined` runtime crashes on initial mount.
+  - Added a defensive loading screen fallback (`if (!proof || !job)`) with a clean spinner and branded UI, preventing blank white screen renders when opened in a new tab.
+  - Safeguarded `file_size` calculations (`((file.file_size || 0) / (1024 * 1024))`) and Ziggy route parameters.
+- **Controller & Model Reliability ([`PublicDesignProofController.php`](file:///d:/jobmanagement/app/Http/Controllers/PublicDesignProofController.php), [`JobDesignProof.php`](file:///d:/jobmanagement/app/Models/JobDesignProof.php), [`JobQuote.php`](file:///d:/jobmanagement/app/Models/JobQuote.php))**:
+  - Enhanced `jobTicket` Eloquent relationships with `->withTrashed()` to prevent null pointers if a referenced job was soft-deleted.
+  - Provided a guaranteed fallback job ticket instance in `PublicDesignProofController@show` if ever needed.
+- **Email Link Hardening ([`stage_updated.blade.php`](file:///d:/jobmanagement/resources/views/emails/jobs/stage_updated.blade.php), [`sent.blade.php`](file:///d:/jobmanagement/resources/views/emails/quotes/sent.blade.php))**:
+  - Added `target="_blank" rel="noopener noreferrer"` attributes to the review portal CTA button in stage update notification emails.
+  - Added an explicit direct fallback text link in the email template.
+
+---
+
 ## [1.39.19] - 2026-10-18: Auto-Selected Designer Artwork for Client Approvals, Stage Proof Hiding & Collapsible Job Section Accordions
 
 ### 1. Hide "Design Proofs & Client Approval" in "Design Completed" Stage

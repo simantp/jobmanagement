@@ -29,6 +29,7 @@ import {
     Mail,
     Building2,
     ShieldCheck,
+    Loader2,
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -36,8 +37,8 @@ import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 
 interface PublicViewProps {
-    quote: JobQuote;
-    job: JobTicket;
+    quote?: JobQuote;
+    job?: JobTicket;
     flash?: {
         success?: string;
         error?: string;
@@ -52,21 +53,37 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
 
     // Form for client approval
     const approveForm = useForm({
-        name: job.contact_person || job.client_name || '',
-        email: job.client_email || '',
+        name: job?.contact_person || job?.client_name || '',
+        email: job?.client_email || '',
         notes: '',
         accept_terms: false,
     });
 
     // Form for client feedback / change request
     const feedbackForm = useForm({
-        name: job.contact_person || job.client_name || '',
-        email: job.client_email || '',
+        name: job?.contact_person || job?.client_name || '',
+        email: job?.client_email || '',
         feedback: '',
     });
 
+    // Guard against delayed prop resolution or undefined initial mount
+    if (!quote || !job) {
+        return (
+            <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-foreground flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-card rounded-2xl border border-border/80 p-6 text-center space-y-4 shadow-sm">
+                    <Loader2 className="h-8 w-8 animate-spin text-[#22396F] dark:text-[#FCF1D0] mx-auto" />
+                    <h2 className="text-lg font-bold text-foreground">Loading Quotation Details...</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Please wait while we connect and retrieve the latest quote details.
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
     const handleApprove = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!quote?.public_token) return;
         setApproveSuccess(false);
         approveForm.post(route('quotes.public.approve', quote.public_token), {
             preserveScroll: true,
@@ -82,6 +99,7 @@ export default function PublicView({ quote, job, flash }: PublicViewProps) {
 
     const handleFeedback = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!quote?.public_token) return;
         setFeedbackSuccess(false);
         feedbackForm.post(route('quotes.public.changes', quote.public_token), {
             preserveScroll: true,

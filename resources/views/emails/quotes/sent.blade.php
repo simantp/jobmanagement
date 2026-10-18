@@ -165,7 +165,7 @@
                 </div>
             </div>
 
-            <a href="{{ $approvalUrl }}" class="btn-cta" target="_blank">
+            <a href="{{ $approvalUrl }}" class="btn-cta" target="_blank" rel="noopener noreferrer">
                 Review & Approve Quote Online &rarr;
             </a>
 
@@ -176,7 +176,7 @@
             <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8;">
                 If the button above does not work, copy and paste this link into your browser:
                 <br>
-                <a href="{{ $approvalUrl }}" class="direct-link">{{ $approvalUrl }}</a>
+                <a href="{{ $approvalUrl }}" class="direct-link" target="_blank" rel="noopener noreferrer">{{ $approvalUrl }}</a>
             </div>
         </div>
 

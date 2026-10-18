@@ -31,6 +31,7 @@ import {
     ShieldCheck,
     Layers,
     UserCheck,
+    Loader2,
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -38,8 +39,8 @@ import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 import { ThemeToggle } from '@/Components/ThemeToggle';
 
 interface PublicViewProps {
-    proof: JobDesignProof;
-    job: JobTicket;
+    proof?: JobDesignProof;
+    job?: JobTicket;
     flash?: {
         success?: string;
         error?: string;
@@ -55,21 +56,37 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
 
     // Form for client approval
     const approveForm = useForm({
-        name: job.contact_person || job.client_name || '',
-        email: job.client_email || '',
+        name: job?.contact_person || job?.client_name || '',
+        email: job?.client_email || '',
         notes: '',
         accept_terms: false,
     });
 
     // Form for client feedback / change request
     const feedbackForm = useForm({
-        name: job.contact_person || job.client_name || '',
-        email: job.client_email || '',
+        name: job?.contact_person || job?.client_name || '',
+        email: job?.client_email || '',
         feedback: '',
     });
 
+    // Guard against delayed prop resolution or undefined initial mount
+    if (!proof || !job) {
+        return (
+            <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-foreground flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-card rounded-2xl border border-border/80 p-6 text-center space-y-4 shadow-sm">
+                    <Loader2 className="h-8 w-8 animate-spin text-[#22396F] dark:text-[#FCF1D0] mx-auto" />
+                    <h2 className="text-lg font-bold text-foreground">Loading Design Proof...</h2>
+                    <p className="text-sm text-muted-foreground">
+                        Please wait while we connect and retrieve the latest proof details.
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
     const handleApprove = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!proof?.public_token) return;
         setApproveSuccess(false);
         approveForm.post(route('design-proofs.public.approve', proof.public_token), {
             preserveScroll: true,
@@ -85,6 +102,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
 
     const handleFeedback = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!proof?.public_token) return;
         setFeedbackSuccess(false);
         feedbackForm.post(route('design-proofs.public.changes', proof.public_token), {
             preserveScroll: true,
@@ -379,7 +397,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                                                             {file.file_name}
                                                         </p>
                                                         <span className="text-[10px] text-muted-foreground">
-                                                            {(file.file_size / (1024 * 1024)).toFixed(2)} MB &bull; High Resolution
+                                                            {(((file.file_size || 0)) / (1024 * 1024)).toFixed(2)} MB &bull; High Resolution
                                                         </span>
                                                     </div>
 
@@ -402,7 +420,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                                                             className="h-8 text-xs rounded-lg gap-1 bg-[#22396F] text-[#FCF1D0] hover:bg-[#0D1C42]"
                                                         >
                                                             <a
-                                                                href={route('design-proofs.public.download', [proof.public_token, file.id])}
+                                                                href={proof?.public_token ? route('design-proofs.public.download', [proof.public_token, file.id]) : file.file_url}
                                                                 download={file.file_name}
                                                             >
                                                                 <Download className="h-3.5 w-3.5" />
@@ -437,7 +455,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                                                                 {file.file_name}
                                                             </p>
                                                             <span className="text-[10px] text-muted-foreground">
-                                                                {(file.file_size / (1024 * 1024)).toFixed(2)} MB &bull; {file.file_type || 'Document'}
+                                                                {(((file.file_size || 0)) / (1024 * 1024)).toFixed(2)} MB &bull; {file.file_type || 'Document'}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -461,7 +479,7 @@ export default function PublicView({ proof, job, flash }: PublicViewProps) {
                                                             className="h-8 text-xs rounded-lg gap-1 bg-[#22396F] text-[#FCF1D0] hover:bg-[#0D1C42]"
                                                         >
                                                             <a
-                                                                href={route('design-proofs.public.download', [proof.public_token, file.id])}
+                                                                href={proof?.public_token ? route('design-proofs.public.download', [proof.public_token, file.id]) : file.file_url}
                                                                 download={file.file_name}
                                                             >
                                                                 <Download className="h-3.5 w-3.5" />
