@@ -9,7 +9,7 @@ All notable changes and implementation steps are documented in this file.
   - Streamlined modal layout to showcase the image in full view (`h-[78vh]`) with distraction-free presentation.
   - Retained strictly the essential elements:
     - **Photo ID** badge (`#JOB.INDEX`) with one-click **Copy ID** button.
-    - **Caption** badge rendered prominently at the top with sparkle indicator.
+    - **Caption**: Displays the caption content text clearly and directly on top of the image (omits the redundant "Caption:" label).
     - **Show in Job** button (`#22396F` and `#FCF1D0` brand styling) navigating directly to the photo inside the job ticket.
     - **Download** button to save the full original image.
     - Modal close button.

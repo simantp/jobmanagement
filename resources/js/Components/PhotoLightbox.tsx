@@ -10,7 +10,6 @@ import {
     Copy,
     Check,
     Hash,
-    Sparkles,
 } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 
@@ -95,12 +94,10 @@ export function PhotoLightbox({
                                 <span>{copied ? 'Copied' : 'Copy ID'}</span>
                             </button>
 
-                            {/* Prominent Caption at Top */}
+                            {/* Caption Text Content in Clear on Top of Image */}
                             {attachment.caption ? (
-                                <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-black/60 border border-neutral-700/80 text-xs text-[#FCF1D0] font-medium max-w-full sm:max-w-xl md:max-w-2xl truncate shadow-inner">
-                                    <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                                    <span className="text-[11px] font-bold uppercase text-neutral-400 tracking-wider shrink-0">Caption:</span>
-                                    <span className="truncate font-semibold text-white" title={attachment.caption}>{attachment.caption}</span>
+                                <div className="px-3 py-1 rounded-lg bg-black/60 border border-neutral-700/80 text-sm font-semibold text-white max-w-full sm:max-w-xl md:max-w-2xl truncate shadow-inner">
+                                    <span className="truncate" title={attachment.caption}>{attachment.caption}</span>
                                 </div>
                             ) : (
                                 <span className="text-xs text-neutral-400 italic truncate" title={attachment.file_name}>
