@@ -84,7 +84,13 @@ class User extends Authenticatable
             'key' => 'jobs.edit',
             'label' => 'Edit Jobs',
             'group' => 'Jobs & Work Orders',
-            'description' => 'Can update job titles, services, deadlines, and project specifications',
+            'description' => 'Can update job titles, services, and project specifications',
+        ],
+        'jobs.edit_schedule' => [
+            'key' => 'jobs.edit_schedule',
+            'label' => 'Edit Assignment, Schedule & Budget',
+            'group' => 'Jobs & Work Orders',
+            'description' => 'Can reassign staff, teams, change target due dates, and update schedule/budget details',
         ],
         'jobs.archive' => [
             'key' => 'jobs.archive',

@@ -42,8 +42,8 @@ export function WorkflowStageTracker({
     const [submissionSuccess, setSubmissionSuccess] = useState(false);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
 
-    // Email options
-    const [sendEmail, setSendEmail] = useState(Boolean(job.client_email));
+    // Email options (Default unchecked per user requirement)
+    const [sendEmail, setSendEmail] = useState(false);
     const [recipientEmail, setRecipientEmail] = useState(job.client_email || '');
     const [recipientName, setRecipientName] = useState(job.contact_person || job.client_name || '');
     const [emailSubject, setEmailSubject] = useState('');
@@ -78,7 +78,7 @@ export function WorkflowStageTracker({
         setSelectedStage(stage);
         setTransitionNotes('');
         setConfirmed(false);
-        setSendEmail(Boolean(job.client_email));
+        setSendEmail(false);
         setRecipientEmail(job.client_email || '');
         setRecipientName(job.contact_person || job.client_name || '');
         setEmailSubject(`Update on Job #${job.job_number}: Now at ${stage.name} - HS Creations`);

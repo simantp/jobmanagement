@@ -338,7 +338,11 @@ class LeadController extends Controller
      */
     public function assign(Request $request, JobTicket $job): RedirectResponse
     {
-        abort_unless($request->user()->isAdmin() || $request->user()->hasPermission('leads.manage') || $request->user()->hasPermission('jobs.edit'), 403, 'You do not have permission to assign leads.');
+        abort_unless(
+            $request->user()->isAdmin() || $request->user()->hasPermission('jobs.edit_schedule'),
+            403,
+            'You do not have permission to assign or change staff assignments.'
+        );
 
         $validated = $request->validate([
             'assigned_to' => 'nullable|exists:users,id',

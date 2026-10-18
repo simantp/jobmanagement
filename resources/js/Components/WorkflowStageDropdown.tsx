@@ -122,8 +122,8 @@ export function WorkflowStageDropdown({
     const isMeasurementInvalid =
         isMeasurementCompletedStage && (!measurementHours || parseFloat(measurementHours) <= 0);
 
-    // Email options
-    const [sendEmail, setSendEmail] = useState(Boolean(job.client_email));
+    // Email options (Default unchecked per user requirement)
+    const [sendEmail, setSendEmail] = useState(false);
     const [recipientEmail, setRecipientEmail] = useState(job.client_email || '');
     const [recipientName, setRecipientName] = useState(job.contact_person || job.client_name || '');
     const [emailSubject, setEmailSubject] = useState('');
@@ -173,7 +173,7 @@ export function WorkflowStageDropdown({
             setPendingStage(targetStage);
             setTransitionNotes('');
             setConfirmed(false);
-            setSendEmail(Boolean(job.client_email));
+            setSendEmail(false);
             setRecipientEmail(job.client_email || '');
             setRecipientName(job.contact_person || job.client_name || '');
 

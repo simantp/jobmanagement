@@ -89,6 +89,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const user = auth.user;
     const isAdmin = user.role === 'admin';
     const canEditJob = isAdmin || hasPermission(user, 'jobs.edit');
+    const canEditScheduleDetails = isAdmin || hasPermission(user, 'jobs.edit_schedule');
     const canArchiveJob = isAdmin || hasPermission(user, 'jobs.archive');
     const canCreateNotes = isAdmin || hasPermission(user, 'notes.create');
     const canUploadPhotos = isAdmin || hasPermission(user, 'photos.upload');
@@ -736,7 +737,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 <Calendar className="h-4 w-4 text-primary" />
                                 Assignment, Schedule & Budget
                             </h3>
-                            {canEditJob && (
+                            {canEditScheduleDetails && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -781,7 +782,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
                                         <span className="text-muted-foreground block text-[11px] font-medium">Assigned Team / Crew</span>
-                                        {canEditJob && (
+                                        {canEditScheduleDetails && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -1467,8 +1468,8 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             </div>
                         </div>
 
-                        {/* Priority, Assignee & Due Date */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {/* Priority & Scheduling Information */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <Label htmlFor="edit_priority" className="text-xs font-semibold">Priority</Label>
                                 <select
@@ -1484,50 +1485,69 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 </select>
                             </div>
 
-                            <div className="space-y-1">
-                                <Label htmlFor="edit_assigned_to" className="text-xs font-semibold">Assigned Staff</Label>
-                                <select
-                                    id="edit_assigned_to"
-                                    value={editForm.data.assigned_to}
-                                    onChange={(e) => editForm.setData('assigned_to', e.target.value)}
-                                    className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
-                                >
-                                    <option value="">Unassigned (Queue)</option>
-                                    {staffMembers.map((staff) => (
-                                        <option key={staff.id} value={staff.id}>
-                                            {staff.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label htmlFor="edit_team_id" className="text-xs font-semibold">Assigned Team / Crew</Label>
-                                <select
-                                    id="edit_team_id"
-                                    value={editForm.data.team_id}
-                                    onChange={(e) => editForm.setData('team_id', e.target.value)}
-                                    className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
-                                >
-                                    <option value="">None (Individual Only)</option>
-                                    {teams.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.name} ({t.type === 'job_specific' ? 'Job Squad' : 'Task Crew'})
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label htmlFor="edit_due_date" className="text-xs font-semibold">Target Due Date</Label>
-                                <Input
-                                    id="edit_due_date"
-                                    type="date"
-                                    value={editForm.data.due_date}
-                                    onChange={(e) => editForm.setData('due_date', e.target.value)}
-                                />
-                            </div>
+                            {canEditScheduleDetails ? (
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit_due_date" className="text-xs font-semibold">Target Due Date</Label>
+                                    <Input
+                                        id="edit_due_date"
+                                        type="date"
+                                        value={editForm.data.due_date}
+                                        onChange={(e) => editForm.setData('due_date', e.target.value)}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="space-y-1">
+                                    <Label className="text-xs font-semibold text-muted-foreground">Target Due Date</Label>
+                                    <div className="h-10 w-full rounded-xl border border-input/60 bg-muted/40 px-3 flex items-center text-xs font-medium text-muted-foreground">
+                                        {formatDate(job.due_date)} (Locked)
+                                    </div>
+                                </div>
+                            )}
                         </div>
+
+                        {/* Assignment & Crew (Only editable with Assignment, Schedule & Budget permission) */}
+                        {canEditScheduleDetails ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-accent/25 border border-border/80">
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit_assigned_to" className="text-xs font-semibold">Assigned Staff</Label>
+                                    <select
+                                        id="edit_assigned_to"
+                                        value={editForm.data.assigned_to}
+                                        onChange={(e) => editForm.setData('assigned_to', e.target.value)}
+                                        className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
+                                    >
+                                        <option value="">Unassigned (Queue)</option>
+                                        {staffMembers.map((staff) => (
+                                            <option key={staff.id} value={staff.id}>
+                                                {staff.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit_team_id" className="text-xs font-semibold">Assigned Team / Crew</Label>
+                                    <select
+                                        id="edit_team_id"
+                                        value={editForm.data.team_id}
+                                        onChange={(e) => editForm.setData('team_id', e.target.value)}
+                                        className="h-10 w-full rounded-xl border border-input bg-card px-3 text-xs font-semibold"
+                                    >
+                                        <option value="">None (Individual Only)</option>
+                                        {teams.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} ({t.type === 'job_specific' ? 'Job Squad' : 'Task Crew'})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-3 rounded-xl bg-muted/30 border border-border/60 text-xs text-muted-foreground flex items-center gap-2">
+                                <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                <span>Assignment & Schedule controls are managed by administrators or authorized supervisors.</span>
+                            </div>
+                        )}
 
                         {/* Description */}
                         <div className="space-y-1">

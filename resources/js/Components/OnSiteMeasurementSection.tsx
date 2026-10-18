@@ -94,10 +94,10 @@ export function OnSiteMeasurementSection({
     const [isRedoing, setIsRedoing] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    // Confirmation & Email Modal State
+    // Confirmation & Email Modal State (Default unchecked per user requirement)
     const [confirmModalOpen, setConfirmModalOpen] = useState(false);
     const [confirmed, setConfirmed] = useState(false);
-    const [sendEmail, setSendEmail] = useState(Boolean(job.client_email));
+    const [sendEmail, setSendEmail] = useState(false);
     const [recipientEmail, setRecipientEmail] = useState(job.client_email || '');
     const [recipientName, setRecipientName] = useState(job.contact_person || job.client_name || '');
     const [emailSubject, setEmailSubject] = useState(
@@ -171,7 +171,7 @@ export function OnSiteMeasurementSection({
         }
 
         setConfirmed(false);
-        setSendEmail(Boolean(job.client_email));
+        setSendEmail(false);
         setRecipientEmail(job.client_email || '');
         setRecipientName(job.contact_person || job.client_name || '');
         setEmailSubject(`Site Survey & Measurement Completed: Job #${job.job_number} - HS Creations`);

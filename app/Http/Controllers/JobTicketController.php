@@ -294,33 +294,25 @@ class JobTicketController extends Controller
     {
         $user = $request->user();
 
-        // Staff can update status, actual hours, notes
+        // Staff validation
         if ($user->isStaff()) {
             abort_unless($user->hasPermission('jobs.edit'), 403, 'You do not have permission to edit jobs.');
 
-            $validated = $request->validate([
-                'status' => 'nullable|in:lead,pending,in_progress,completed,on_hold,cancelled',
-                'actual_hours' => 'nullable|numeric|min:0|max:999.99',
-            ]);
-
-            $statusChanged = isset($validated['status']) && $validated['status'] !== $job->status;
-            $oldStatus = $job->status;
-
-            $job->update(array_filter($validated, fn ($val) => $val !== null));
-
-            if ($statusChanged) {
-                JobNote::create([
-                    'job_ticket_id' => $job->id,
-                    'user_id' => $user->id,
-                    'content' => "Status changed from '{$oldStatus}' to '{$validated['status']}' by {$user->name}.",
-                    'type' => 'status_change',
-                ]);
+            // Check if attempting to modify Assignment, Schedule, or Budget fields
+            $scheduleFields = ['assigned_to', 'team_id', 'due_date', 'estimated_hours'];
+            $attemptedScheduleChanges = false;
+            foreach ($scheduleFields as $field) {
+                if ($request->has($field) && $request->input($field) != $job->{$field}) {
+                    $attemptedScheduleChanges = true;
+                    break;
+                }
             }
 
-            return redirect()->back()->with('success', 'Job progress updated successfully.');
+            if ($attemptedScheduleChanges && ! $user->hasPermission('jobs.edit_schedule')) {
+                abort(403, 'You do not have permission to edit the Assignment, Schedule & Budget section.');
+            }
         }
 
-        // Admin can update everything
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'service_type' => 'nullable|string|max:255',
@@ -338,6 +330,11 @@ class JobTicketController extends Controller
             'estimated_hours' => 'nullable|numeric|min:0|max:999.99',
             'actual_hours' => 'nullable|numeric|min:0|max:999.99',
         ]);
+
+        // If user does not have jobs.edit_schedule, prevent altering schedule attributes
+        if ($user->isStaff() && ! $user->hasPermission('jobs.edit_schedule')) {
+            unset($validated['assigned_to'], $validated['team_id'], $validated['due_date'], $validated['estimated_hours']);
+        }
 
         $statusChanged = $validated['status'] !== $job->status;
         $oldStatus = $job->status;
@@ -589,7 +586,8 @@ class JobTicketController extends Controller
             $content .= "\nCreated Design Proof #{$designProof->proof_number} ({$fileCount} file(s) attached).\nClient Review Portal: {$designProof->public_url}";
         }
         $measurementAssignmentDesc = null;
-        if (! empty($validated['measurement_assigned_type'])) {
+        $canAssignTasks = $user->isAdmin() || $user->hasPermission('jobs.edit_schedule') || $user->hasPermission('measurements.assign');
+        if (! empty($validated['measurement_assigned_type']) && $canAssignTasks) {
             $staffIds = $validated['assign_measurement_staff_ids'] ?? ($validated['measurement_staff_ids'] ?? null);
             $staffId = $validated['assign_measurement_staff_id'] ?? ($staffIds[0] ?? null);
             $measurementAssignmentDesc = $this->handleMeasurementAssignment($job, $user, [
@@ -650,7 +648,7 @@ class JobTicketController extends Controller
     {
         $user = $request->user();
         abort_unless(
-            $user->isAdmin() || $user->hasPermission('jobs.edit') || $user->hasPermission('workflow.change_stage'),
+            $user->isAdmin() || $user->hasPermission('jobs.edit_schedule') || $user->hasPermission('measurements.assign'),
             403,
             'You do not have permission to assign measurement tasks.'
         );

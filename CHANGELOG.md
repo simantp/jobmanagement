@@ -2,6 +2,37 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.15] - 2026-10-18: Workflow Email Opt-In Defaults & Strict Task Assignment Permission Controls
+
+### 1. Default Email Notification Behavior
+- **Default Unchecked for Client Notifications**:
+  - In [`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx), updated `sendEmail` state default to `false`. When choosing or advancing a workflow stage, the client email notification checkbox is now unchecked by default across all users.
+  - In [`WorkflowStageTracker.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageTracker.tsx), ensured `sendEmail` defaults to `false` when selecting a workflow stage.
+  - In [`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx), updated `sendEmail` state default to `false` when completing on-site measurements and survey tasks.
+
+### 2. Task Assignment & Crew Protection
+- **Restricted Staff Reassignment of Assigned Tasks**:
+  - Staff members can no longer modify or reassign tasks, site surveys, leads, or team crews unless explicitly granted administrative authority or dedicated assignment permissions.
+  - In [`MeasurementTaskAssignmentCard.tsx`](file:///d:/jobmanagement/resources/js/Components/MeasurementTaskAssignmentCard.tsx), locked assignment modes, staff multi-selectors, and team pickers to users possessing `jobs.edit_schedule` or `measurements.assign`.
+  - In [`Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx), hidden the staff "Change / Assign" button for unpermitted staff members.
+  - In [`LeadController.php`](file:///d:/jobmanagement/app/Http/Controllers/LeadController.php), protected `assign` endpoint to require admin or `jobs.edit_schedule`.
+  - In [`TeamController.php`](file:///d:/jobmanagement/app/Http/Controllers/TeamController.php), protected `assignToJob` endpoint to require admin or `jobs.edit_schedule`.
+
+### 3. New Permission: "Edit Assignment, Schedule & Budget"
+- **Registered Permission in [`User.php`](file:///d:/jobmanagement/app/Models/User.php)**:
+  - Added `'jobs.edit_schedule'` under the `'Jobs & Work Orders'` permission group with label `"Edit Assignment, Schedule & Budget"` and description: `"Can reassign staff, teams, change target due dates, and update schedule/budget details"`.
+  - Excluded from default staff permissions (`DEFAULT_STAFF_PERMISSIONS`), giving administrators fine-grained control via the Staff Management permissions matrix.
+- **Frontend Gating in [`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx)**:
+  - Added `canEditScheduleDetails` check.
+  - Gated the **Adjust** button on the "Assignment, Schedule & Budget" card.
+  - Gated the **Change** team button on the Assigned Team block.
+  - In the Edit Job Details modal, locked the Assigned Staff, Assigned Team, and Target Due Date controls behind `canEditScheduleDetails`, displaying an informational badge for non-permitted staff while allowing title, description, and contact updates.
+- **Backend API Protection in [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php)**:
+  - In `update()`, verified that non-admin staff attempting to modify `assigned_to`, `team_id`, `due_date`, or `estimated_hours` possess `jobs.edit_schedule`, rejecting unauthorized changes with HTTP 403.
+  - In `updateStage()`, ensured measurement task assignments are only processed if the user has `jobs.edit_schedule` or `measurements.assign`.
+
+---
+
 ## [1.39.14] - 2026-10-18: Comprehensive Loading & Processing Animations Across Workflows
 
 ### 1. Delivery & Stage Transition Animations

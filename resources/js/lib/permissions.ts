@@ -41,6 +41,10 @@ export function canEditJobs(user: User | null | undefined): boolean {
     return hasPermission(user, 'jobs.edit');
 }
 
+export function canEditSchedule(user: User | null | undefined): boolean {
+    return hasPermission(user, 'jobs.edit_schedule');
+}
+
 export function canCreateJobs(user: User | null | undefined): boolean {
     return hasPermission(user, 'jobs.create');
 }

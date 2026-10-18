@@ -49,6 +49,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate, formatTimeAgo } from '@/lib/utils';
+import { hasPermission } from '@/lib/permissions';
 import confetti from 'canvas-confetti';
 import { TravelTimeModal } from '@/Components/TravelTimeModal';
 
@@ -62,6 +63,7 @@ interface LeadsShowProps {
 export default function LeadsShow({ lead, staffMembers, workflowStages = [], officeAddress }: LeadsShowProps) {
     const { auth } = usePage<PageProps>().props;
     const currentUser = auth.user;
+    const canAssignStaff = currentUser.role === 'admin' || hasPermission(currentUser, 'jobs.edit_schedule');
 
     const [lightboxAttachment, setLightboxAttachment] = useState<JobAttachment | null>(null);
     const [highlightedPhotoId, setHighlightedPhotoId] = useState<number | null>(null);
@@ -664,7 +666,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                         </div>
                                     </div>
 
-                                    {!lead.is_archived && (
+                                    {!lead.is_archived && canAssignStaff && (
                                         <Button
                                             variant="outline"
                                             size="sm"

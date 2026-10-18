@@ -250,6 +250,13 @@ class TeamController extends Controller
      */
     public function assignToJob(Request $request, JobTicket $job): RedirectResponse
     {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() || $user->hasPermission('jobs.edit_schedule'),
+            403,
+            'You do not have permission to edit assignment, schedule, or teams.'
+        );
+
         $validated = $request->validate([
             'team_id' => 'nullable|exists:teams,id',
         ]);

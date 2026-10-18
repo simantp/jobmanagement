@@ -43,8 +43,8 @@ export function MeasurementTaskAssignmentCard({
     const currentUser = auth.user;
     const canAssign =
         currentUser?.role === 'admin' ||
-        currentUser?.permissions?.includes('jobs.edit') ||
-        currentUser?.permissions?.includes('workflow.change_stage');
+        currentUser?.permissions?.includes('jobs.edit_schedule') ||
+        currentUser?.permissions?.includes('measurements.assign');
 
     // Existing assignment data
     const existingType = job.measurement_assigned_type || (job.assigned_to ? 'staff' : null);
