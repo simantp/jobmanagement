@@ -35,6 +35,7 @@ import {
     Loader2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { DeliveryAnimationState } from './DeliveryAnimationState';
 
 interface ClientSearchResult {
     id: number;
@@ -247,19 +248,30 @@ export function CreateJobModal({
                 )}
             </DialogTrigger>
             <DialogContent className="max-w-2xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
-                <DialogHeader className="text-left">
-                    <DialogTitle className="flex items-center gap-2.5 text-lg sm:text-xl font-black">
-                        <div className="h-9 w-9 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-md shrink-0">
-                            <Sparkles className="h-5 w-5" />
-                        </div>
-                        <span>Create New Lead / Job</span>
-                    </DialogTitle>
-                    <DialogDescription className="text-xs sm:text-sm">
-                        Capture customer on-site requests, pick requested service, snap site photos, and track progress.
-                    </DialogDescription>
-                </DialogHeader>
+                {processing ? (
+                    <div className="py-8">
+                        <DeliveryAnimationState
+                            type="lead_create"
+                            isSubmitting={true}
+                            isSuccess={false}
+                            recipientName={data.client_name || 'Customer'}
+                        />
+                    </div>
+                ) : (
+                    <>
+                        <DialogHeader className="text-left">
+                            <DialogTitle className="flex items-center gap-2.5 text-lg sm:text-xl font-black">
+                                <div className="h-9 w-9 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-md shrink-0">
+                                    <Sparkles className="h-5 w-5" />
+                                </div>
+                                <span>Create New Lead / Job</span>
+                            </DialogTitle>
+                            <DialogDescription className="text-xs sm:text-sm">
+                                Capture customer on-site requests, pick requested service, snap site photos, and track progress.
+                            </DialogDescription>
+                        </DialogHeader>
 
-                <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5 pt-1">
+                        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5 pt-1">
                     {/* Customer & Contact Person */}
                     <div className="p-3.5 sm:p-4 rounded-xl border border-border/80 bg-accent/20 space-y-3 sm:space-y-4">
                         <div className="flex items-center justify-between">
@@ -712,11 +724,22 @@ export function CreateJobModal({
                             disabled={processing}
                             className="h-11 sm:h-10 w-full sm:w-auto gap-2 text-sm font-bold shadow-md shadow-orange-500/20"
                         >
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span>{processing ? 'Creating...' : 'Save & Create Lead'}</span>
+                            {processing ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>Processing &amp; Creating Lead...</span>
+                                </>
+                            ) : (
+                                <>
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    <span>Save &amp; Create Lead</span>
+                                </>
+                            )}
                         </Button>
                     </DialogFooter>
                 </form>
+                </>
+                )}
             </DialogContent>
         </Dialog>
     );

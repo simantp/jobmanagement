@@ -43,6 +43,7 @@ import {
     Upload,
     Phone,
     Eye,
+    Loader2,
     EyeOff,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -496,8 +497,12 @@ export default function StaffShow({
                             disabled={form.processing}
                             className="gap-2 font-bold text-xs h-9 px-4 shadow-sm"
                         >
-                            <Save className="h-4 w-4" />
-                            <span>{form.processing ? 'Saving...' : 'Save Changes'}</span>
+                            {form.processing ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-[#FCF1D0]" />
+                            ) : (
+                                <Save className="h-4 w-4" />
+                            )}
+                            <span>{form.processing ? 'Saving Changes...' : 'Save Changes'}</span>
                         </Button>
                     </div>
 
@@ -887,8 +892,12 @@ export default function StaffShow({
                             disabled={form.processing}
                             className="gap-2 font-bold px-4"
                         >
-                            <Save className="h-3.5 w-3.5" />
-                            <span>{form.processing ? 'Saving...' : 'Save All Changes'}</span>
+                            {form.processing ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FCF1D0]" />
+                            ) : (
+                                <Save className="h-3.5 w-3.5" />
+                            )}
+                            <span>{form.processing ? 'Saving Changes...' : 'Save All Changes'}</span>
                         </Button>
                     </div>
                 </div>

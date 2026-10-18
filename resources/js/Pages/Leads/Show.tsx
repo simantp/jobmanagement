@@ -8,6 +8,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import {
     Dialog,
@@ -906,19 +907,31 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
             {/* Convert Lead to Confirmed Job Modal */}
             <Dialog open={convertOpen} onOpenChange={setConvertOpen}>
                 <DialogContent className="max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto w-[96vw] sm:w-full p-4 sm:p-6 rounded-2xl">
-                    <DialogHeader className="text-left">
-                        <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-black">
-                            <div className="h-8 w-8 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-sm shrink-0">
-                                <CheckCircle2 className="h-4 w-4" />
-                            </div>
-                            <span>Confirm & Convert Lead to Job</span>
-                        </DialogTitle>
-                        <DialogDescription className="text-xs sm:text-sm">
-                            Convert lead <span className="font-semibold text-foreground">{lead.job_number}</span> ({lead.client_name}) into an active work order.
-                        </DialogDescription>
-                    </DialogHeader>
+                    {convertForm.processing ? (
+                        <div className="py-8">
+                            <DeliveryAnimationState
+                                type="lead_convert"
+                                isSubmitting={true}
+                                isSuccess={false}
+                                recipientName={lead.client_name || 'Customer'}
+                                recipientEmail={convertForm.data.send_email ? convertForm.data.client_email : undefined}
+                            />
+                        </div>
+                    ) : (
+                        <>
+                            <DialogHeader className="text-left">
+                                <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-black">
+                                    <div className="h-8 w-8 rounded-xl bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shadow-sm shrink-0">
+                                        <CheckCircle2 className="h-4 w-4" />
+                                    </div>
+                                    <span>Confirm & Convert Lead to Job</span>
+                                </DialogTitle>
+                                <DialogDescription className="text-xs sm:text-sm">
+                                    Convert lead <span className="font-semibold text-foreground">{lead.job_number}</span> ({lead.client_name}) into an active work order.
+                                </DialogDescription>
+                            </DialogHeader>
 
-                    <form onSubmit={handleConvertSubmit} className="space-y-4 pt-2">
+                            <form onSubmit={handleConvertSubmit} className="space-y-4 pt-2">
                         {/* Confirmed Job Title */}
                         <div className="space-y-1.5">
                             <Label htmlFor="confirmed_title" className="text-xs sm:text-sm font-semibold">
@@ -1124,11 +1137,22 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                 disabled={convertForm.processing}
                                 className="h-11 sm:h-10 w-full sm:w-auto gap-2 text-sm font-bold shadow-md shadow-orange-500/20"
                             >
-                                <CheckCircle2 className="h-4 w-4" />
-                                <span>{convertForm.processing ? 'Converting...' : 'Confirm Job & Dispatch'}</span>
+                                {convertForm.processing ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        <span>Converting &amp; Dispatching...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <CheckCircle2 className="h-4 w-4" />
+                                        <span>Confirm Job &amp; Dispatch</span>
+                                    </>
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
+                    </>
+                    )}
                 </DialogContent>
             </Dialog>
 

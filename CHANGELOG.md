@@ -2,6 +2,39 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.14] - 2026-10-18: Comprehensive Loading & Processing Animations Across Workflows
+
+### 1. Delivery & Stage Transition Animations
+- **Multi-Step Visual Animation Engine (`DeliveryAnimationState.tsx`)**:
+  - Extended `DeliveryAnimationType` to include `'lead_create'`, `'lead_convert'`, and `'customer_inquiry'`.
+  - Added customized step progression sequences with zero-gradient brand icons and color palettes (`#010736`, `#0D1C42`, `#22396F`, `#FCF1D0`):
+    - `lead_create`: Validating lead information & site parameters -> Persisting client record & job ticket -> Uploading site survey photos & attachments -> Lead successfully captured and registered.
+    - `lead_convert`: Preparing job ticket conversion -> Advancing stage to production queue -> Generating customer onboarding package -> Lead successfully converted to live production job.
+    - `customer_inquiry`: Packaging your question & job context -> Securely transmitting to HS Creations team -> Notifying project managers & administrative desk -> Message delivered! We will get back to you shortly.
+
+### 2. High-Visibility Form & Action Feedback
+- **Create Lead / Job (`CreateJobModal.tsx`)**:
+  - Switched modal interior to render `DeliveryAnimationState` (`type="lead_create"`) whenever `processing` is true, providing clear real-time progress while attachments upload and database records are generated.
+  - Added spinning `<Loader2 className="animate-spin" />` indicator with `"Processing & Creating Lead..."` label, disabling inputs and dismiss triggers to prevent double-submitting.
+- **Lead to Confirmed Job Conversion (`Leads/Show.tsx`)**:
+  - Embedded `DeliveryAnimationState` (`type="lead_convert"`) in the confirmation dialog during form submission and email dispatch.
+  - Added `<Loader2 className="animate-spin" />` with `"Converting & Dispatching..."` on the conversion button.
+- **Customer Inquiry from Live Job Link (`PublicTracking.tsx`)**:
+  - Added `DeliveryAnimationState` (`type="customer_inquiry"`) within the customer support dialog when submitting inquiries.
+  - Added a 2.8s success celebration/feedback delay so the customer sees the green checkmark before the modal dismisses.
+  - Added `<Loader2 className="animate-spin" />` to the inquiry submit button.
+- **Edit Job & Team Assignment (`Jobs/Show.tsx`)**:
+  - Added dynamic spinner states to the Edit Job Details and Assign Team submit actions.
+- **Quotation, Design Proof & Material Management**:
+  - Updated [`JobQuotesManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobQuotesManager.tsx) with `<Loader2>` spinners for new quotation generation and quotation revision saves.
+  - Updated [`JobDesignProofManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobDesignProofManager.tsx) with `<Loader2>` spinner on design proof approvals.
+  - Updated [`JobMaterialsManager.tsx`](file:///d:/jobmanagement/resources/js/Components/JobMaterialsManager.tsx) with `<Loader2>` spinner and `"Saving Material..."` state.
+- **Staff & Profile Management**:
+  - Updated [`Staff/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Staff/Show.tsx) with `<Loader2>` spinners on both top and bottom floating Save Changes action bars.
+  - Updated [`ProfileModal.tsx`](file:///d:/jobmanagement/resources/js/Components/ProfileModal.tsx) with `<Loader2>` spinners on profile detail updates and security password changes.
+
+---
+
 ## [1.39.13] - 2026-10-18: Team Chat Message Delivery, Soft-Deleted User Resilience & Seen Status Fixes
 
 ### 1. Root Cause Resolution for Chat Message Display Failures

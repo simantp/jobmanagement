@@ -16,6 +16,8 @@ import {
     ArrowRight,
     Sparkles,
     Check,
+    FolderKanban,
+    Plus,
 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import confetti from 'canvas-confetti';
@@ -26,7 +28,10 @@ export type DeliveryAnimationType =
     | 'quote_feedback'
     | 'design_approve'
     | 'design_feedback'
-    | 'quote_send';
+    | 'quote_send'
+    | 'lead_create'
+    | 'lead_convert'
+    | 'customer_inquiry';
 
 interface DeliveryAnimationStateProps {
     type: DeliveryAnimationType;
@@ -94,6 +99,24 @@ export function DeliveryAnimationState({
             'Transmitting marked feedback to design studio...',
             'Alerting graphic design team...',
             'Queueing mockup revision cycle...',
+        ],
+        lead_create: [
+            'Validating client details and site specifications...',
+            'Processing and compressing attachment photos...',
+            'Generating unique job identifier and tracking token...',
+            'Registering lead in operations dispatch queue...',
+        ],
+        lead_convert: [
+            'Converting lead into active production work order...',
+            'Assigning production resources & scheduling duration...',
+            'Establishing client live tracking credentials...',
+            'Dispatching confirmation notice & live tracking access...',
+        ],
+        customer_inquiry: [
+            'Packaging inquiry with job order reference...',
+            'Establishing secure channel to operations desk...',
+            'Delivering question to administration team...',
+            'Updating job communication timeline records...',
         ],
     };
 
@@ -210,6 +233,45 @@ export function DeliveryAnimationState({
                     destIcon: Building2,
                     sourceLabel: recipientName || 'Customer',
                     destLabel: 'Design Studio',
+                };
+            case 'lead_create':
+                return {
+                    primaryColor: 'text-[#22396F] dark:text-[#FCF1D0]',
+                    accentBg: 'bg-[#22396F]',
+                    defaultTitle: 'Creating New Lead / Job Record...',
+                    defaultSuccessTitle: 'Lead Created Successfully!',
+                    defaultSuccessMessage: 'New lead recorded in the system and queued for team review.',
+                    icon: Plus,
+                    destIcon: FolderKanban,
+                    sourceLabel: 'Lead Intake',
+                    destLabel: 'Operations Queue',
+                };
+            case 'lead_convert':
+                return {
+                    primaryColor: 'text-emerald-600 dark:text-emerald-400',
+                    accentBg: 'bg-emerald-600',
+                    defaultTitle: 'Confirming & Converting Lead to Job...',
+                    defaultSuccessTitle: 'Job Confirmed & Dispatched!',
+                    defaultSuccessMessage: recipientEmail
+                        ? `Work order activated and confirmation email sent to ${recipientEmail}.`
+                        : 'Work order activated and transferred to production schedule.',
+                    icon: CheckCircle2,
+                    destIcon: Mail,
+                    sourceLabel: 'Lead Qualification',
+                    destLabel: recipientName ? `${recipientName} & Production` : 'Production Queue',
+                };
+            case 'customer_inquiry':
+                return {
+                    primaryColor: 'text-[#22396F] dark:text-[#FCF1D0]',
+                    accentBg: 'bg-[#22396F]',
+                    defaultTitle: 'Submitting Inquiry to Support Team...',
+                    defaultSuccessTitle: 'Inquiry Successfully Sent!',
+                    defaultSuccessMessage:
+                        'Your question has been sent to our operations team and recorded on your job timeline. We will respond promptly.',
+                    icon: MessageSquare,
+                    destIcon: Building2,
+                    sourceLabel: recipientName || 'Customer Question',
+                    destLabel: 'HS Creations Desk',
                 };
         }
     };

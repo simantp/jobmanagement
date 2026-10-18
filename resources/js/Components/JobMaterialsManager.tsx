@@ -21,6 +21,7 @@ import {
     Lock,
     Calculator,
     ChevronRight,
+    Loader2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { hasPermission } from '@/lib/permissions';
@@ -579,7 +580,12 @@ export function JobMaterialsManager({ job, isAdmin = false }: JobMaterialsManage
                                     disabled={form.processing || !form.data.name.trim()}
                                     className="text-xs font-bold gap-1.5 h-9"
                                 >
-                                    {editingMaterial ? (
+                                    {form.processing ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            <span>Saving Material...</span>
+                                        </>
+                                    ) : editingMaterial ? (
                                         <>
                                             <CheckCircle2 className="h-3.5 w-3.5" />
                                             <span>Update Material</span>

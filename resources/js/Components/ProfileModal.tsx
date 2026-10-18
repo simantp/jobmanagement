@@ -418,7 +418,10 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
                                 className="text-xs font-bold gap-1.5"
                             >
                                 {profileForm.processing ? (
-                                    <span>Saving...</span>
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>Saving Changes...</span>
+                                    </>
                                 ) : (
                                     <>
                                         <Check className="h-3.5 w-3.5" />
@@ -517,7 +520,10 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
                                 className="text-xs font-bold gap-1.5"
                             >
                                 {passwordForm.processing ? (
-                                    <span>Updating...</span>
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>Updating Password...</span>
+                                    </>
                                 ) : (
                                     <>
                                         <Lock className="h-3.5 w-3.5" />

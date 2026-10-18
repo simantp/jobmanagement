@@ -19,6 +19,7 @@ import {
 import { formatDate } from '@/lib/utils';
 import { StatusBadge, PriorityBadge } from '@/Components/ui/badge';
 import { ThemeToggle } from '@/Components/ThemeToggle';
+import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 import {
     Dialog,
     DialogContent,
@@ -61,9 +62,12 @@ export default function PublicTracking({
         form.post(route('jobs.public.inquiry', job.tracking_token || ''), {
             preserveScroll: true,
             onSuccess: () => {
-                setInquiryModalOpen(false);
                 setInquirySent(true);
                 form.reset('message');
+                setTimeout(() => {
+                    setInquiryModalOpen(false);
+                    setInquirySent(false);
+                }, 2800);
             },
         });
     };
@@ -346,20 +350,35 @@ export default function PublicTracking({
             {/* Interactive Question / Inquiry Modal */}
             <Dialog open={inquiryModalOpen} onOpenChange={setInquiryModalOpen}>
                 <DialogContent className="sm:max-w-md bg-white border border-[#22396F]/30 text-[#010736] p-6 rounded-2xl shadow-2xl">
-                    <DialogHeader className="space-y-1.5 pb-2 border-b border-slate-100">
-                        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#22396F]">
-                            <MessageSquare className="h-4 w-4" />
-                            <span>Order Inquiry</span>
+                    {form.processing || inquirySent ? (
+                        <div className="py-2">
+                            <DeliveryAnimationState
+                                type="customer_inquiry"
+                                isSubmitting={form.processing}
+                                isSuccess={inquirySent}
+                                recipientName={form.data.name || 'Customer'}
+                                onClose={() => {
+                                    setInquiryModalOpen(false);
+                                    setInquirySent(false);
+                                }}
+                            />
                         </div>
-                        <DialogTitle className="text-lg font-black text-[#010736] tracking-tight">
-                            Have Questions Regarding Your Order?
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-slate-500">
-                            Send your question directly to our project managers regarding order <strong>#{job.job_number}</strong> (<em>{job.title}</em>).
-                        </DialogDescription>
-                    </DialogHeader>
+                    ) : (
+                        <>
+                            <DialogHeader className="space-y-1.5 pb-2 border-b border-slate-100">
+                                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#22396F]">
+                                    <MessageSquare className="h-4 w-4" />
+                                    <span>Order Inquiry</span>
+                                </div>
+                                <DialogTitle className="text-lg font-black text-[#010736] tracking-tight">
+                                    Have Questions Regarding Your Order?
+                                </DialogTitle>
+                                <DialogDescription className="text-xs text-slate-500">
+                                    Send your question directly to our project managers regarding order <strong>#{job.job_number}</strong> (<em>{job.title}</em>).
+                                </DialogDescription>
+                            </DialogHeader>
 
-                    <form onSubmit={handleSendInquiry} className="space-y-3.5 pt-2">
+                            <form onSubmit={handleSendInquiry} className="space-y-3.5 pt-2">
                         <div className="space-y-1">
                             <Label htmlFor="inquiry_name" className="text-xs font-bold text-slate-700">
                                 Your Name <span className="text-destructive">*</span>
@@ -486,6 +505,8 @@ export default function PublicTracking({
                             </Button>
                         </DialogFooter>
                     </form>
+                    </>
+                    )}
                 </DialogContent>
             </Dialog>
 

@@ -30,6 +30,7 @@ import {
     ShieldCheck,
     HelpCircle,
     Lock,
+    Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate } from '@/lib/utils';
@@ -907,9 +908,19 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             <Button
                                 type="submit"
                                 disabled={createForm.processing}
-                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs"
+                                className="rounded-xl bg-[#22396F] hover:bg-[#0D1C42] text-[#FCF1D0] font-bold text-xs gap-1.5"
                             >
-                                {createForm.processing ? 'Generating...' : 'Save Quotation'}
+                                {createForm.processing ? (
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>Generating Quotation...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Check className="h-3.5 w-3.5" />
+                                        <span>Save Quotation</span>
+                                    </>
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -1083,9 +1094,19 @@ export function JobQuotesManager({ job, isAdmin }: JobQuotesManagerProps) {
                             <Button
                                 type="submit"
                                 disabled={editForm.processing}
-                                className="rounded-xl bg-primary text-primary-foreground font-bold text-xs"
+                                className="rounded-xl bg-primary text-primary-foreground font-bold text-xs gap-1.5"
                             >
-                                {editForm.processing ? 'Saving...' : 'Update Quotation'}
+                                {editForm.processing ? (
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        <span>Saving Changes...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Check className="h-3.5 w-3.5" />
+                                        <span>Update Quotation</span>
+                                    </>
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>

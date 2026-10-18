@@ -28,6 +28,7 @@ import {
     Maximize2,
     Calendar,
     UserCheck,
+    Loader2,
 } from 'lucide-react';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import confetti from 'canvas-confetti';
@@ -449,8 +450,17 @@ export function JobDesignProofManager({ job, isAdmin }: JobDesignProofManagerPro
                                     disabled={adminApproveForm.processing}
                                     className="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs gap-1.5"
                                 >
-                                    <Check className="h-3.5 w-3.5" />
-                                    <span>{adminApproveForm.processing ? 'Approving...' : 'Confirm Approval'}</span>
+                                    {adminApproveForm.processing ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            <span>Approving...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Check className="h-3.5 w-3.5" />
+                                            <span>Confirm Approval</span>
+                                        </>
+                                    )}
                                 </Button>
                             </DialogFooter>
                         </form>

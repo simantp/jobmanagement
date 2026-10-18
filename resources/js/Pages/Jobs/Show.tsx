@@ -1552,8 +1552,19 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 type="submit"
                                 variant="glow"
                                 disabled={editForm.processing}
+                                className="gap-2 font-bold"
                             >
-                                {editForm.processing ? 'Saving...' : 'Save Changes'}
+                                {editForm.processing ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        <span>Saving Changes...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <CheckCircle2 className="h-4 w-4" />
+                                        <span>Save Changes</span>
+                                    </>
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -1668,8 +1679,17 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 disabled={teamAssignForm.processing}
                                 className="gap-2 font-bold"
                             >
-                                <CheckCircle2 className="h-4 w-4" />
-                                <span>Save Assignment</span>
+                                {teamAssignForm.processing ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 animate-spin" />
+                                        <span>Saving Assignment...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <CheckCircle2 className="h-4 w-4" />
+                                        <span>Save Assignment</span>
+                                    </>
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
