@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { DeliveryAnimationState } from './DeliveryAnimationState';
+import { compressImages } from '@/lib/imageCompressor';
 
 interface ClientSearchResult {
     id: number;
@@ -64,6 +65,7 @@ export function CreateJobModal({
     const currentUser = auth.user;
     const [open, setOpen] = useState(false);
     const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+    const [isCompressingPhotos, setIsCompressingPhotos] = useState(false);
     const [isCustomService, setIsCustomService] = useState(false);
     const [customServiceText, setCustomServiceText] = useState('');
 
@@ -184,20 +186,40 @@ export function CreateJobModal({
         };
     }, [isClientDropdownOpen]);
 
-    const handleFilesSelected = (files: FileList | null) => {
-        if (!files) return;
-        const newFiles = Array.from(files);
-        const updatedFiles = [...data.photos, ...newFiles];
-        const updatedCaptions = [...data.photo_captions, ...newFiles.map(() => '')];
-        setData((prev) => ({
-            ...prev,
-            photos: updatedFiles,
-            photo_captions: updatedCaptions,
-        }));
+    const handleFilesSelected = async (files: FileList | null) => {
+        if (!files || files.length === 0) return;
+        setIsCompressingPhotos(true);
+        try {
+            const rawFiles = Array.from(files);
+            const processedFiles = await compressImages(rawFiles);
 
-        // Generate instant preview URLs
-        const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
-        setPhotoPreviews((prev) => [...prev, ...newPreviews]);
+            const updatedFiles = [...data.photos, ...processedFiles];
+            const updatedCaptions = [...data.photo_captions, ...processedFiles.map(() => '')];
+            setData((prev) => ({
+                ...prev,
+                photos: updatedFiles,
+                photo_captions: updatedCaptions,
+            }));
+
+            // Generate instant preview URLs
+            const newPreviews = processedFiles.map((file) => URL.createObjectURL(file));
+            setPhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } catch (err) {
+            console.warn('[CreateJobModal] Image compression failed, falling back to original files:', err);
+            const rawFiles = Array.from(files);
+            const updatedFiles = [...data.photos, ...rawFiles];
+            const updatedCaptions = [...data.photo_captions, ...rawFiles.map(() => '')];
+            setData((prev) => ({
+                ...prev,
+                photos: updatedFiles,
+                photo_captions: updatedCaptions,
+            }));
+
+            const newPreviews = rawFiles.map((file) => URL.createObjectURL(file));
+            setPhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } finally {
+            setIsCompressingPhotos(false);
+        }
     };
 
     const handleCaptionChange = (index: number, val: string) => {
@@ -647,7 +669,10 @@ export function CreateJobModal({
                             accept="image/*"
                             capture="environment"
                             className="hidden"
-                            onChange={(e) => handleFilesSelected(e.target.files)}
+                            onChange={(e) => {
+                                handleFilesSelected(e.target.files);
+                                e.target.value = '';
+                            }}
                         />
                         <input
                             type="file"
@@ -655,7 +680,10 @@ export function CreateJobModal({
                             accept="image/*"
                             multiple
                             className="hidden"
-                            onChange={(e) => handleFilesSelected(e.target.files)}
+                            onChange={(e) => {
+                                handleFilesSelected(e.target.files);
+                                e.target.value = '';
+                            }}
                         />
 
                         {/* Action buttons */}
@@ -664,6 +692,7 @@ export function CreateJobModal({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                disabled={isCompressingPhotos}
                                 onClick={() => cameraInputRef.current?.click()}
                                 className="gap-2 border-[#22396F]/40 text-[#22396F] hover:bg-[#22396F]/10"
                             >
@@ -675,12 +704,20 @@ export function CreateJobModal({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                disabled={isCompressingPhotos}
                                 onClick={() => galleryInputRef.current?.click()}
                                 className="gap-2"
                             >
                                 <ImageIcon className="h-4 w-4" />
                                 <span>Upload Images</span>
                             </Button>
+
+                            {isCompressingPhotos && (
+                                <div className="flex items-center gap-2 text-xs font-semibold text-primary py-1 px-2.5 rounded-lg bg-primary/10 border border-primary/20 animate-pulse">
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                                    <span>Compressing image for fast upload...</span>
+                                </div>
+                            )}
                         </div>
 
                         {/* Photo Previews with Caption Inputs */}
@@ -755,7 +792,7 @@ export function CreateJobModal({
                             type="button"
                             variant="outline"
                             onClick={() => setOpen(false)}
-                            disabled={processing}
+                            disabled={processing || isCompressingPhotos}
                             className="h-11 sm:h-10 w-full sm:w-auto"
                         >
                             Cancel
@@ -763,13 +800,18 @@ export function CreateJobModal({
                         <Button
                             type="submit"
                             variant="glow"
-                            disabled={processing}
+                            disabled={processing || isCompressingPhotos}
                             className="h-11 sm:h-10 w-full sm:w-auto gap-2 text-sm font-bold shadow-md shadow-orange-500/20"
                         >
                             {processing ? (
                                 <>
                                     <Loader2 className="h-4 w-4 animate-spin" />
                                     <span>Processing &amp; Creating Lead...</span>
+                                </>
+                            ) : isCompressingPhotos ? (
+                                <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>Compressing Photos...</span>
                                 </>
                             ) : (
                                 <>

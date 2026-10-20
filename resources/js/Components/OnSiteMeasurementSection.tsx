@@ -16,6 +16,7 @@ import {
 import { PhotoLightbox } from '@/Components/PhotoLightbox';
 import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
 import { hasPermission } from '@/lib/permissions';
+import { compressImages } from '@/lib/imageCompressor';
 import confetti from 'canvas-confetti';
 import {
     Camera,
@@ -90,6 +91,7 @@ export function OnSiteMeasurementSection({
     const [photos, setPhotos] = useState<File[]>([]);
     const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
     const [photoCaptions, setPhotoCaptions] = useState<string[]>([]);
+    const [isCompressingPhotos, setIsCompressingPhotos] = useState(false);
     const [measurementHours, setMeasurementHours] = useState('');
     const [measurementDate, setMeasurementDate] = useState(new Date().toISOString().split('T')[0]);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -125,15 +127,29 @@ export function OnSiteMeasurementSection({
         return `${clientGreeting}\n\nWe are pleased to inform you that our technicians have completed the on-site survey and dimensional measurements for your job order #${job.job_number} ("${job.title}").\n\nThe job has now progressed to the Measurement Completed stage. Our team will proceed with drafting and technical review based on the gathered dimensions.${customNotesSnippet}\n\nIf you have any questions or require modifications, please contact us at any time.\n\nBest regards,\n${currentUser?.name || 'HS Creations Team'}\nHS Creations`;
     };
 
-    const handleFilesSelected = (fileList: FileList | null) => {
+    const handleFilesSelected = async (fileList: FileList | null) => {
         if (!fileList || fileList.length === 0) return;
-        const newFiles = Array.from(fileList);
-        setPhotos((prev) => [...prev, ...newFiles]);
-        setPhotoCaptions((prev) => [...prev, ...newFiles.map(() => '')]);
+        setIsCompressingPhotos(true);
+        try {
+            const rawFiles = Array.from(fileList);
+            const processedFiles = await compressImages(rawFiles);
+            setPhotos((prev) => [...prev, ...processedFiles]);
+            setPhotoCaptions((prev) => [...prev, ...processedFiles.map(() => '')]);
 
-        // Generate object URL previews for instant visual feedback
-        const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
-        setPhotoPreviews((prev) => [...prev, ...newPreviews]);
+            // Generate object URL previews for instant visual feedback
+            const newPreviews = processedFiles.map((file) => URL.createObjectURL(file));
+            setPhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } catch (err) {
+            console.warn('[OnSiteMeasurement] Image compression failed, falling back to original files:', err);
+            const rawFiles = Array.from(fileList);
+            setPhotos((prev) => [...prev, ...rawFiles]);
+            setPhotoCaptions((prev) => [...prev, ...rawFiles.map(() => '')]);
+
+            const newPreviews = rawFiles.map((file) => URL.createObjectURL(file));
+            setPhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } finally {
+            setIsCompressingPhotos(false);
+        }
     };
 
     const handleCaptionChange = (index: number, val: string) => {
@@ -481,7 +497,10 @@ export function OnSiteMeasurementSection({
                                 capture="environment"
                                 multiple
                                 className="hidden"
-                                onChange={(e) => handleFilesSelected(e.target.files)}
+                                onChange={(e) => {
+                                    handleFilesSelected(e.target.files);
+                                    e.target.value = '';
+                                }}
                             />
                             <input
                                 ref={galleryInputRef}
@@ -489,7 +508,10 @@ export function OnSiteMeasurementSection({
                                 accept="image/*,.heic,.heif,.pdf"
                                 multiple
                                 className="hidden"
-                                onChange={(e) => handleFilesSelected(e.target.files)}
+                                onChange={(e) => {
+                                    handleFilesSelected(e.target.files);
+                                    e.target.value = '';
+                                }}
                             />
 
                             {/* Action buttons to trigger camera or file picker */}
@@ -500,6 +522,7 @@ export function OnSiteMeasurementSection({
                                             type="button"
                                             variant="outline"
                                             size="sm"
+                                            disabled={isCompressingPhotos}
                                             onClick={() => cameraInputRef.current?.click()}
                                             className="h-9 gap-1.5 text-xs font-bold bg-card hover:bg-accent border-border/80"
                                         >
@@ -510,6 +533,7 @@ export function OnSiteMeasurementSection({
                                             type="button"
                                             variant="outline"
                                             size="sm"
+                                            disabled={isCompressingPhotos}
                                             onClick={() => galleryInputRef.current?.click()}
                                             className="h-9 gap-1.5 text-xs font-bold bg-card hover:bg-accent border-border/80"
                                         >
@@ -517,6 +541,12 @@ export function OnSiteMeasurementSection({
                                             <span>Browse Photos / Files</span>
                                         </Button>
                                     </>
+                                )}
+                                {isCompressingPhotos && (
+                                    <div className="flex items-center gap-2 text-xs font-semibold text-[#0284C7] py-1 px-2.5 rounded-lg bg-[#0284C7]/10 border border-[#0284C7]/20 animate-pulse">
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0284C7]" />
+                                        <span>Compressing image for fast upload...</span>
+                                    </div>
                                 )}
                             </div>
 

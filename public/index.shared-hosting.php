@@ -18,6 +18,12 @@ ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
 error_reporting(E_ALL);
 
+// Increase resource limits for photo uploads & report generation on shared hosting
+@ini_set('upload_max_filesize', '64M');
+@ini_set('post_max_size', '64M');
+@ini_set('memory_limit', '256M');
+@ini_set('max_execution_time', '300');
+
 // Remove local dev 'hot' file if uploaded by mistake so production loads compiled Vite assets
 if (file_exists(__DIR__.'/hot')) {
     @unlink(__DIR__.'/hot');

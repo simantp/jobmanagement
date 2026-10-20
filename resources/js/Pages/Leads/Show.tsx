@@ -9,6 +9,7 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 import { DeliveryAnimationState } from '@/Components/DeliveryAnimationState';
+import { compressImages } from '@/lib/imageCompressor';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import {
     Dialog,
@@ -71,6 +72,7 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
     const [archiveModalOpen, setArchiveModalOpen] = useState(false);
     const [travelModalOpen, setTravelModalOpen] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
+    const [isCompressingNotePhotos, setIsCompressingNotePhotos] = useState(false);
 
     const [isEditingAssignee, setIsEditingAssignee] = useState(false);
     const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>(
@@ -141,14 +143,28 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
         photos: [] as File[],
     });
 
-    const handleNotePhotosSelected = (files: FileList | null) => {
-        if (!files) return;
-        const newFiles = Array.from(files);
-        const updated = [...noteForm.data.photos, ...newFiles];
-        noteForm.setData('photos', updated);
+    const handleNotePhotosSelected = async (files: FileList | null) => {
+        if (!files || files.length === 0) return;
+        setIsCompressingNotePhotos(true);
+        try {
+            const rawFiles = Array.from(files);
+            const processedFiles = await compressImages(rawFiles);
+            const updated = [...noteForm.data.photos, ...processedFiles];
+            noteForm.setData('photos', updated);
 
-        const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
-        setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+            const newPreviews = processedFiles.map((file) => URL.createObjectURL(file));
+            setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } catch (err) {
+            console.warn('[Leads/Show] Image compression failed, falling back to original:', err);
+            const rawFiles = Array.from(files);
+            const updated = [...noteForm.data.photos, ...rawFiles];
+            noteForm.setData('photos', updated);
+
+            const newPreviews = rawFiles.map((file) => URL.createObjectURL(file));
+            setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } finally {
+            setIsCompressingNotePhotos(false);
+        }
     };
 
     const removeNotePhoto = (index: number) => {
@@ -752,7 +768,10 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                 accept="image/*"
                                 capture="environment"
                                 className="hidden"
-                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                                onChange={(e) => {
+                                    handleNotePhotosSelected(e.target.files);
+                                    e.target.value = '';
+                                }}
                             />
                             <input
                                 type="file"
@@ -760,15 +779,19 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                 accept="image/*"
                                 multiple
                                 className="hidden"
-                                onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                                onChange={(e) => {
+                                    handleNotePhotosSelected(e.target.files);
+                                    e.target.value = '';
+                                }}
                             />
 
                             <div className="flex items-center justify-between gap-2 pt-1">
                                 <div className="flex items-center gap-1.5">
                                     <button
                                         type="button"
+                                        disabled={isCompressingNotePhotos}
                                         onClick={() => cameraInputRef.current?.click()}
-                                        className="h-8 px-2.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1"
+                                        className="h-8 px-2.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1 disabled:opacity-50"
                                         title="Take Photo with Camera"
                                     >
                                         <Camera className="h-3.5 w-3.5 text-primary" />
@@ -777,26 +800,39 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
 
                                     <button
                                         type="button"
+                                        disabled={isCompressingNotePhotos}
                                         onClick={() => galleryInputRef.current?.click()}
-                                        className="h-8 px-2.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1"
+                                        className="h-8 px-2.5 rounded-lg border border-border text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent transition-colors flex items-center gap-1 disabled:opacity-50"
                                         title="Upload Photos"
                                     >
                                         <ImageIcon className="h-3.5 w-3.5" />
                                         <span className="hidden sm:inline">Upload</span>
                                     </button>
+
+                                    {isCompressingNotePhotos && (
+                                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary py-0.5 px-2 rounded-md bg-primary/10 border border-primary/20 animate-pulse">
+                                            <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                                            <span>Compressing...</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <Button
                                     type="submit"
                                     size="sm"
                                     variant="glow"
-                                    disabled={noteForm.processing || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
+                                    disabled={noteForm.processing || isCompressingNotePhotos || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
                                     className="h-8 px-3 text-xs font-bold gap-1.5"
                                 >
                                     {noteForm.processing ? (
                                         <>
                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                             <span>Posting...</span>
+                                        </>
+                                    ) : isCompressingNotePhotos ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            <span>Compressing...</span>
                                         </>
                                     ) : (
                                         <>

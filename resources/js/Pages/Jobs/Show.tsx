@@ -17,6 +17,7 @@ import { PhotoLightbox } from '@/Components/PhotoLightbox';
 import { WorkflowStageDropdown } from '@/Components/WorkflowStageDropdown';
 import { MeasurementTaskAssignmentCard } from '@/Components/MeasurementTaskAssignmentCard';
 import { OnSiteMeasurementSection } from '@/Components/OnSiteMeasurementSection';
+import { compressImages } from '@/lib/imageCompressor';
 import { JobMaterialsManager } from '@/Components/JobMaterialsManager';
 import { JobQuotesManager } from '@/Components/JobQuotesManager';
 import { Button } from '@/Components/ui/button';
@@ -106,6 +107,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [travelModalOpen, setTravelModalOpen] = useState(false);
     const [copiedTracking, setCopiedTracking] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
+    const [isCompressingNotePhotos, setIsCompressingNotePhotos] = useState(false);
     const [isClaimingDesign, setIsClaimingDesign] = useState(false);
     const [isClaimingInstallation, setIsClaimingInstallation] = useState(false);
 
@@ -414,14 +416,28 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
         });
     };
 
-    const handleNotePhotosSelected = (files: FileList | null) => {
-        if (!files) return;
-        const newFiles = Array.from(files);
-        const updatedFiles = [...noteForm.data.photos, ...newFiles];
-        noteForm.setData('photos', updatedFiles);
+    const handleNotePhotosSelected = async (files: FileList | null) => {
+        if (!files || files.length === 0) return;
+        setIsCompressingNotePhotos(true);
+        try {
+            const rawFiles = Array.from(files);
+            const processedFiles = await compressImages(rawFiles);
+            const updatedFiles = [...noteForm.data.photos, ...processedFiles];
+            noteForm.setData('photos', updatedFiles);
 
-        const newPreviews = newFiles.map((file) => URL.createObjectURL(file));
-        setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+            const newPreviews = processedFiles.map((file) => URL.createObjectURL(file));
+            setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } catch (err) {
+            console.warn('[Jobs/Show] Image compression failed, falling back to original:', err);
+            const rawFiles = Array.from(files);
+            const updatedFiles = [...noteForm.data.photos, ...rawFiles];
+            noteForm.setData('photos', updatedFiles);
+
+            const newPreviews = rawFiles.map((file) => URL.createObjectURL(file));
+            setNotePhotoPreviews((prev) => [...prev, ...newPreviews]);
+        } finally {
+            setIsCompressingNotePhotos(false);
+        }
     };
 
     const removeNotePhoto = (index: number) => {
@@ -1932,7 +1948,10 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                             accept="image/*"
                                             capture="environment"
                                             className="hidden"
-                                            onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                                            onChange={(e) => {
+                                                handleNotePhotosSelected(e.target.files);
+                                                e.target.value = '';
+                                            }}
                                         />
                                         <input
                                             type="file"
@@ -1940,7 +1959,10 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                             accept="image/*"
                                             multiple
                                             className="hidden"
-                                            onChange={(e) => handleNotePhotosSelected(e.target.files)}
+                                            onChange={(e) => {
+                                                handleNotePhotosSelected(e.target.files);
+                                                e.target.value = '';
+                                            }}
                                         />
                                     </>
                                 )}
@@ -1953,6 +1975,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
+                                                    disabled={isCompressingNotePhotos}
                                                     onClick={() => noteCameraRef.current?.click()}
                                                     className="h-8 gap-1.5 text-xs text-[#22396F] dark:text-[#FCF1D0] border-[#22396F]/30 hover:bg-[#22396F]/10"
                                                     title="Take photo directly from phone camera"
@@ -1965,6 +1988,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                     type="button"
                                                     variant="outline"
                                                     size="sm"
+                                                    disabled={isCompressingNotePhotos}
                                                     onClick={() => noteGalleryRef.current?.click()}
                                                     className="h-8 gap-1.5 text-xs"
                                                     title="Upload photos from gallery"
@@ -1974,19 +1998,30 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                 </Button>
                                             </>
                                         )}
+                                        {isCompressingNotePhotos && (
+                                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary py-0.5 px-2 rounded-md bg-primary/10 border border-primary/20 animate-pulse">
+                                                <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                                                <span>Compressing...</span>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <Button
                                         type="submit"
                                         variant="glow"
                                         size="sm"
-                                        disabled={noteForm.processing || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
+                                        disabled={noteForm.processing || isCompressingNotePhotos || (!noteForm.data.content.trim() && noteForm.data.photos.length === 0)}
                                         className="h-8 gap-1.5 text-xs font-bold"
                                     >
                                         {noteForm.processing ? (
                                             <>
                                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                                 <span>Posting...</span>
+                                            </>
+                                        ) : isCompressingNotePhotos ? (
+                                            <>
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                <span>Compressing...</span>
                                             </>
                                         ) : (
                                             <>

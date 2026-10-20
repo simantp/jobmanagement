@@ -15,7 +15,7 @@
 | **Hybrid Service Selector** | Instant selection of popular service presets or dynamic custom written service input | ✅ Completed | Staff & Admin |
 | **Lead-to-Job Conversion Workflow** | 1-tap conversion of unconfirmed lead into active work order with confirmed title, flexible duration estimation (in hours or days), automated client confirmation email dispatch with live tracking token link, and clean modal without redundant initial status selector | ✅ Completed | Staff & Admin |
 | **Mobile-First Responsive UX** | Thumb-friendly bottom navigation bar, safe tap targets (44px), 1-tap dial/map | ✅ Completed | Field Staff & Mobile |
-| **Mobile Camera Photo Capture** | Direct camera integration on smartphones (`capture="environment"`) to upload site photos | ✅ Completed | Staff & Admin |
+| **Mobile Camera Photo Capture & Client-Side Compression** | Direct camera integration on smartphones (`capture="environment"`) with client-side Canvas auto-compression engine resizing raw 12MP–48MP camera images to QHD 2560px JPEG (0.85 quality), preventing HTTP 413 Content Too Large while maintaining crisp text & sign detail | ✅ Completed | Staff & Admin |
 | **Photo Lightbox & Gallery** | Full-screen interactive site photo viewer with download capabilities | ✅ Completed | All Users |
 | **Detailed Activity Timeline** | Chronological feed showing notes, status changes, and photo attachments | ✅ Completed | All Users |
 | **Admin Operations Command** | KPI cards (Active Jobs, New Leads, In Progress, Completed), urgent SLA alerts, recent dispatches, staff capacity stats, and interactive Workflow Stages Pipeline breakdown showing all stages with scoped active job counts, distribution bar, and 1-click filter links | ✅ Completed | Admin |

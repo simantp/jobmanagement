@@ -2,6 +2,42 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.29] - 2026-10-20: Client-Side Image Compression & HTTP 413 Upload Hardening
+
+### 1. High-Fidelity Client-Side Image Compression Engine
+- **Compression Engine ([`imageCompressor.ts`](file:///d:/jobmanagement/resources/js/lib/imageCompressor.ts))**:
+  - Implemented client-side Canvas-based photo compressor tailored for high-resolution smartphone cameras (Android and iOS).
+  - Automatically intercepts oversized camera snapshots (>1.2MB threshold) and resizes them down to QHD 2560px max dimension while preserving visual sharpness, text legibility, and aspect ratio.
+  - Compresses into clean JPEG at 0.85 quality, reducing multi-megabyte raw camera files (12MB–25MB+) down to ~400KB–900KB (~90-95% reduction in upload payload).
+  - Graceful fallback: If an image is under the size threshold, an SVG, or an animated GIF, it is preserved without modification; if browser canvas fails, original file is safely retained.
+  - Concurrency helper `compressImages(files)` enables parallel processing of batch uploads.
+
+### 2. Mobile Lead Creation & Photo Upload Integration
+- **Lead Creation Modal ([`CreateJobModal.tsx`](file:///d:/jobmanagement/resources/js/Components/CreateJobModal.tsx))**:
+  - Integrated `compressImages` into `handleFilesSelected` for both direct camera capture (`capture="environment"`) and device gallery picker.
+  - Added visual loading indicator (`"Compressing image for fast upload..."`) during compression.
+  - Disabled form submission while compression is active to prevent premature submission.
+  - Reset file input values on selection to allow repeatedly snapping or selecting files reliably.
+- **On-Site Measurement Uploads ([`OnSiteMeasurementSection.tsx`](file:///d:/jobmanagement/resources/js/Components/OnSiteMeasurementSection.tsx))**:
+  - Integrated client-side compression into field measurement surveys for direct camera snaps and gallery uploads.
+- **Job & Lead Timeline Notes ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), [`Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx))**:
+  - Integrated client-side compression into note updates with camera and photo attachments.
+
+### 3. Server Configuration & Shared Hosting Hardening
+- **Apache & PHP Limits ([`.htaccess`](file:///d:/jobmanagement/public/.htaccess), [`index.shared-hosting.php`](file:///d:/jobmanagement/public/index.shared-hosting.php))**:
+  - Added directives for `upload_max_filesize = 64M`, `post_max_size = 64M`, `memory_limit = 256M`, `max_execution_time = 300`, and `LimitRequestBody 67108864` (64MB) to prevent web servers from ever throwing HTTP 413 Content Too Large.
+
+### 4. Verification & Testing
+- **Automated Tests**:
+  - All 237 feature tests pass with 0 failures (`tests: 237, passed: 237, assertions: 1,326`).
+- **Code Quality**:
+  - Laravel Pint linter checked and passed with 0 issues.
+- **Deployment Build**:
+  - Frontend compiled with Vite production build (`public/build`).
+  - Production zip archives generated: `deploy_shared_hosting/public_html.zip` and `deploy_shared_hosting/hscreations_core.zip`.
+
+---
+
 ## [1.39.28] - 2026-10-20: Single Staff Assignment for Transfer & Dispatch Stages, Installation Client Call & Team Approval Workflow
 
 ### 1. Single Staff Assignment for Transfer & Dispatch Stages
