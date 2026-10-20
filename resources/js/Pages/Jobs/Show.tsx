@@ -39,6 +39,8 @@ import {
     MapPin,
     Mail,
     Phone,
+    PhoneCall,
+    AlertCircle,
     User as UserIcon,
     Shield,
     CheckCircle2,
