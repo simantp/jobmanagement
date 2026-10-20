@@ -58,6 +58,7 @@ import {
     X,
     ArrowUpRight,
     Sliders,
+    Lock,
     Send,
     Loader2,
     Archive,

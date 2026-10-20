@@ -2,6 +2,19 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.32] - 2026-10-20: Fix useMemo Missing Import in Jobs Index & Lock Icon Import in Job Show
+
+### 1. Fix Missing `useMemo` Import in Jobs Directory
+- **Jobs Directory Page ([`Jobs/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Index.tsx))**:
+  - Fixed runtime error `ReferenceError: useMemo is not defined` when navigating to `/jobs`.
+  - Added `useMemo` to the React import statement (`import React, { useState, useMemo } from 'react';`) so `currentFilteredStage` memoization evaluates without throwing an unhandled exception.
+
+### 2. Fix `Lock` Lucide Icon Import in Job Details View
+- **Job Details View ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Added `Lock` icon to the `lucide-react` import statement to prevent resolving to global browser `window.Lock` within the edit job modal.
+
+---
+
 ## [1.39.31] - 2026-10-20: Admin Installation Reassignment, Streamlined Client Call Modal, Confirm Schedule Rename & Dedicated Admin Stages Pipeline
 
 ### 1. Admin Installation Stage Reassignment
