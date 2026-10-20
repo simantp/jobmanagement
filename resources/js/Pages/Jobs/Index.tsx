@@ -45,9 +45,12 @@ interface JobsIndexProps {
         sort_dir?: string;
         assigned_to?: string;
         archived?: string;
+        tab?: string;
     };
     scope: string;
+    currentTab?: string;
     activeJobsCount?: number;
+    completedJobsCount?: number;
     archivedJobsCount?: number;
     staffMembers: User[];
     workflowStages?: WorkflowStage[];
@@ -58,7 +61,9 @@ export default function Index({
     jobs,
     filters,
     scope,
+    currentTab,
     activeJobsCount,
+    completedJobsCount,
     archivedJobsCount,
     staffMembers,
     workflowStages = [],
@@ -70,18 +75,31 @@ export default function Index({
     const [search, setSearch] = useState(filters.search || '');
     const [viewMode, setViewMode] = useState<'list' | 'grid' | 'kanban'>('list');
 
-    const isArchived = filters.archived === '1' || filters.archived === 'true' || filters.archived === 'archived';
+    const activeTab = currentTab || (
+        filters.tab === 'completed' || filters.status === 'completed'
+            ? 'completed'
+            : filters.tab === 'archived' || filters.archived === '1' || filters.archived === 'true' || filters.archived === 'archived'
+            ? 'archived'
+            : 'active'
+    );
+    const isArchived = activeTab === 'archived';
 
-    const handleArchiveToggle = (archivedState: boolean) => {
+    const handleTabChange = (newTab: 'active' | 'completed' | 'archived') => {
         router.get(
             route('jobs.index'),
             {
                 ...filters,
-                archived: archivedState ? '1' : undefined,
+                tab: newTab,
+                archived: newTab === 'archived' ? '1' : undefined,
+                status: undefined,
                 scope,
             },
             { preserveState: true }
         );
+    };
+
+    const handleArchiveToggle = (archivedState: boolean) => {
+        handleTabChange(archivedState ? 'archived' : 'active');
     };
 
     const handleSearch = (e: React.FormEvent) => {
@@ -204,26 +222,44 @@ export default function Index({
                             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-foreground">
                                 Jobs
                             </h1>
-                            {/* Active vs Archived Toggle */}
+                            {/* Active vs Job Completed vs Archived Tabs */}
                             <div className="flex items-center p-1 rounded-xl bg-secondary border border-border text-xs font-semibold">
                                 <button
-                                    onClick={() => handleArchiveToggle(false)}
+                                    onClick={() => handleTabChange('active')}
                                     className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
-                                        !isArchived ? 'bg-card text-foreground shadow-sm font-bold' : 'text-muted-foreground hover:text-foreground'
+                                        activeTab === 'active'
+                                            ? 'bg-card text-foreground shadow-sm font-bold'
+                                            : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
                                     <span>Active</span>
                                     <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
-                                        {activeJobsCount ?? (!isArchived ? jobs.total : 0)}
+                                        {activeJobsCount ?? (activeTab === 'active' ? jobs.total : 0)}
                                     </span>
                                 </button>
                                 <button
-                                    onClick={() => handleArchiveToggle(true)}
+                                    onClick={() => handleTabChange('completed')}
                                     className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
-                                        isArchived ? 'bg-card text-amber-600 dark:text-amber-400 shadow-sm font-bold' : 'text-muted-foreground hover:text-foreground'
+                                        activeTab === 'completed'
+                                            ? 'bg-card text-emerald-600 dark:text-emerald-400 shadow-sm font-bold'
+                                            : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    <Archive className="h-3.5 w-3.5" />
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    <span>Job Completed</span>
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">
+                                        {completedJobsCount ?? (activeTab === 'completed' ? jobs.total : 0)}
+                                    </span>
+                                </button>
+                                <button
+                                    onClick={() => handleTabChange('archived')}
+                                    className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
+                                        activeTab === 'archived'
+                                            ? 'bg-card text-amber-600 dark:text-amber-400 shadow-sm font-bold'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    <Archive className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                                     <span>Archived</span>
                                     {archivedJobsCount !== undefined && archivedJobsCount > 0 && (
                                         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold">
@@ -234,9 +270,11 @@ export default function Index({
                             </div>
                         </div>
                         <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                            {isArchived
+                            {activeTab === 'archived'
                                 ? 'Archived work orders safely stored with full history, materials, and photos preserved.'
-                                : 'Manage work orders, track job progression, and field dispatch.'}
+                                : activeTab === 'completed'
+                                ? 'Finished and delivered work orders with completed sign-offs.'
+                                : 'Manage active work orders, track job progression, and field dispatch.'}
                         </p>
                     </div>
 
@@ -314,7 +352,27 @@ export default function Index({
                             size="sm"
                             variant="outline"
                             className="h-7 text-xs border-amber-500/40 text-amber-800 dark:text-amber-300 shrink-0"
-                            onClick={() => handleArchiveToggle(false)}
+                            onClick={() => handleTabChange('active')}
+                        >
+                            Back to Active Jobs
+                        </Button>
+                    </div>
+                )}
+
+                {/* Completed Jobs Banner Notice */}
+                {activeTab === 'completed' && (
+                    <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 text-xs sm:text-sm text-emerald-900 dark:text-emerald-200">
+                        <div className="flex items-center gap-2.5">
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>
+                                You are viewing <strong>Completed Jobs</strong>. All finalized, delivered, and signed-off job orders are safely stored here.
+                            </span>
+                        </div>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-emerald-500/40 text-emerald-800 dark:text-emerald-300 shrink-0"
+                            onClick={() => handleTabChange('active')}
                         >
                             Back to Active Jobs
                         </Button>
@@ -358,9 +416,19 @@ export default function Index({
                         <div className="h-14 w-14 rounded-2xl bg-secondary mx-auto flex items-center justify-center text-muted-foreground mb-4">
                             <Briefcase className="h-7 w-7" />
                         </div>
-                        <h3 className="text-base font-bold text-foreground">No jobs found</h3>
+                        <h3 className="text-base font-bold text-foreground">
+                            {activeTab === 'completed'
+                                ? 'No completed jobs found'
+                                : activeTab === 'archived'
+                                ? 'No archived jobs found'
+                                : 'No active jobs found'}
+                        </h3>
                         <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                            No work orders match your current filters. Create a new job using the button above.
+                            {activeTab === 'completed'
+                                ? 'Work orders finalized and moved to the Job Completed stage will appear here.'
+                                : activeTab === 'archived'
+                                ? 'Jobs archived in the system will appear here.'
+                                : 'No work orders match your current filters. Create a new job using the button above.'}
                         </p>
                         <div className="mt-5">
                             <CreateJobModal staffMembers={staffMembers} />

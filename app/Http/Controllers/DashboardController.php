@@ -14,6 +14,8 @@ class DashboardController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        $completedStage = WorkflowStage::where('slug', 'job-completed')->orWhere('name', 'Job Completed')->first();
+        $completedStageId = $completedStage?->id;
 
         $staffMembers = User::where('role', 'staff')
             ->where('is_active', true)
@@ -21,16 +23,19 @@ class DashboardController extends Controller
             ->get();
 
         if ($user->isAdmin()) {
+            $stageClause = $completedStageId ? "AND (current_stage_id != {$completedStageId} OR current_stage_id IS NULL)" : '';
+            $compClause = $completedStageId ? "OR current_stage_id = {$completedStageId}" : '';
+
             $jobCounts = JobTicket::query()
                 ->selectRaw("
                     COUNT(*) as total,
-                    SUM(CASE WHEN status NOT IN ('lead', 'completed', 'cancelled') THEN 1 ELSE 0 END) as active,
+                    SUM(CASE WHEN status NOT IN ('lead', 'completed', 'cancelled') {$stageClause} THEN 1 ELSE 0 END) as active,
                     SUM(CASE WHEN status = 'lead' THEN 1 ELSE 0 END) as leads,
                     SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
                     SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress,
-                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+                    SUM(CASE WHEN (status = 'completed' {$compClause}) AND status != 'lead' THEN 1 ELSE 0 END) as completed,
                     SUM(CASE WHEN status = 'on_hold' THEN 1 ELSE 0 END) as on_hold,
-                    SUM(CASE WHEN priority = 'urgent' AND status != 'completed' THEN 1 ELSE 0 END) as urgent
+                    SUM(CASE WHEN priority = 'urgent' AND status != 'completed' {$stageClause} THEN 1 ELSE 0 END) as urgent
                 ")
                 ->first();
 
@@ -54,17 +59,21 @@ class DashboardController extends Controller
 
             $workflowStages = WorkflowStage::query()
                 ->withCount([
-                    'jobs' => function ($query): void {
+                    'jobs' => function ($query) use ($completedStageId): void {
                         $query->where('status', '!=', 'lead')
-                            ->where('status', '!=', 'completed')
-                            ->where('status', '!=', 'cancelled');
+                            ->where('status', '!=', 'cancelled')
+                            ->where(function ($q) use ($completedStageId): void {
+                                $q->where('status', '!=', 'completed');
+                                if ($completedStageId) {
+                                    $q->orWhere('current_stage_id', $completedStageId);
+                                }
+                            });
                     },
                 ])
                 ->where(function ($query): void {
                     $query->where('is_active', true)
                         ->orWhereHas('jobs', function ($q): void {
                             $q->where('status', '!=', 'lead')
-                                ->where('status', '!=', 'completed')
                                 ->where('status', '!=', 'cancelled');
                         });
                 })
@@ -92,15 +101,18 @@ class DashboardController extends Controller
         }
 
         // Staff Dashboard
+        $stageClause = $completedStageId ? "AND (current_stage_id != {$completedStageId} OR current_stage_id IS NULL)" : '';
+        $compClause = $completedStageId ? "OR current_stage_id = {$completedStageId}" : '';
+
         $myJobCounts = JobTicket::where('assigned_to', $user->id)
             ->selectRaw("
                 COUNT(*) as total,
-                SUM(CASE WHEN status NOT IN ('lead', 'completed', 'cancelled') THEN 1 ELSE 0 END) as active,
+                SUM(CASE WHEN status NOT IN ('lead', 'completed', 'cancelled') {$stageClause} THEN 1 ELSE 0 END) as active,
                 SUM(CASE WHEN status = 'lead' THEN 1 ELSE 0 END) as leads,
                 SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
                 SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress,
-                SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
-                SUM(CASE WHEN priority = 'urgent' AND status != 'completed' THEN 1 ELSE 0 END) as urgent
+                SUM(CASE WHEN (status = 'completed' {$compClause}) AND status != 'lead' THEN 1 ELSE 0 END) as completed,
+                SUM(CASE WHEN priority = 'urgent' AND status != 'completed' {$stageClause} THEN 1 ELSE 0 END) as urgent
             ")
             ->first();
 

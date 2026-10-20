@@ -538,6 +538,8 @@ class JobTicket extends Model
         $updateData = ['current_stage_id' => $stageModel->id];
         if ($stageModel->slug === 'job-completed' || str_contains(strtolower($stageModel->name), 'job completed')) {
             $updateData['status'] = 'completed';
+        } elseif ($this->status === 'completed') {
+            $updateData['status'] = 'in_progress';
         }
         $this->update($updateData);
 

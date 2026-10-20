@@ -402,4 +402,64 @@ class JobManagementTest extends TestCase
             ->where('job.is_archived', true)
         );
     }
+
+    public function test_jobs_index_filters_by_active_completed_and_archived_tabs_with_accurate_counts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // 1 Active Job
+        JobTicket::factory()->create([
+            'status' => 'in_progress',
+            'created_by' => $admin->id,
+        ]);
+
+        // 1 Completed Job
+        JobTicket::factory()->create([
+            'status' => 'completed',
+            'created_by' => $admin->id,
+        ]);
+
+        // 1 Archived Job
+        $archived = JobTicket::factory()->create([
+            'status' => 'in_progress',
+            'created_by' => $admin->id,
+        ]);
+        $archived->delete();
+
+        // Check active tab (default)
+        $response = $this->actingAs($admin)->get('/jobs');
+        $response->assertStatus(200);
+        $response->assertInertia(fn ($page) => $page
+            ->component('Jobs/Index')
+            ->where('currentTab', 'active')
+            ->where('activeJobsCount', 1)
+            ->where('completedJobsCount', 1)
+            ->where('archivedJobsCount', 1)
+            ->has('jobs.data', 1)
+        );
+
+        // Check completed tab
+        $responseCompleted = $this->actingAs($admin)->get('/jobs?tab=completed');
+        $responseCompleted->assertStatus(200);
+        $responseCompleted->assertInertia(fn ($page) => $page
+            ->component('Jobs/Index')
+            ->where('currentTab', 'completed')
+            ->where('activeJobsCount', 1)
+            ->where('completedJobsCount', 1)
+            ->where('archivedJobsCount', 1)
+            ->has('jobs.data', 1)
+        );
+
+        // Check archived tab
+        $responseArchived = $this->actingAs($admin)->get('/jobs?tab=archived');
+        $responseArchived->assertStatus(200);
+        $responseArchived->assertInertia(fn ($page) => $page
+            ->component('Jobs/Index')
+            ->where('currentTab', 'archived')
+            ->where('activeJobsCount', 1)
+            ->where('completedJobsCount', 1)
+            ->where('archivedJobsCount', 1)
+            ->has('jobs.data', 1)
+        );
+    }
 }

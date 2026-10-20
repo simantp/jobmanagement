@@ -572,12 +572,6 @@ export function WorkflowStageDropdown({
                     formData.append('installation_team_id', installationSelectedTeamId);
                 }
             }
-            if (installationTaskInstructions) {
-                formData.append('installation_instructions', installationTaskInstructions);
-            }
-            if (installationScheduledDate) {
-                formData.append('installation_scheduled_date', installationScheduledDate);
-            }
         }
 
         router.post(route('jobs.update-stage', job.id), formData, {
@@ -1412,10 +1406,10 @@ export function WorkflowStageDropdown({
                                             </div>
                                             <div>
                                                 <span className="text-xs font-bold text-foreground block">
-                                                    Assign Installation &amp; Delivery Task
+                                                    Assign Staff for Client Call &amp; Coordination
                                                 </span>
                                                 <span className="text-[11px] text-muted-foreground block">
-                                                    Designate installation technician, group pool, or team crew for on-site install
+                                                    Designate staff member who will call the client and confirm installation details
                                                 </span>
                                             </div>
                                         </div>
@@ -1544,38 +1538,6 @@ export function WorkflowStageDropdown({
                                             </select>
                                         </div>
                                     )}
-
-                                    {/* Target Scheduled Installation Date */}
-                                    <div>
-                                        <Label htmlFor="workflow_install_date" className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                                            Target Installation Date (Optional)
-                                        </Label>
-                                        <div className="relative">
-                                            <Input
-                                                id="workflow_install_date"
-                                                type="date"
-                                                value={installationScheduledDate}
-                                                onChange={(e) => setInstallationScheduledDate(e.target.value)}
-                                                className="h-9 text-xs rounded-xl pl-9"
-                                            />
-                                            <Calendar className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                        </div>
-                                    </div>
-
-                                    {/* Installation Instructions */}
-                                    <div>
-                                        <Label htmlFor="workflow_install_instructions" className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                                            Installation Instructions / Site Access Details (Optional)
-                                        </Label>
-                                        <Textarea
-                                            id="workflow_install_instructions"
-                                            rows={2}
-                                            value={installationTaskInstructions}
-                                            onChange={(e) => setInstallationTaskInstructions(e.target.value)}
-                                            placeholder="e.g. Bring scaffolding, check client contact for gate access code, confirm ladder height..."
-                                            className="text-xs rounded-xl resize-none"
-                                        />
-                                    </div>
                                 </div>
                             )}
 

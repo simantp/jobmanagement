@@ -2,6 +2,34 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.30] - 2026-10-20: Dedicated Job Completed Tab, Accurate Completed Counts & Streamlined Installation Stage
+
+### 1. Dedicated "Job Completed" Tab & Segregated Job Directory
+- **Jobs Directory ([`Jobs/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Index.tsx), [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Replaced binary active/archived tabs with a comprehensive 3-tab layout: **Active**, **Job Completed**, and **Archived**.
+  - Added dedicated emerald theme button for "Job Completed" tab with `<CheckCircle2 />` icon, count pill, and active state highlight.
+  - Active tab now strictly excludes completed jobs (`status = 'completed'` or `Job Completed` workflow stage), ensuring active work lists focus exclusively on work in progress.
+  - "Job Completed" tab displays only completed jobs, complete with a dedicated emerald status banner, empty state message, and instant restore/view capabilities.
+  - Added `currentTab` parameter support with automatic tab persistence during searches and pagination.
+
+### 2. Accurate Completed Job Counts Across Dashboard & Jobs Directory
+- **Accurate Count Logic ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), [`DashboardController.php`](file:///d:/jobmanagement/app/Http/Controllers/DashboardController.php))**:
+  - Fixed discrepancy where completed jobs were counted inside the Active jobs tally in `JobTicketController`.
+  - Updated `DashboardController` so the "Job Completed" workflow stage count in the Workflow Stages Pipeline reflects completed jobs accurately instead of being excluded by `status != 'completed'`.
+  - Linked Dashboard "Completed" KPI cards directly to `route('jobs.index', { tab: 'completed' })` on both Admin and Staff dashboards.
+
+### 3. Streamlined Ready to Install / Call Client Workflow
+- **Workflow Stage Transition ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx))**:
+  - Removed redundant Target Installation Date input and Installation Instructions textarea from the "Ready to Install / Call Client and Set Date" transition modal.
+  - Staff assignment is retained for the client call & coordination phase, while installation dates, arrival windows, and instructions are confirmed cleanly during the subsequent "Record Client Call" workflow.
+
+### 4. Automated Testing & Verification
+- **Automated Tests ([`JobManagementTest.php`](file:///d:/jobmanagement/tests/Feature/JobManagementTest.php))**:
+  - Added test `test_jobs_index_filters_by_active_completed_and_archived_tabs_with_accurate_counts` validating tab segregation and count accuracy.
+  - Full test suite passes: 238 passed out of 238 tests, 1,386 assertions, 0 failures.
+
+---
+
 ## [1.39.29] - 2026-10-20: Client-Side Image Compression & HTTP 413 Upload Hardening
 
 ### 1. High-Fidelity Client-Side Image Compression Engine

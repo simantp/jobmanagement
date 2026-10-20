@@ -93,7 +93,7 @@ export default function AdminDashboard({
             bg: 'bg-emerald-500/15',
             borderColor: 'border-l-4 border-l-emerald-600',
             desc: 'Successfully delivered & installed',
-            href: route('jobs.index', { status: 'completed' }),
+            href: route('jobs.index', { tab: 'completed' }),
         },
     ];
 

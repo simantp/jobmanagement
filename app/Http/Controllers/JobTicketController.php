@@ -34,7 +34,20 @@ class JobTicketController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'status', 'priority', 'assigned_to', 'stage_id', 'team_id', 'days_filter', 'sort_by', 'sort_dir', 'view_mode', 'archived']);
+        $filters = $request->only(['search', 'status', 'priority', 'assigned_to', 'stage_id', 'team_id', 'days_filter', 'sort_by', 'sort_dir', 'view_mode', 'archived', 'tab']);
+
+        $completedStage = WorkflowStage::where('slug', 'job-completed')->orWhere('name', 'Job Completed')->first();
+        $completedStageId = $completedStage?->id;
+
+        // Determine active tab: 'active', 'completed', or 'archived'
+        $currentTab = 'active';
+        if ($request->has('archived') && in_array($request->input('archived'), ['1', 'true', 'archived'], true)) {
+            $currentTab = 'archived';
+        } elseif ($request->input('tab') === 'archived') {
+            $currentTab = 'archived';
+        } elseif ($request->input('tab') === 'completed' || $request->input('status') === 'completed') {
+            $currentTab = 'completed';
+        }
 
         $query = JobTicket::query()
             ->with(['assignedUser:id,name,email,department', 'creator:id,name', 'attachments', 'currentStage', 'team:id,name,type,specialty,color']);
@@ -42,12 +55,41 @@ class JobTicketController extends Controller
         // Exclude unconfirmed leads from the Jobs view
         $query->where('status', '!=', 'lead');
 
+        // Scoping by tab
+        if ($currentTab === 'archived') {
+            $query->onlyTrashed();
+        } elseif ($currentTab === 'completed') {
+            $query->where(function ($q) use ($completedStageId): void {
+                $q->where('status', 'completed');
+                if ($completedStageId) {
+                    $q->orWhere('current_stage_id', $completedStageId);
+                }
+            });
+        } else {
+            // Default: 'active' tab -> only active / non-completed jobs
+            $query->where('status', '!=', 'completed')
+                ->where(function ($q) use ($completedStageId): void {
+                    if ($completedStageId) {
+                        $q->where('current_stage_id', '!=', $completedStageId)
+                            ->orWhereNull('current_stage_id');
+                    }
+                });
+        }
+
         // If staff and request specifies 'my_jobs', filter by current user
         if ($request->input('scope') === 'mine' || ($user->isStaff() && $request->input('scope') !== 'all')) {
             $query->where('assigned_to', $user->id);
         }
 
-        $query->filter($filters);
+        $queryFilters = $filters;
+        if ($currentTab !== 'archived') {
+            unset($queryFilters['archived']);
+        }
+        if ($currentTab === 'completed') {
+            unset($queryFilters['status']);
+        }
+
+        $query->filter($queryFilters);
 
         $sortBy = $filters['sort_by'] ?? 'created_at';
         $sortDir = strtolower($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
@@ -73,15 +115,39 @@ class JobTicketController extends Controller
 
         $jobs = $query->paginate(12)->withQueryString();
 
-        $activeCountQuery = JobTicket::where('status', '!=', 'lead');
-        $archivedCountQuery = JobTicket::onlyTrashed()->where('status', '!=', 'lead');
+        // Base scope for counting
+        $baseScope = function ($q) use ($user, $request): void {
+            if ($request->input('scope') === 'mine' || ($user->isStaff() && $request->input('scope') !== 'all')) {
+                $q->where('assigned_to', $user->id);
+            }
+        };
 
-        if ($request->input('scope') === 'mine' || ($user->isStaff() && $request->input('scope') !== 'all')) {
-            $activeCountQuery->where('assigned_to', $user->id);
-            $archivedCountQuery->where('assigned_to', $user->id);
-        }
-
+        // 1. Active jobs count (not lead, not completed, not archived)
+        $activeCountQuery = JobTicket::where('status', '!=', 'lead')
+            ->where('status', '!=', 'completed')
+            ->where(function ($q) use ($completedStageId): void {
+                if ($completedStageId) {
+                    $q->where('current_stage_id', '!=', $completedStageId)
+                        ->orWhereNull('current_stage_id');
+                }
+            });
+        $baseScope($activeCountQuery);
         $activeJobsCount = $activeCountQuery->count();
+
+        // 2. Completed jobs count (not lead, completed, not archived)
+        $completedCountQuery = JobTicket::where('status', '!=', 'lead')
+            ->where(function ($q) use ($completedStageId): void {
+                $q->where('status', 'completed');
+                if ($completedStageId) {
+                    $q->orWhere('current_stage_id', $completedStageId);
+                }
+            });
+        $baseScope($completedCountQuery);
+        $completedJobsCount = $completedCountQuery->count();
+
+        // 3. Archived jobs count (onlyTrashed, not lead)
+        $archivedCountQuery = JobTicket::onlyTrashed()->where('status', '!=', 'lead');
+        $baseScope($archivedCountQuery);
         $archivedJobsCount = $archivedCountQuery->count();
 
         $staffMembers = User::where('is_active', true)
@@ -94,9 +160,11 @@ class JobTicketController extends Controller
 
         return Inertia::render('Jobs/Index', [
             'jobs' => $jobs,
-            'filters' => $filters,
+            'filters' => array_merge($filters, ['tab' => $currentTab]),
+            'currentTab' => $currentTab,
             'scope' => $request->input('scope', $user->isAdmin() ? 'all' : 'mine'),
             'activeJobsCount' => $activeJobsCount,
+            'completedJobsCount' => $completedJobsCount,
             'archivedJobsCount' => $archivedJobsCount,
             'staffMembers' => $staffMembers,
             'workflowStages' => $workflowStages,
@@ -387,6 +455,14 @@ class JobTicketController extends Controller
 
         $oldStatus = $job->status;
         $job->update(['status' => $validated['status']]);
+
+        // Sync workflow stage when status is marked completed
+        if ($validated['status'] === 'completed') {
+            $completedStage = WorkflowStage::where('slug', 'job-completed')->orWhere('name', 'Job Completed')->first();
+            if ($completedStage && $job->current_stage_id !== $completedStage->id) {
+                $job->transitionToStage($completedStage, $request->user()->id, 'Quick marked as completed.');
+            }
+        }
 
         JobNote::create([
             'job_ticket_id' => $job->id,

@@ -487,4 +487,9 @@ UPDATE `workflow_stages` SET `color` = '#16A34A', `updated_at` = NOW() WHERE `sl
 INSERT IGNORE INTO `workflow_stages` (`name`, `slug`, `color`, `description`, `sort_order`, `is_active`, `is_default`, `created_at`, `updated_at`)
 VALUES ('Job Completed', 'job-completed', '#059669', 'Project completed and signed off. All installations, handovers, and documentation finalized.', 180, 1, 0, NOW(), NOW());
 
+-- Sync existing completed jobs with Job Completed workflow stage
+UPDATE `job_tickets` 
+SET `current_stage_id` = (SELECT id FROM `workflow_stages` WHERE `slug` = 'job-completed' OR `name` = 'Job Completed' LIMIT 1)
+WHERE `status` = 'completed' AND `deleted_at` IS NULL;
+
 SET FOREIGN_KEY_CHECKS = 1;

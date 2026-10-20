@@ -102,7 +102,7 @@ export default function StaffDashboard({
             bg: 'bg-emerald-500/15',
             borderColor: 'border-l-4 border-l-emerald-600',
             desc: 'Successfully finished',
-            href: route('jobs.index', { status: 'completed', scope: 'mine' }),
+            href: route('jobs.index', { tab: 'completed', scope: 'mine' }),
         },
         ...(stats.claimable_design && stats.claimable_design > 0 ? [
             {
