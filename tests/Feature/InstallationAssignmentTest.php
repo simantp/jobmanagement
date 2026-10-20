@@ -172,4 +172,48 @@ class InstallationAssignmentTest extends TestCase
         $secondClaim->assertRedirect();
         $secondClaim->assertSessionHas('error');
     }
+
+    public function test_admin_can_reassign_installation_task(): void
+    {
+        $this->actingAs($this->admin);
+
+        // Initially assigned to Alice
+        $this->job->update([
+            'installation_assigned_type' => 'staff',
+            'installation_staff_ids' => [$this->staffA->id],
+            'installation_claimed_by' => $this->staffA->id,
+            'assigned_to' => $this->staffA->id,
+            'installation_team_status' => 'approved',
+        ]);
+
+        // Admin reassigns to Bob
+        $response = $this->post(route('jobs.assign-installation', $this->job->id), [
+            'assignment_type' => 'staff',
+            'staff_id' => $this->staffB->id,
+            'instructions' => 'Reassigned to Bob due to schedule conflict.',
+            'scheduled_date' => '2026-10-30',
+        ]);
+
+        $response->assertRedirect();
+        $this->job->refresh();
+        $this->assertSame('staff', $this->job->installation_assigned_type);
+        $this->assertSame($this->staffB->id, $this->job->installation_claimed_by);
+        $this->assertSame($this->staffB->id, $this->job->assigned_to);
+        $this->assertSame('pending', $this->job->installation_team_status);
+        $this->assertStringContainsString('Reassigned to Bob', (string) $this->job->installation_instructions);
+
+        // Admin reassigns to Team
+        $teamResponse = $this->post(route('jobs.assign-installation', $this->job->id), [
+            'assignment_type' => 'team',
+            'team_id' => $this->installTeam->id,
+            'instructions' => 'Assigned to installation crew.',
+            'scheduled_date' => '2026-11-01',
+        ]);
+
+        $teamResponse->assertRedirect();
+        $this->job->refresh();
+        $this->assertSame('team', $this->job->installation_assigned_type);
+        $this->assertSame($this->installTeam->id, $this->job->installation_team_id);
+        $this->assertNull($this->job->installation_claimed_by);
+    }
 }

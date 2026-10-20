@@ -28,6 +28,7 @@ import {
     ArrowUpRight,
     Archive,
     RotateCcw,
+    X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate } from '@/lib/utils';
@@ -92,11 +93,17 @@ export default function Index({
                 tab: newTab,
                 archived: newTab === 'archived' ? '1' : undefined,
                 status: undefined,
+                stage_id: undefined,
                 scope,
             },
             { preserveState: true }
         );
     };
+
+    const currentFilteredStage = useMemo(() => {
+        if (!filters.stage_id || filters.stage_id === 'all') return null;
+        return workflowStages.find((s) => String(s.id) === String(filters.stage_id)) || null;
+    }, [filters.stage_id, workflowStages]);
 
     const handleArchiveToggle = (archivedState: boolean) => {
         handleTabChange(archivedState ? 'archived' : 'active');
@@ -409,6 +416,30 @@ export default function Index({
                         )}
                     </div>
                 </div>
+
+                {/* Active Stage Filter Banner */}
+                {currentFilteredStage && (
+                    <div className="flex items-center justify-between p-3.5 px-4 rounded-2xl bg-primary/10 border border-primary/30 text-xs text-foreground">
+                        <div className="flex items-center gap-2.5">
+                            <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: currentFilteredStage.color || '#22396F' }}
+                            />
+                            <span>
+                                Filtered by Workflow Stage: <strong className="font-extrabold text-foreground">{currentFilteredStage.name}</strong> ({jobs.total} {jobs.total === 1 ? 'job' : 'jobs'})
+                            </span>
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleStageDropdown('all')}
+                            className="h-7 text-xs font-bold text-primary hover:text-primary hover:bg-primary/10 gap-1 px-2 cursor-pointer"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                            <span>Clear Filter</span>
+                        </Button>
+                    </div>
+                )}
 
                 {/* Main Content: Table vs Grid vs Kanban */}
                 {jobs.data.length === 0 ? (

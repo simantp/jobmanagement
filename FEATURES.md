@@ -18,7 +18,7 @@
 | **Mobile Camera Photo Capture & Client-Side Compression** | Direct camera integration on smartphones (`capture="environment"`) with client-side Canvas auto-compression engine resizing raw 12MP–48MP camera images to QHD 2560px JPEG (0.85 quality), preventing HTTP 413 Content Too Large while maintaining crisp text & sign detail | ✅ Completed | Staff & Admin |
 | **Photo Lightbox & Gallery** | Full-screen interactive site photo viewer with download capabilities | ✅ Completed | All Users |
 | **Detailed Activity Timeline** | Chronological feed showing notes, status changes, and photo attachments | ✅ Completed | All Users |
-| **Admin Operations Command** | KPI cards (Active Jobs, New Leads, In Progress, Completed), urgent SLA alerts, recent dispatches, staff capacity stats, and interactive Workflow Stages Pipeline breakdown showing all stages with scoped active job counts, distribution bar, and 1-click filter links | ✅ Completed | Admin |
+| **Admin Operations Command** | Dedicated Workflow Stages Pipeline command view showing all stages with scoped active job counts, distribution bar, instant 1-click stage-filtered routing to Jobs Directory (with automatic tab resolution for active vs completed jobs), and stage filter banner | ✅ Completed | Admin |
 | **Staff Field Portal** | Personal assigned tickets, active work orders KPI cards, quick lead creation modal, status progression | ✅ Completed | Staff |
 | **Interactive Job Cards & Table Rows** | Whole-row and whole-card clickable routing, priority badges, workflow stage pills, confetti celebrations | ✅ Completed | All Users |
 | **Kanban Board & Grid View** | Switch between multi-column Kanban board, cards grid, and compact list | ✅ Completed | All Users |

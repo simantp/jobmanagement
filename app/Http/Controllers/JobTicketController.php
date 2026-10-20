@@ -47,6 +47,8 @@ class JobTicketController extends Controller
             $currentTab = 'archived';
         } elseif ($request->input('tab') === 'completed' || $request->input('status') === 'completed') {
             $currentTab = 'completed';
+        } elseif (! $request->has('tab') && $request->filled('stage_id') && $completedStageId && (int) $request->input('stage_id') === (int) $completedStageId) {
+            $currentTab = 'completed';
         }
 
         $query = JobTicket::query()
@@ -68,6 +70,7 @@ class JobTicketController extends Controller
         } else {
             // Default: 'active' tab -> only active / non-completed jobs
             $query->where('status', '!=', 'completed')
+                ->where('status', '!=', 'cancelled')
                 ->where(function ($q) use ($completedStageId): void {
                     if ($completedStageId) {
                         $q->where('current_stage_id', '!=', $completedStageId)
@@ -125,6 +128,7 @@ class JobTicketController extends Controller
         // 1. Active jobs count (not lead, not completed, not archived)
         $activeCountQuery = JobTicket::where('status', '!=', 'lead')
             ->where('status', '!=', 'completed')
+            ->where('status', '!=', 'cancelled')
             ->where(function ($q) use ($completedStageId): void {
                 if ($completedStageId) {
                     $q->where('current_stage_id', '!=', $completedStageId)
@@ -155,7 +159,14 @@ class JobTicketController extends Controller
             ->orderBy('name')
             ->get();
 
-        $workflowStages = WorkflowStage::active()->get();
+        $workflowStages = WorkflowStage::query()
+            ->where('is_active', true)
+            ->orWhereHas('jobs', function ($q): void {
+                $q->where('status', '!=', 'lead')
+                    ->where('status', '!=', 'cancelled');
+            })
+            ->orderBy('sort_order', 'asc')
+            ->get();
         $teams = Team::where('is_active', true)->with(['leader:id,name', 'members:id,name'])->get(['id', 'name', 'type', 'specialty', 'color', 'leader_id']);
 
         return Inertia::render('Jobs/Index', [
@@ -1225,6 +1236,10 @@ class JobTicketController extends Controller
             'installation_scheduled_date' => $scheduledDate,
             'installation_claimed_by' => null,
             'installation_claimed_at' => null,
+            'installation_team_status' => 'pending',
+            'installation_approved_by' => null,
+            'installation_approved_at' => null,
+            'installation_reschedule_reason' => null,
         ]);
 
         // If explicitly assigned to a single staff member, automatically designate them as the assigned user and claimer

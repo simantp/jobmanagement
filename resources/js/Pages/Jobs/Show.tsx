@@ -73,6 +73,7 @@ import {
     Palette,
     Eye,
     ChevronDown,
+    UserPlus,
 } from 'lucide-react';
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -118,10 +119,62 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [isSubmittingReschedule, setIsSubmittingReschedule] = useState(false);
     const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
+    // Installation Stage Reassignment (Admin only)
+    const [reassignInstallationModalOpen, setReassignInstallationModalOpen] = useState(false);
+    const [reassignType, setReassignType] = useState<'staff' | 'group' | 'team'>('staff');
+    const [reassignStaffId, setReassignStaffId] = useState<string>('');
+    const [reassignStaffIds, setReassignStaffIds] = useState<number[]>([]);
+    const [reassignTeamId, setReassignTeamId] = useState<string>('');
+    const [reassignInstructions, setReassignInstructions] = useState<string>('');
+    const [reassignScheduledDate, setReassignScheduledDate] = useState<string>('');
+    const [isSubmittingReassign, setIsSubmittingReassign] = useState(false);
+
+    const handleOpenReassignModal = () => {
+        setReassignType(
+            (job.installation_assigned_type as 'staff' | 'group' | 'team') || (job.installation_team_id ? 'team' : 'staff')
+        );
+        setReassignStaffId(
+            job.installation_claimed_by
+                ? String(job.installation_claimed_by)
+                : (job.installation_staff_ids?.[0] ? String(job.installation_staff_ids[0]) : '')
+        );
+        setReassignStaffIds(
+            Array.isArray(job.installation_staff_ids) && job.installation_staff_ids.length > 0
+                ? job.installation_staff_ids
+                : []
+        );
+        setReassignTeamId(job.installation_team_id ? String(job.installation_team_id) : '');
+        setReassignInstructions(job.installation_instructions || '');
+        setReassignScheduledDate(
+            job.installation_scheduled_date ? String(job.installation_scheduled_date).split('T')[0] : ''
+        );
+        setReassignInstallationModalOpen(true);
+    };
+
+    const handleReassignSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsSubmittingReassign(true);
+        router.post(
+            route('jobs.assign-installation', job.id),
+            {
+                assignment_type: reassignType,
+                staff_id: reassignType === 'staff' ? reassignStaffId : null,
+                staff_ids: reassignType === 'group' ? reassignStaffIds : null,
+                team_id: reassignType === 'team' ? reassignTeamId : null,
+                instructions: reassignInstructions,
+                scheduled_date: reassignScheduledDate || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setReassignInstallationModalOpen(false),
+                onFinish: () => setIsSubmittingReassign(false),
+            }
+        );
+    };
+
     const callForm = useForm({
         scheduled_date: job.installation_scheduled_date ? String(job.installation_scheduled_date).split('T')[0] : '',
         call_date: job.installation_call_date ? String(job.installation_call_date).split('T')[0] : new Date().toISOString().split('T')[0],
-        call_time: job.installation_call_date ? new Date(job.installation_call_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         client_confirmed: job.installation_client_confirmed || 'confirmed',
         client_notes: job.installation_client_notes || '',
         installation_team_id: job.installation_team_id ? String(job.installation_team_id) : '',
@@ -1306,30 +1359,70 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                     Claimed {formatTimeAgo(job.installation_claimed_at)}
                                                 </span>
                                             )}
+                                            {isAdmin && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={handleOpenReassignModal}
+                                                    className="h-7 text-xs border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/10 font-bold ml-1 cursor-pointer"
+                                                >
+                                                    <UserPlus className="h-3.5 w-3.5 mr-1" />
+                                                    <span>Reassign</span>
+                                                </Button>
+                                            )}
                                         </div>
                                     ) : isEligibleToClaimInstallation ? (
-                                        <Button
-                                            size="sm"
-                                            onClick={handleClaimInstallation}
-                                            disabled={isClaimingInstallation}
-                                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs cursor-pointer self-start sm:self-auto"
-                                        >
-                                            {isClaimingInstallation ? (
-                                                <>
-                                                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                                                    <span>Claiming Task...</span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <UserCheck className="h-3.5 w-3.5 mr-1.5" />
-                                                    <span>Claim Installation Task</span>
-                                                </>
+                                        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                                            <Button
+                                                size="sm"
+                                                onClick={handleClaimInstallation}
+                                                disabled={isClaimingInstallation}
+                                                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8 px-3.5 rounded-xl shadow-xs cursor-pointer"
+                                            >
+                                                {isClaimingInstallation ? (
+                                                    <>
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                                                        <span>Claiming Task...</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                                                        <span>Claim Installation Task</span>
+                                                    </>
+                                                )}
+                                            </Button>
+                                            {isAdmin && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={handleOpenReassignModal}
+                                                    className="h-7 text-xs border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/10 font-bold ml-1 cursor-pointer"
+                                                >
+                                                    <UserPlus className="h-3.5 w-3.5 mr-1" />
+                                                    <span>Reassign</span>
+                                                </Button>
                                             )}
-                                        </Button>
+                                        </div>
                                     ) : (
-                                        <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 self-start sm:self-auto">
-                                            Awaiting Installer Claim
-                                        </span>
+                                        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                                            <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                                                Awaiting Installer Claim
+                                            </span>
+                                            {isAdmin && (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={handleOpenReassignModal}
+                                                    className="h-7 text-xs border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/10 font-bold ml-1 cursor-pointer"
+                                                >
+                                                    <UserPlus className="h-3.5 w-3.5 mr-1" />
+                                                    <span>Reassign</span>
+                                                </Button>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
 
@@ -1481,7 +1574,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                         className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                                                     >
                                                         {isSubmittingApproval ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Check className="h-3 w-3 mr-1" />}
-                                                        <span>Approve Schedule</span>
+                                                        <span>Confirm Schedule</span>
                                                     </Button>
                                                     <Button
                                                         size="sm"
@@ -2844,34 +2937,19 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                             </div>
                         </div>
 
-                        {/* Call Date & Time */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label htmlFor="call_date" className="text-xs font-bold text-foreground">
-                                    Called Date <span className="text-rose-500">*</span>
-                                </Label>
-                                <Input
-                                    id="call_date"
-                                    type="date"
-                                    required
-                                    value={callForm.data.call_date}
-                                    onChange={(e) => callForm.setData('call_date', e.target.value)}
-                                    className="h-9 text-xs rounded-xl"
-                                />
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label htmlFor="call_time" className="text-xs font-bold text-foreground">
-                                    Called Time
-                                </Label>
-                                <Input
-                                    id="call_time"
-                                    type="time"
-                                    value={callForm.data.call_time}
-                                    onChange={(e) => callForm.setData('call_time', e.target.value)}
-                                    className="h-9 text-xs rounded-xl"
-                                />
-                            </div>
+                        {/* Call Date */}
+                        <div className="space-y-1">
+                            <Label htmlFor="call_date" className="text-xs font-bold text-foreground">
+                                Called Date <span className="text-rose-500">*</span>
+                            </Label>
+                            <Input
+                                id="call_date"
+                                type="date"
+                                required
+                                value={callForm.data.call_date}
+                                onChange={(e) => callForm.setData('call_date', e.target.value)}
+                                className="h-9 text-xs rounded-xl"
+                            />
                         </div>
 
                         {/* Client Confirmation Status */}
@@ -2949,6 +3027,222 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                     <Check className="h-3.5 w-3.5" />
                                 )}
                                 <span>Save &amp; Notify Installation Crew</span>
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Reassign Installation Task Modal (Admin Only) */}
+            <Dialog open={reassignInstallationModalOpen} onOpenChange={setReassignInstallationModalOpen}>
+                <DialogContent className="max-w-lg p-5 sm:p-6 bg-card rounded-2xl border border-border">
+                    <DialogHeader className="pb-3 border-b border-border/60">
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-9 rounded-xl bg-emerald-600/15 text-emerald-600 flex items-center justify-center shrink-0">
+                                <UserPlus className="h-4 w-4" />
+                            </div>
+                            <div>
+                                <DialogTitle className="text-base font-bold">
+                                    Reassign Installation Stage Task
+                                </DialogTitle>
+                                <DialogDescription className="text-xs text-muted-foreground">
+                                    Change the assigned installer, eligible pool, or team crew for this installation task.
+                                </DialogDescription>
+                            </div>
+                        </div>
+                    </DialogHeader>
+
+                    <form onSubmit={handleReassignSubmit} className="space-y-4 pt-2">
+                        {/* Assignment Mode Selector */}
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-bold text-foreground">
+                                Assignment Mode <span className="text-rose-500">*</span>
+                            </Label>
+                            <div className="grid grid-cols-3 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setReassignType('staff')}
+                                    className={`px-3 py-2 rounded-xl text-xs font-bold border text-center transition-all cursor-pointer ${
+                                        reassignType === 'staff'
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                            : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                                    }`}
+                                >
+                                    Single Staff
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setReassignType('group')}
+                                    className={`px-3 py-2 rounded-xl text-xs font-bold border text-center transition-all cursor-pointer ${
+                                        reassignType === 'group'
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                            : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                                    }`}
+                                >
+                                    Staff Pool
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setReassignType('team')}
+                                    className={`px-3 py-2 rounded-xl text-xs font-bold border text-center transition-all cursor-pointer ${
+                                        reassignType === 'team'
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                            : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                                    }`}
+                                >
+                                    Team Crew
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Single Staff Picker */}
+                        {reassignType === 'staff' && (
+                            <div className="space-y-1">
+                                <Label htmlFor="reassign_staff_select" className="text-xs font-bold text-foreground">
+                                    Select Assigned Installer <span className="text-rose-500">*</span>
+                                </Label>
+                                <select
+                                    id="reassign_staff_select"
+                                    required
+                                    value={reassignStaffId}
+                                    onChange={(e) => setReassignStaffId(e.target.value)}
+                                    className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                >
+                                    <option value="">-- Choose Staff Member --</option>
+                                    {staffMembers.map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.name} ({m.department || 'Operations / Staff'})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
+                        {/* Group Pool Multi-Select */}
+                        {reassignType === 'group' && (
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs font-bold text-foreground">
+                                        Select Eligible Installers ({reassignStaffIds.length} selected) <span className="text-rose-500">*</span>
+                                    </Label>
+                                    <span className="text-[10px] text-emerald-600 font-semibold">
+                                        First to claim will lock task
+                                    </span>
+                                </div>
+                                <div className="max-h-36 overflow-y-auto rounded-xl border border-border/80 bg-background p-2 space-y-1">
+                                    {staffMembers.map((member) => {
+                                        const isSelected = reassignStaffIds.includes(member.id);
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={member.id}
+                                                onClick={() => {
+                                                    setReassignStaffIds((prev) =>
+                                                        isSelected
+                                                            ? prev.filter((id) => id !== member.id)
+                                                            : [...prev, member.id]
+                                                    );
+                                                }}
+                                                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-left ${
+                                                    isSelected
+                                                        ? 'bg-emerald-600 text-white'
+                                                        : 'hover:bg-accent/40 text-foreground'
+                                                }`}
+                                            >
+                                                <div>
+                                                    <span className="font-semibold">{member.name}</span>
+                                                    {member.department && (
+                                                        <span className="text-[10px] opacity-75 ml-1.5">({member.department})</span>
+                                                    )}
+                                                </div>
+                                                {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Team Crew Dropdown */}
+                        {reassignType === 'team' && (
+                            <div className="space-y-1">
+                                <Label htmlFor="reassign_team_select" className="text-xs font-bold text-foreground">
+                                    Select Team Crew <span className="text-rose-500">*</span>
+                                </Label>
+                                <select
+                                    id="reassign_team_select"
+                                    required
+                                    value={reassignTeamId}
+                                    onChange={(e) => setReassignTeamId(e.target.value)}
+                                    className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                >
+                                    <option value="">-- Choose Team Crew --</option>
+                                    {teams.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name} {t.leader ? `(Leader: ${t.leader.name})` : ''} - {t.members?.length || 0} crew members
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
+                        {/* Target Installation Date (Optional) */}
+                        <div className="space-y-1">
+                            <Label htmlFor="reassign_scheduled_date" className="text-xs font-bold text-foreground">
+                                Target Installation Date (Optional)
+                            </Label>
+                            <div className="relative">
+                                <Input
+                                    id="reassign_scheduled_date"
+                                    type="date"
+                                    value={reassignScheduledDate}
+                                    onChange={(e) => setReassignScheduledDate(e.target.value)}
+                                    className="h-9 text-xs rounded-xl pl-9"
+                                />
+                                <Calendar className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                        </div>
+
+                        {/* Installation Instructions / Scope */}
+                        <div className="space-y-1">
+                            <Label htmlFor="reassign_instructions" className="text-xs font-bold text-foreground">
+                                Installation Instructions / Site Notes (Optional)
+                            </Label>
+                            <Textarea
+                                id="reassign_instructions"
+                                rows={2}
+                                value={reassignInstructions}
+                                onChange={(e) => setReassignInstructions(e.target.value)}
+                                placeholder="e.g. Bring mounting brackets, call client 30 min before arrival..."
+                                className="text-xs rounded-xl resize-none"
+                            />
+                        </div>
+
+                        <DialogFooter className="gap-2 pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setReassignInstallationModalOpen(false)}
+                                className="h-9 text-xs"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={
+                                    isSubmittingReassign ||
+                                    (reassignType === 'staff' && !reassignStaffId) ||
+                                    (reassignType === 'group' && reassignStaffIds.length === 0) ||
+                                    (reassignType === 'team' && !reassignTeamId)
+                                }
+                                className="h-9 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5"
+                            >
+                                {isSubmittingReassign ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <Check className="h-3.5 w-3.5" />
+                                )}
+                                <span>Save Reassignment</span>
                             </Button>
                         </DialogFooter>
                     </form>

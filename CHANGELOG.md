@@ -2,6 +2,40 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.31] - 2026-10-20: Admin Installation Reassignment, Streamlined Client Call Modal, Confirm Schedule Rename & Dedicated Admin Stages Pipeline
+
+### 1. Admin Installation Stage Reassignment
+- **Job Details View ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Added an interactive **Reassign** button visible exclusively to Administrators within the Installation Stage Assignment card across all states (unassigned, assigned to staff, assigned to pool, assigned to crew, scheduled, or confirmed).
+  - Built an administrative reassignment modal supporting:
+    - **Single Staff Specialist**: Dedicated assignment to an individual staff member.
+    - **Open Staff Pool**: Allows any available staff member to claim.
+    - **Installation Team Crew**: Assigns to the entire installation crew with team-wide alerts.
+  - Automatically resets installation approval state (`installation_team_status` to `pending`, clears `installation_approved_by`, `installation_approved_at`, and `installation_reschedule_reason`), allowing the newly assigned staff or crew to review and confirm the schedule afresh.
+  - Added test coverage in [`InstallationAssignmentTest.php`](file:///d:/jobmanagement/tests/Feature/InstallationAssignmentTest.php) verifying that admins can freely reassign installation tasks between individual staff and team crews.
+
+### 2. Streamlined "Record Client Call & Set Installation Date" Modal
+- **Call Record Modal ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Removed redundant "Called Time" input field, keeping the focus strictly on the Call Date when recording client communications.
+  - Form state streamlined to record the communication date cleanly while setting target installation dates and arrival windows.
+
+### 3. Renamed "Approve Schedule" Button to "Confirm Schedule"
+- **Schedule Confirmation UX ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Renamed the primary action button on the Installation Schedule banner from "Approve Schedule" to **"Confirm Schedule"** with checkmark icon to better reflect field installation team scheduling confirmation.
+
+### 4. Admin Dashboard: Dedicated Workflow Stages Pipeline & Accurate Stage Navigation
+- **Admin Dashboard ([`AdminDashboard.tsx`](file:///d:/jobmanagement/resources/js/Pages/Dashboard/AdminDashboard.tsx))**:
+  - Streamlined Admin Dashboard to display strictly the **Workflow Stages Pipeline** section, removing the top KPI ribbon and urgent SLA banner for an uncluttered, stage-centric operations view.
+  - Accurate stage navigation:
+    - Clicking the **"Job Completed"** stage card or progress bar segment dynamically routes to `/jobs?stage_id=...&tab=completed`.
+    - Clicking any active stage dynamically routes to `/jobs?stage_id=...&tab=active`.
+- **Jobs Directory Controller & Filter Banner ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), [`Jobs/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Index.tsx))**:
+  - Updated `JobTicketController@index` to automatically default `$currentTab` to `'completed'` when `stage_id` matches the completed stage ID, preventing 0-result conflicts.
+  - Synchronized active jobs query to exclude `cancelled` jobs matching dashboard pipeline counts.
+  - Added a prominent **"Filtered by Workflow Stage: [Stage Name] (X jobs)"** banner in the Jobs directory with an instant **"Clear Filter"** button.
+
+---
+
 ## [1.39.30] - 2026-10-20: Dedicated Job Completed Tab, Accurate Completed Counts & Streamlined Installation Stage
 
 ### 1. Dedicated "Job Completed" Tab & Segregated Job Directory
