@@ -115,6 +115,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [viewingImageModalUrl, setViewingImageModalUrl] = useState<string | null>(null);
     const [isScheduleOpen, setIsScheduleOpen] = useState(false);
     const [isCustomerDetailsOpen, setIsCustomerDetailsOpen] = useState(false);
+    const [isJobOrderDetailsOpen, setIsJobOrderDetailsOpen] = useState(false);
 
     const handleClaimDesign = () => {
         setIsClaimingDesign(true);
@@ -686,25 +687,65 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 {/* Left 2 Columns: Full Details of the Job Order */}
                 <div className="lg:col-span-2 space-y-5">
-                    {/* Confirmed Job Order & Specifications (Above Customer & Contact Details) */}
-                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-6 shadow-sm space-y-4">
-                        <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 block">
-                                Confirmed Job Order
-                            </span>
-                            <p className="text-base font-extrabold text-foreground mt-0.5">
-                                {job.title}
-                            </p>
+                    {/* Confirmed Job Order & Specifications (Accordion, Default Closed) */}
+                    <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-sm space-y-4">
+                        <div
+                            onClick={() => setIsJobOrderDetailsOpen(!isJobOrderDetailsOpen)}
+                            className="flex flex-wrap items-center justify-between pb-2 border-b border-border/60 gap-2 cursor-pointer select-none group"
+                        >
+                            <div className="flex items-center gap-2">
+                                <FileText className="h-4 w-4 text-orange-500 shrink-0" />
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">
+                                            Confirmed Job Order &amp; Specifications
+                                        </span>
+                                    </div>
+                                    <h2 className="text-base font-bold text-foreground group-hover:text-primary transition-colors mt-0.5">
+                                        {job.title}
+                                    </h2>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setIsJobOrderDetailsOpen(!isJobOrderDetailsOpen);
+                                }}
+                                className="p-1 rounded-lg hover:bg-accent/40 text-muted-foreground transition-colors cursor-pointer ml-auto"
+                                aria-label={isJobOrderDetailsOpen ? 'Collapse Confirmed Job Order & Specifications section' : 'Expand Confirmed Job Order & Specifications section'}
+                            >
+                                <ChevronDown
+                                    className={`h-5 w-5 transition-transform duration-200 ${
+                                        isJobOrderDetailsOpen ? 'rotate-180 text-primary' : 'text-muted-foreground'
+                                    }`}
+                                />
+                            </button>
                         </div>
 
-                        <div className="space-y-1.5">
-                            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                                Specifications, Dimensions & Instructions
-                            </span>
-                            <div className="p-4 rounded-xl bg-accent/25 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-line">
-                                {job.description || 'No detailed specifications notes provided.'}
+                        {/* Accordion Content */}
+                        {isJobOrderDetailsOpen && (
+                            <div className="space-y-4 pt-1">
+                                <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
+                                    <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 block">
+                                        Confirmed Job Order
+                                    </span>
+                                    <p className="text-base font-extrabold text-foreground mt-0.5">
+                                        {job.title}
+                                    </p>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                                        Specifications, Dimensions &amp; Instructions
+                                    </span>
+                                    <div className="p-4 rounded-xl bg-accent/25 border border-border/60 text-sm leading-relaxed text-foreground whitespace-pre-line">
+                                        {job.description || 'No detailed specifications notes provided.'}
+                                    </div>
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
 
                     {/* Customer & Location Overview (Accordion, Default Closed) */}

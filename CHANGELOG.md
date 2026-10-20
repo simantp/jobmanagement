@@ -2,6 +2,17 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.27] - 2026-10-20: Accordion for Confirmed Job Order & Specifications (Default Closed)
+
+### 1. Confirmed Job Order, Specifications, Dimensions & Instructions Accordion
+- **Job Details View ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Transformed the "Confirmed Job Order" and "Specifications, Dimensions & Instructions" card into a collapsible accordion component.
+  - Initialized with state `isJobOrderDetailsOpen = false` (default closed state) to match the Customer & Contact Details pattern and reduce vertical visual clutter on initial page load.
+  - Shows job order icon (`FileText`), title banner, and chevron toggle that smoothly rotates when expanded.
+  - When expanded, reveals the Confirmed Job Order title pill and full formatted specifications notes.
+
+---
+
 ## [1.39.26] - 2026-10-18: Job in Production Green Theme, Installation Staff Assignment & Job Completed Stage
 
 ### 1. "Job in Production" Green Theme Standard & Customer Emails
