@@ -1,13 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { motion } from 'framer-motion';
 import {
-    Shield,
     Lock,
     Mail,
     ArrowRight,
-    UserCheck,
-    Sparkles,
     CheckCircle2,
 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
@@ -29,25 +26,6 @@ export default function Login({
         remember: true as boolean,
     });
 
-    const [selectedRoleTab, setSelectedRoleTab] = useState<'admin' | 'staff'>('admin');
-
-    const handleQuickLogin = (role: 'admin' | 'staff') => {
-        setSelectedRoleTab(role);
-        if (role === 'admin') {
-            setData({
-                email: 'admin@hscreations.com.au',
-                password: 'password',
-                remember: true,
-            });
-        } else {
-            setData({
-                email: 'staff@jobpulse.com',
-                password: 'password',
-                remember: true,
-            });
-        }
-    };
-
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         data.email = data.email.trim();
@@ -65,7 +43,6 @@ export default function Login({
                 show={processing}
                 mode="signin"
                 userName={data.email || undefined}
-                userRole={selectedRoleTab === 'admin' ? 'Administrator' : 'Staff Specialist'}
             />
 
             {/* Background brand glow matching navy without gradient */}
@@ -101,55 +78,6 @@ export default function Login({
                     <p className="text-xs text-muted-foreground font-medium mt-1 uppercase tracking-wider">
                         Job Management & Operations Portal
                     </p>
-                </div>
-
-                {/* Quick 1-Click Role Fillers */}
-                <div className="mb-6 p-3 rounded-2xl border border-border/80 bg-card/70 backdrop-blur-md shadow-sm">
-                    <div className="flex items-center justify-between mb-2 px-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                            <Sparkles className="h-3 w-3 text-primary" />
-                            1-Click Demo Login
-                        </span>
-                        <span className="text-[11px] text-muted-foreground/70">Click to fill</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => handleQuickLogin('admin')}
-                            className={`flex flex-col items-start p-2.5 rounded-xl border text-left transition-all duration-200 ${
-                                selectedRoleTab === 'admin' && data.email === 'admin@hscreations.com.au'
-                                    ? 'border-[#010736] dark:border-[#22396F] bg-[#010736]/10 dark:bg-[#22396F]/20 shadow-sm'
-                                    : 'border-border/60 bg-card/40 hover:bg-accent/60'
-                            }`}
-                        >
-                            <div className="flex items-center gap-1.5 font-bold text-xs text-foreground">
-                                <Shield className="h-3.5 w-3.5 text-[#010736] dark:text-[#FCF1D0]" />
-                                <span>System Administrator</span>
-                            </div>
-                            <span className="text-[11px] text-muted-foreground mt-0.5 truncate w-full">
-                                admin@hscreations.com.au
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => handleQuickLogin('staff')}
-                            className={`flex flex-col items-start p-2.5 rounded-xl border text-left transition-all duration-200 ${
-                                selectedRoleTab === 'staff' && data.email === 'staff@jobpulse.com'
-                                    ? 'border-[#22396F] bg-[#22396F]/10 shadow-sm'
-                                    : 'border-border/60 bg-card/40 hover:bg-accent/60'
-                            }`}
-                        >
-                            <div className="flex items-center gap-1.5 font-bold text-xs text-foreground">
-                                <UserCheck className="h-3.5 w-3.5 text-[#22396F] dark:text-[#FCF1D0]" />
-                                <span>Staff Specialist</span>
-                            </div>
-                            <span className="text-[11px] text-muted-foreground mt-0.5 truncate w-full">
-                                staff@jobpulse.com
-                            </span>
-                        </button>
-                    </div>
                 </div>
 
                 {/* Main Login Card */}
@@ -236,13 +164,6 @@ export default function Login({
                             <ArrowRight className="h-4 w-4" />
                         </Button>
                     </form>
-                </div>
-
-                <div className="text-center mt-6 text-xs text-muted-foreground">
-                    <span>Default demo password is </span>
-                    <code className="px-1.5 py-0.5 rounded bg-muted font-mono font-semibold text-foreground">
-                        password
-                    </code>
                 </div>
             </motion.div>
         </div>
