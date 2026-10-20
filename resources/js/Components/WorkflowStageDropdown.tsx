@@ -148,6 +148,21 @@ export function WorkflowStageDropdown({
     const [installationTaskInstructions, setInstallationTaskInstructions] = useState('');
     const [installationScheduledDate, setInstallationScheduledDate] = useState('');
 
+    // Stage-specific single staff assignment (e.g. Ready to Transfer, Ready to Dispatch - RIV, Ready to Dispatch - ROCK)
+    const [stageSelectedStaffId, setStageSelectedStaffId] = useState<string>('');
+
+    const isTransferOrDispatchStage =
+        pendingStage?.slug === 'ready-to-transfer' ||
+        pendingStage?.slug === 'ready-to-dispatch-riv' ||
+        pendingStage?.slug === 'ready-to-dispatch-rock' ||
+        pendingStage?.id === 14 ||
+        pendingStage?.id === 15 ||
+        pendingStage?.id === 16 ||
+        Boolean(
+            pendingStage?.name?.toLowerCase().includes('transfer') ||
+            pendingStage?.name?.toLowerCase().includes('dispatch')
+        );
+
     const isReadyToInstallStage =
         pendingStage?.slug === 'ready-to-install-call-client-and-set-date' ||
         pendingStage?.id === 17 ||
@@ -316,6 +331,23 @@ export function WorkflowStageDropdown({
                 setDesignTaskInstructions(job.design_instructions || '');
             } else {
                 setAssignDesignTask(false);
+            }
+
+            if (
+                targetStage.slug === 'ready-to-transfer' ||
+                targetStage.slug === 'ready-to-dispatch-riv' ||
+                targetStage.slug === 'ready-to-dispatch-rock' ||
+                targetStage.id === 14 ||
+                targetStage.id === 15 ||
+                targetStage.id === 16 ||
+                Boolean(
+                    targetStage.name?.toLowerCase().includes('transfer') ||
+                    targetStage.name?.toLowerCase().includes('dispatch')
+                )
+            ) {
+                setStageSelectedStaffId(job.assigned_to ? String(job.assigned_to) : '');
+            } else {
+                setStageSelectedStaffId('');
             }
 
             if (
@@ -517,6 +549,10 @@ export function WorkflowStageDropdown({
             if (designTaskInstructions) {
                 formData.append('design_instructions', designTaskInstructions);
             }
+        }
+
+        if (isTransferOrDispatchStage && stageSelectedStaffId) {
+            formData.append('assigned_staff_id', stageSelectedStaffId);
         }
 
         if (isReadyToInstallStage && assignInstallationTask) {
@@ -1319,6 +1355,49 @@ export function WorkflowStageDropdown({
                                             placeholder="e.g. Follow vector logo specifications, prepare CMYK acrylic mockup, verify bleed dimensions..."
                                             className="text-xs rounded-xl resize-none"
                                         />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Single Staff Assignment for Ready to Transfer, Ready to Dispatch (RIV / ROCK) */}
+                            {isTransferOrDispatchStage && (
+                                <div className="p-4 sm:p-5 rounded-2xl bg-[#0D1C42]/10 border-2 border-[#22396F]/40 space-y-3.5">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-7 w-7 rounded-lg bg-[#22396F] text-[#FCF1D0] flex items-center justify-center shrink-0">
+                                                <UserCheck className="h-4 w-4" />
+                                            </div>
+                                            <div>
+                                                <span className="text-xs font-bold text-foreground block">
+                                                    Assign Staff for {pendingStage?.name}
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground block">
+                                                    Assign a dedicated staff member to handle this stage
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-600/20 text-indigo-600 dark:text-indigo-400 border border-indigo-600/30 shrink-0">
+                                            Stage Assignment
+                                        </span>
+                                    </div>
+
+                                    <div>
+                                        <Label htmlFor="workflow_transfer_dispatch_staff_select" className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                                            Select Assigned Staff
+                                        </Label>
+                                        <select
+                                            id="workflow_transfer_dispatch_staff_select"
+                                            value={stageSelectedStaffId}
+                                            onChange={(e) => setStageSelectedStaffId(e.target.value)}
+                                            className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#22396F]"
+                                        >
+                                            <option value="">-- Choose Staff Member (Optional) --</option>
+                                            {staffMembers.map((member) => (
+                                                <option key={member.id} value={member.id}>
+                                                    {member.name} ({member.department || 'Operations / Staff'})
+                                                </option>
+                                            ))}
+                                        </select>
                                     </div>
                                 </div>
                             )}

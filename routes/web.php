@@ -124,6 +124,8 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('/jobs/{job}/claim-design', [JobTicketController::class, 'claimDesign'])->name('jobs.claim-design');
     Route::post('/jobs/{job}/assign-installation', [JobTicketController::class, 'assignInstallation'])->name('jobs.assign-installation');
     Route::post('/jobs/{job}/claim-installation', [JobTicketController::class, 'claimInstallation'])->name('jobs.claim-installation');
+    Route::post('/jobs/{job}/record-installation-call', [JobTicketController::class, 'recordInstallationCall'])->name('jobs.record-installation-call');
+    Route::post('/jobs/{job}/respond-installation-schedule', [JobTicketController::class, 'respondInstallationSchedule'])->name('jobs.respond-installation-schedule');
     Route::post('/jobs/{job}/complete-on-site', [JobTicketController::class, 'completeOnSite'])->name('jobs.complete-on-site');
     Route::post('/jobs/{job}/redo-on-site', [JobTicketController::class, 'redoOnSite'])->name('jobs.redo-on-site');
     Route::post('/jobs/{job}/notes', [JobTicketController::class, 'addNote'])->name('jobs.add-note');

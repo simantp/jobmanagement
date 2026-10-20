@@ -199,6 +199,16 @@ export interface JobTicket {
     installation_claimed_at?: string | null;
     installation_claimed_by_user?: User | null;
     installation_scheduled_date?: string | null;
+    installation_call_date?: string | null;
+    installation_called_by?: number | null;
+    installation_called_by_user?: User | null;
+    installation_client_confirmed?: string | null;
+    installation_client_notes?: string | null;
+    installation_team_status?: 'pending' | 'approved' | 'reschedule_requested' | null;
+    installation_approved_by?: number | null;
+    installation_approved_by_user?: User | null;
+    installation_approved_at?: string | null;
+    installation_reschedule_reason?: string | null;
 }
 
 export interface JobStageHistory {

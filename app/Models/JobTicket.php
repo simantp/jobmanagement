@@ -60,6 +60,14 @@ class JobTicket extends Model
         'installation_claimed_by',
         'installation_claimed_at',
         'installation_scheduled_date',
+        'installation_call_date',
+        'installation_called_by',
+        'installation_client_confirmed',
+        'installation_client_notes',
+        'installation_team_status',
+        'installation_approved_by',
+        'installation_approved_at',
+        'installation_reschedule_reason',
     ];
 
     protected $appends = [
@@ -245,6 +253,10 @@ class JobTicket extends Model
             'installation_claimed_by' => 'integer',
             'installation_claimed_at' => 'datetime',
             'installation_scheduled_date' => 'date',
+            'installation_call_date' => 'datetime',
+            'installation_called_by' => 'integer',
+            'installation_approved_by' => 'integer',
+            'installation_approved_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];
     }
@@ -385,6 +397,22 @@ class JobTicket extends Model
     public function installationClaimedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'installation_claimed_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function installationCalledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'installation_called_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function installationApprovedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'installation_approved_by')->withTrashed();
     }
 
     /**

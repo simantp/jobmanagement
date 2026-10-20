@@ -2,6 +2,35 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.28] - 2026-10-20: Single Staff Assignment for Transfer & Dispatch Stages, Installation Client Call & Team Approval Workflow
+
+### 1. Single Staff Assignment for Transfer & Dispatch Stages
+- **Workflow Transitions ([`WorkflowStageDropdown.tsx`](file:///d:/jobmanagement/resources/js/Components/WorkflowStageDropdown.tsx), [`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php))**:
+  - Added dedicated single staff assignment option when advancing to:
+    - `Ready to Transfer` (`ready-to-transfer`)
+    - `Ready to Dispatch – RIV` (`ready-to-dispatch-riv`)
+    - `Ready to Dispatch – ROCK` (`ready-to-dispatch-rock`)
+  - Assigns dedicated staff member to ticket (`assigned_to`) and logs the assignment event in the job timeline.
+
+### 2. Ready to Install Client Call Recording & Automatic Installation Crew Assignment
+- **Database Schema ([`job_tickets`](file:///d:/jobmanagement/database/update_schema_latest.sql))**:
+  - Added `installation_call_date`, `installation_called_by`, `installation_client_confirmed`, `installation_client_notes`.
+  - Added installation team approval fields: `installation_team_status` (`pending`, `approved`, `reschedule_requested`), `installation_approved_by`, `installation_approved_at`, `installation_reschedule_reason`.
+- **Backend Endpoints ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), [`routes/web.php`](file:///d:/jobmanagement/routes/web.php))**:
+  - `POST /jobs/{job}/record-installation-call` (`jobs.record-installation-call`): Assigned staff records call date, time, client confirmation status (`confirmed`, `pending_reschedule`, `client_unreachable`), and agreed installation date.
+  - Automatically designates and assigns the installation team and notifies all crew members.
+  - `POST /jobs/{job}/respond-installation-schedule` (`jobs.respond-installation-schedule`): Installation crew members can approve the date or submit a reschedule request with reason if busy.
+- **Frontend Job Details ([`Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx))**:
+  - Interactive **Record Client Call** modal with date/time, client confirmation status, installation team assignment, and notes.
+  - Displays persistent **Client Call & Installation Date Confirmation** card in Work Order Scope.
+  - Displays **Installation Team Approval Status** banner with real-time approval badge or reschedule notice.
+  - Crew action buttons: **Approve Schedule** or **Ask to Reschedule**.
+- **Automated Tests**:
+  - Added comprehensive test suite ([`InstallationCallSchedulingAndDispatchTest.php`](file:///d:/jobmanagement/tests/Feature/InstallationCallSchedulingAndDispatchTest.php)) verifying single staff assignment during dispatch/transfer, client call recording with auto team assignment, and crew reschedule/approve decision workflows.
+  - **All 237 tests passing** (1,326 assertions, 0 failures).
+
+---
+
 ## [1.39.27] - 2026-10-20: Accordion for Confirmed Job Order & Specifications (Default Closed)
 
 ### 1. Confirmed Job Order, Specifications, Dimensions & Instructions Accordion

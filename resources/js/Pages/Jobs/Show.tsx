@@ -106,6 +106,63 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
     const [isClaimingDesign, setIsClaimingDesign] = useState(false);
     const [isClaimingInstallation, setIsClaimingInstallation] = useState(false);
+
+    // Client Call & Schedule Update State for Ready to Install stage
+    const [callModalOpen, setCallModalOpen] = useState(false);
+    const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
+    const [rescheduleReason, setRescheduleReason] = useState('');
+    const [isSubmittingReschedule, setIsSubmittingReschedule] = useState(false);
+    const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+
+    const callForm = useForm({
+        scheduled_date: job.installation_scheduled_date ? String(job.installation_scheduled_date).split('T')[0] : '',
+        call_date: job.installation_call_date ? String(job.installation_call_date).split('T')[0] : new Date().toISOString().split('T')[0],
+        call_time: job.installation_call_date ? new Date(job.installation_call_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        client_confirmed: job.installation_client_confirmed || 'confirmed',
+        client_notes: job.installation_client_notes || '',
+        installation_team_id: job.installation_team_id ? String(job.installation_team_id) : '',
+    });
+
+    const handleRecordCallSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        callForm.post(route('jobs.record-installation-call', job.id), {
+            preserveScroll: true,
+            onSuccess: () => setCallModalOpen(false),
+        });
+    };
+
+    const handleApproveInstallationSchedule = () => {
+        setIsSubmittingApproval(true);
+        router.post(
+            route('jobs.respond-installation-schedule', job.id),
+            { decision: 'approved' },
+            {
+                preserveScroll: true,
+                onFinish: () => setIsSubmittingApproval(false),
+            }
+        );
+    };
+
+    const handleRequestRescheduleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!rescheduleReason.trim()) {
+            alert('Please provide a reason why the installation date needs to be rescheduled.');
+            return;
+        }
+        setIsSubmittingReschedule(true);
+        router.post(
+            route('jobs.respond-installation-schedule', job.id),
+            { decision: 'reschedule_requested', reason: rescheduleReason },
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setIsSubmittingReschedule(false);
+                    setRescheduleModalOpen(false);
+                    setRescheduleReason('');
+                },
+            }
+        );
+    };
     const [completeDesignModalOpen, setCompleteDesignModalOpen] = useState(false);
     const [completeDesignFiles, setCompleteDesignFiles] = useState<File[]>([]);
     const [completeDesignTitle, setCompleteDesignTitle] = useState('');
@@ -444,6 +501,24 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
             job.installation_team?.leader_id === user.id ||
             (!!user.team_id && user.team_id === job.installation_team_id)
         ))
+    );
+
+    // Can current user update client call / appointment details?
+    const canUpdateInstallationCall = (
+        isAdmin ||
+        user.id === job.assigned_to ||
+        user.id === job.installation_claimed_by ||
+        (Array.isArray(job.installation_staff_ids) && job.installation_staff_ids.includes(user.id)) ||
+        (job.current_stage?.slug === 'ready-to-install-call-client-and-set-date' || job.current_stage_id === 17)
+    );
+
+    // Is current user part of installation crew to approve/reschedule?
+    const isInstallationCrewMember = (
+        isAdmin ||
+        (job.installation_team?.members && job.installation_team.members.some((m) => m.id === user.id)) ||
+        job.installation_team?.leader_id === user.id ||
+        (Array.isArray(job.installation_staff_ids) && job.installation_staff_ids.includes(user.id)) ||
+        (assignedInstaller && assignedInstaller.id === user.id)
     );
 
     const allDesignFiles = React.useMemo(() => {
@@ -1277,6 +1352,132 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                         </span>
                                     </div>
                                 )}
+
+                                {/* Client Call & Scheduling Confirmation Card */}
+                                <div className="mt-3 pt-3 border-t border-emerald-600/20 space-y-2.5">
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <Phone className="h-4 w-4 text-emerald-600 shrink-0" />
+                                            <div>
+                                                <span className="text-xs font-bold text-foreground block">
+                                                    Client Call &amp; Installation Date Confirmation
+                                                </span>
+                                                <span className="text-[11px] text-muted-foreground">
+                                                    {job.installation_call_date
+                                                        ? `Called on ${new Date(job.installation_call_date).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })} at ${new Date(job.installation_call_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} by ${job.installation_called_by_user?.name || 'Assigned Staff'}`
+                                                        : 'Client not recorded as called yet'}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {canUpdateInstallationCall && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => setCallModalOpen(true)}
+                                                className="h-7 text-xs border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/10 font-bold self-start sm:self-auto"
+                                            >
+                                                <PhoneCall className="h-3.5 w-3.5 mr-1" />
+                                                <span>{job.installation_call_date ? 'Update Call Details' : 'Record Client Call'}</span>
+                                            </Button>
+                                        )}
+                                    </div>
+
+                                    {/* Call Details Display if Recorded */}
+                                    {job.installation_call_date && (
+                                        <div className="p-3 rounded-xl bg-card border border-border/80 space-y-2 text-xs">
+                                            <div className="flex items-center justify-between flex-wrap gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-muted-foreground font-medium">Status:</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                                        job.installation_client_confirmed === 'confirmed'
+                                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                                                            : job.installation_client_confirmed === 'pending_reschedule'
+                                                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
+                                                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30'
+                                                    }`}>
+                                                        {job.installation_client_confirmed === 'confirmed' ? 'Client Confirmed' : job.installation_client_confirmed?.replace('_', ' ')}
+                                                    </span>
+                                                </div>
+
+                                                {job.installation_scheduled_date && (
+                                                    <div className="flex items-center gap-1.5 font-bold text-foreground">
+                                                        <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                                                        <span>Agreed Date: {formatDate(job.installation_scheduled_date)}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {job.installation_client_notes && (
+                                                <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/60">
+                                                    <span className="font-semibold text-foreground">Notes:</span> {job.installation_client_notes}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Installation Team Approval Status Banner */}
+                                    {job.installation_scheduled_date && (
+                                        <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                                            job.installation_team_status === 'approved'
+                                                ? 'bg-emerald-500/10 border-emerald-500/30'
+                                                : job.installation_team_status === 'reschedule_requested'
+                                                ? 'bg-rose-500/10 border-rose-500/30'
+                                                : 'bg-amber-500/10 border-amber-500/30'
+                                        }`}>
+                                            <div className="space-y-0.5">
+                                                <div className="flex items-center gap-1.5">
+                                                    {job.installation_team_status === 'approved' ? (
+                                                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                                    ) : job.installation_team_status === 'reschedule_requested' ? (
+                                                        <AlertCircle className="h-4 w-4 text-rose-600" />
+                                                    ) : (
+                                                        <Clock className="h-4 w-4 text-amber-600" />
+                                                    )}
+                                                    <span className="text-xs font-bold text-foreground">
+                                                        Installation Team Status: {
+                                                            job.installation_team_status === 'approved'
+                                                                ? 'Approved by Crew'
+                                                                : job.installation_team_status === 'reschedule_requested'
+                                                                ? 'Reschedule Requested by Crew'
+                                                                : 'Awaiting Crew Review & Approval'
+                                                        }
+                                                    </span>
+                                                </div>
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    {job.installation_team_status === 'approved' && job.installation_approved_by_user
+                                                        ? `Approved by ${job.installation_approved_by_user.name} on ${new Date(job.installation_approved_at || '').toLocaleDateString()}`
+                                                        : job.installation_team_status === 'reschedule_requested'
+                                                        ? `Crew reported busy: ${job.installation_reschedule_reason || 'Needs different date/time'}`
+                                                        : 'Scheduled date set. Installation crew can approve or ask to reschedule if busy.'}
+                                                </p>
+                                            </div>
+
+                                            {/* Action buttons for installation crew members */}
+                                            {isInstallationCrewMember && job.installation_team_status !== 'approved' && (
+                                                <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                                                    <Button
+                                                        size="sm"
+                                                        onClick={handleApproveInstallationSchedule}
+                                                        disabled={isSubmittingApproval}
+                                                        className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                                    >
+                                                        {isSubmittingApproval ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Check className="h-3 w-3 mr-1" />}
+                                                        <span>Approve Schedule</span>
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => setRescheduleModalOpen(true)}
+                                                        className="h-7 text-xs border-rose-500/40 text-rose-600 hover:bg-rose-500/10 font-bold"
+                                                    >
+                                                        <span>Ask to Reschedule</span>
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         )}
                     </div>
@@ -2567,6 +2768,216 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                     </div>
                 </div>
             )}
+
+            {/* Record Client Call & Set Installation Date Modal */}
+            <Dialog open={callModalOpen} onOpenChange={setCallModalOpen}>
+                <DialogContent className="max-w-lg p-5 sm:p-6 bg-card rounded-2xl border border-border">
+                    <DialogHeader className="pb-3 border-b border-border/60">
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-9 rounded-xl bg-emerald-600/15 text-emerald-600 flex items-center justify-center shrink-0">
+                                <PhoneCall className="h-4 w-4" />
+                            </div>
+                            <div>
+                                <DialogTitle className="text-base font-bold">
+                                    Record Client Call &amp; Set Installation Date
+                                </DialogTitle>
+                                <DialogDescription className="text-xs text-muted-foreground">
+                                    Update client communication log and set the agreed on-site installation date.
+                                </DialogDescription>
+                            </div>
+                        </div>
+                    </DialogHeader>
+
+                    <form onSubmit={handleRecordCallSubmit} className="space-y-4 pt-2">
+                        {/* Target Installation Date */}
+                        <div className="space-y-1">
+                            <Label htmlFor="call_scheduled_date" className="text-xs font-bold text-foreground">
+                                Agreed Installation Date <span className="text-rose-500">*</span>
+                            </Label>
+                            <div className="relative">
+                                <Input
+                                    id="call_scheduled_date"
+                                    type="date"
+                                    required
+                                    value={callForm.data.scheduled_date}
+                                    onChange={(e) => callForm.setData('scheduled_date', e.target.value)}
+                                    className="h-9 text-xs rounded-xl pl-9"
+                                />
+                                <Calendar className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                        </div>
+
+                        {/* Call Date & Time */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <Label htmlFor="call_date" className="text-xs font-bold text-foreground">
+                                    Called Date <span className="text-rose-500">*</span>
+                                </Label>
+                                <Input
+                                    id="call_date"
+                                    type="date"
+                                    required
+                                    value={callForm.data.call_date}
+                                    onChange={(e) => callForm.setData('call_date', e.target.value)}
+                                    className="h-9 text-xs rounded-xl"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <Label htmlFor="call_time" className="text-xs font-bold text-foreground">
+                                    Called Time
+                                </Label>
+                                <Input
+                                    id="call_time"
+                                    type="time"
+                                    value={callForm.data.call_time}
+                                    onChange={(e) => callForm.setData('call_time', e.target.value)}
+                                    className="h-9 text-xs rounded-xl"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Client Confirmation Status */}
+                        <div className="space-y-1">
+                            <Label htmlFor="call_client_status" className="text-xs font-bold text-foreground">
+                                Client Confirmation Status <span className="text-rose-500">*</span>
+                            </Label>
+                            <select
+                                id="call_client_status"
+                                value={callForm.data.client_confirmed}
+                                onChange={(e) => callForm.setData('client_confirmed', e.target.value)}
+                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#22396F]"
+                            >
+                                <option value="confirmed">Confirmed with Client</option>
+                                <option value="pending_reschedule">Pending Client Reschedule</option>
+                                <option value="client_unreachable">Client Unreachable / Left Voicemail</option>
+                            </select>
+                        </div>
+
+                        {/* Installation Team Selection (Optional / Auto-assigns) */}
+                        <div className="space-y-1">
+                            <Label htmlFor="call_install_team" className="text-xs font-bold text-foreground">
+                                Installation Team Crew (Auto-assigned &amp; Notified)
+                            </Label>
+                            <select
+                                id="call_install_team"
+                                value={callForm.data.installation_team_id}
+                                onChange={(e) => callForm.setData('installation_team_id', e.target.value)}
+                                className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#22396F]"
+                            >
+                                <option value="">-- Choose Installation Team (or Auto-detect) --</option>
+                                {teams.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name} ({t.members?.length || 0} members)
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="text-[10px] text-muted-foreground">
+                                All members of this installation crew will automatically receive notifications to review and approve the date.
+                            </p>
+                        </div>
+
+                        {/* Client Call Notes */}
+                        <div className="space-y-1">
+                            <Label htmlFor="call_notes" className="text-xs font-bold text-foreground">
+                                Call Notes &amp; Client Instructions
+                            </Label>
+                            <Textarea
+                                id="call_notes"
+                                rows={3}
+                                value={callForm.data.client_notes}
+                                onChange={(e) => callForm.setData('client_notes', e.target.value)}
+                                placeholder="e.g. Client confirmed morning installation after 10 AM, requested front door access..."
+                                className="text-xs rounded-xl resize-none"
+                            />
+                        </div>
+
+                        <DialogFooter className="gap-2 pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setCallModalOpen(false)}
+                                className="h-9 text-xs"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={callForm.processing}
+                                className="h-9 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5"
+                            >
+                                {callForm.processing ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <Check className="h-3.5 w-3.5" />
+                                )}
+                                <span>Save &amp; Notify Installation Crew</span>
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Ask to Reschedule Modal for Installation Crew */}
+            <Dialog open={rescheduleModalOpen} onOpenChange={setRescheduleModalOpen}>
+                <DialogContent className="max-w-md p-5 bg-card rounded-2xl border border-border">
+                    <DialogHeader className="pb-3 border-b border-border/60">
+                        <div className="flex items-center gap-2.5">
+                            <div className="h-9 w-9 rounded-xl bg-rose-600/15 text-rose-600 flex items-center justify-center shrink-0">
+                                <AlertCircle className="h-4 w-4" />
+                            </div>
+                            <div>
+                                <DialogTitle className="text-base font-bold">
+                                    Request Reschedule with Client
+                                </DialogTitle>
+                                <DialogDescription className="text-xs text-muted-foreground">
+                                    Let the coordinator and staff know why the team is busy and suggest alternative availability.
+                                </DialogDescription>
+                            </div>
+                        </div>
+                    </DialogHeader>
+
+                    <form onSubmit={handleRequestRescheduleSubmit} className="space-y-4 pt-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="reschedule_reason_input" className="text-xs font-bold text-foreground">
+                                Reason for Reschedule / Alternative Times <span className="text-rose-500">*</span>
+                            </Label>
+                            <Textarea
+                                id="reschedule_reason_input"
+                                rows={3}
+                                required
+                                value={rescheduleReason}
+                                onChange={(e) => setRescheduleReason(e.target.value)}
+                                placeholder="e.g. Crew is on an all-day high-rise installation on this date. Available following day or morning of..."
+                                className="text-xs rounded-xl resize-none"
+                            />
+                        </div>
+
+                        <DialogFooter className="gap-2 pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setRescheduleModalOpen(false)}
+                                className="h-9 text-xs"
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                disabled={isSubmittingReschedule || !rescheduleReason.trim()}
+                                className="h-9 text-xs bg-rose-600 hover:bg-rose-700 text-white font-bold gap-1.5"
+                            >
+                                {isSubmittingReschedule ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <AlertCircle className="h-3.5 w-3.5" />
+                                )}
+                                <span>Submit Reschedule Request</span>
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

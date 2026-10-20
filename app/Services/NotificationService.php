@@ -787,4 +787,134 @@ class NotificationService
             ]);
         }
     }
+
+    /**
+     * Dispatch notification when client is called and installation date is set,
+     * alerting the entire installation team/crew to review & approve the schedule.
+     */
+    public static function notifyInstallationDateSet(
+        JobTicket $job,
+        User $caller,
+        string $scheduledDate,
+        ?string $callTime = null,
+        ?string $clientNotes = null
+    ): void {
+        $actionUrl = route('jobs.show', $job->id);
+        $timeSnippet = $callTime ? " (Call time: {$callTime})" : '';
+        $noteSnippet = $clientNotes ? "\nClient Notes: ".Str::limit($clientNotes, 80) : '';
+
+        // Collect all installation crew members
+        $installerUserIds = [];
+        if ($job->installation_team_id && $job->installationTeam) {
+            $crewIds = $job->installationTeam->members->pluck('id')->all();
+            if ($job->installationTeam->leader_id) {
+                $crewIds[] = $job->installationTeam->leader_id;
+            }
+            $installerUserIds = array_merge($installerUserIds, $crewIds);
+        }
+        if (! empty($job->installation_staff_ids) && is_array($job->installation_staff_ids)) {
+            $installerUserIds = array_merge($installerUserIds, $job->installation_staff_ids);
+        }
+        if ($job->installation_claimed_by) {
+            $installerUserIds[] = $job->installation_claimed_by;
+        }
+
+        // Also notify admins
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+
+        $allRecipientIds = array_unique(array_merge($adminIds, $installerUserIds));
+        $allRecipientIds = array_diff($allRecipientIds, [$caller->id]);
+
+        foreach ($allRecipientIds as $recipientId) {
+            $isCrewMember = in_array($recipientId, $installerUserIds, true);
+            $message = $isCrewMember
+                ? "{$caller->name} confirmed installation date for #{$job->job_number} ({$job->client_name}) with client as {$scheduledDate}{$timeSnippet}. Please review and approve this schedule or request reschedule if busy.{$noteSnippet}"
+                : "{$caller->name} called client for #{$job->job_number} ({$job->client_name}) and set installation date as {$scheduledDate}. Installation team has been notified for confirmation.";
+
+            AppNotification::create([
+                'user_id' => $recipientId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $caller->id,
+                'type' => 'installation_date_set',
+                'title' => "Install Date Set: #{$job->job_number} - {$scheduledDate}",
+                'message' => $message,
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'scheduled_date' => $scheduledDate,
+                    'call_time' => $callTime,
+                    'caller_name' => $caller->name,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Dispatch notification when an installation crew member approves or requests reschedule.
+     */
+    public static function notifyInstallationTeamDecision(
+        JobTicket $job,
+        User $responder,
+        string $decision, // 'approved' | 'reschedule_requested'
+        ?string $reason = null
+    ): void {
+        $actionUrl = route('jobs.show', $job->id);
+        $isApproved = $decision === 'approved';
+
+        $title = $isApproved
+            ? "Install Approved: #{$job->job_number}"
+            : "Reschedule Requested: #{$job->job_number}";
+
+        $reasonSnippet = $reason ? "\nReason: {$reason}" : '';
+
+        $message = $isApproved
+            ? "{$responder->name} approved the scheduled installation date ({$job->installation_scheduled_date}) for #{$job->job_number} ({$job->client_name})."
+            : "{$responder->name} is busy and requested to reschedule the install date for #{$job->job_number} ({$job->client_name}).{$reasonSnippet}";
+
+        // Notify admins and caller/assignee
+        $adminIds = User::where('role', 'admin')
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+
+        $interestedIds = $adminIds;
+        if ($job->installation_called_by) {
+            $interestedIds[] = $job->installation_called_by;
+        }
+        if ($job->installation_assigned_by) {
+            $interestedIds[] = $job->installation_assigned_by;
+        }
+        if ($job->assigned_to) {
+            $interestedIds[] = $job->assigned_to;
+        }
+
+        $allRecipientIds = array_unique($interestedIds);
+        $allRecipientIds = array_diff($allRecipientIds, [$responder->id]);
+
+        foreach ($allRecipientIds as $recipientId) {
+            AppNotification::create([
+                'user_id' => $recipientId,
+                'job_ticket_id' => $job->id,
+                'actor_id' => $responder->id,
+                'type' => $isApproved ? 'installation_approved' : 'installation_reschedule_requested',
+                'title' => $title,
+                'message' => $message,
+                'action_url' => $actionUrl,
+                'data' => [
+                    'job_number' => $job->job_number,
+                    'title' => $job->title,
+                    'client_name' => $job->client_name,
+                    'decision' => $decision,
+                    'reason' => $reason,
+                    'scheduled_date' => $job->installation_scheduled_date,
+                    'responder_name' => $responder->name,
+                ],
+            ]);
+        }
+    }
 }

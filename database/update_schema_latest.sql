@@ -387,6 +387,14 @@ ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_instructions` T
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_claimed_by` BIGINT(20) UNSIGNED NULL AFTER `installation_instructions`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_claimed_at` TIMESTAMP NULL AFTER `installation_claimed_by`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_scheduled_date` DATE NULL AFTER `installation_claimed_at`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_call_date` DATETIME NULL AFTER `installation_scheduled_date`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_called_by` BIGINT(20) UNSIGNED NULL AFTER `installation_call_date`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_client_confirmed` VARCHAR(50) NULL AFTER `installation_called_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_client_notes` TEXT NULL AFTER `installation_client_confirmed`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_team_status` VARCHAR(50) NOT NULL DEFAULT 'pending' AFTER `installation_client_notes`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_approved_by` BIGINT(20) UNSIGNED NULL AFTER `installation_team_status`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_approved_at` DATETIME NULL AFTER `installation_approved_by`;
+ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `installation_reschedule_reason` TEXT NULL AFTER `installation_approved_at`;
 ALTER TABLE `job_tickets` ADD COLUMN IF NOT EXISTS `deleted_at` TIMESTAMP NULL DEFAULT NULL AFTER `updated_at`;
 
 -- 3. Job attachments columns

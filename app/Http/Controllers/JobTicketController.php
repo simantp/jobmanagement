@@ -17,6 +17,7 @@ use App\Models\WorkflowStage;
 use App\Services\MediaStorageService;
 use App\Services\NotificationService;
 use App\Services\TravelTimeService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -262,6 +263,8 @@ class JobTicketController extends Controller
             'installationAssignedBy:id,name,email,avatar',
             'installationClaimedBy:id,name,email,department,avatar',
             'installationClaimedByUser:id,name,email,department,avatar',
+            'installationCalledBy:id,name,email,department,avatar',
+            'installationApprovedBy:id,name,email,department,avatar',
             'creator:id,name,email,role',
             'attachments.user:id,name',
             'currentStage',
@@ -459,6 +462,8 @@ class JobTicketController extends Controller
             'assign_installation_instructions' => 'nullable|string|max:1000',
             'installation_instructions' => 'nullable|string|max:1000',
             'installation_scheduled_date' => 'nullable|date',
+            'assigned_staff_id' => 'nullable|exists:users,id',
+            'assign_staff_id' => 'nullable|exists:users,id',
         ]);
 
         $stage = WorkflowStage::findOrFail($validated['stage_id']);
@@ -717,6 +722,15 @@ class JobTicketController extends Controller
             ]);
         }
 
+        $stageStaffAssignmentDesc = null;
+        $targetStageStaffId = $validated['assigned_staff_id'] ?? ($validated['assign_staff_id'] ?? null);
+        if ($targetStageStaffId && $canAssignTasks) {
+            $assignedStaff = User::findOrFail($targetStageStaffId);
+            $job->update(['assigned_to' => $assignedStaff->id]);
+            $stageStaffAssignmentDesc = $assignedStaff->name;
+            NotificationService::notifyJobAssigned($job, $assignedStaff, $user);
+        }
+
         if ($measurementLog) {
             $staffName = $staffMember?->name ?: $user->name;
             $content .= "\nField measurement recorded: {$hoursSpent} hrs on site by {$staffName} on {$measurementDate}.";
@@ -732,6 +746,9 @@ class JobTicketController extends Controller
         }
         if ($installationAssignmentDesc) {
             $content .= "\nInstallation task assigned to {$installationAssignmentDesc}.";
+        }
+        if ($stageStaffAssignmentDesc) {
+            $content .= "\nAssigned staff for {$stage->name}: {$stageStaffAssignmentDesc}.";
         }
         if ($emailSent) {
             $content .= "\nClient notification email dispatched to {$validated['recipient_email']}.";
@@ -1276,6 +1293,180 @@ class JobTicketController extends Controller
         NotificationService::notifyInstallationTaskClaimed($job, $user);
 
         return redirect()->back()->with('success', "You have successfully claimed the installation task for Job #{$job->job_number}!");
+    }
+
+    /**
+     * Record client call confirmation and schedule target installation date.
+     * Automatically assigns the installation team and notifies all crew members for approval.
+     */
+    public function recordInstallationCall(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->isAdmin() ||
+            $user->id === $job->assigned_to ||
+            $user->id === $job->installation_claimed_by ||
+            ($job->installation_staff_ids && in_array($user->id, (array) $job->installation_staff_ids, true)) ||
+            $user->hasPermission('workflow.change_stage'),
+            403,
+            'You are not authorized to update client call and installation scheduling for this job.'
+        );
+
+        $validated = $request->validate([
+            'scheduled_date' => 'required|date',
+            'call_date' => 'nullable|date',
+            'call_time' => 'nullable|string|max:50',
+            'client_confirmed' => 'required|string|in:confirmed,pending_reschedule,client_unreachable',
+            'client_notes' => 'nullable|string|max:1000',
+            'installation_team_id' => 'nullable|exists:teams,id',
+        ]);
+
+        $callDateTime = ! empty($validated['call_date']) ? Carbon::parse($validated['call_date']) : now();
+        if (! empty($validated['call_time'])) {
+            $parsedTime = date_parse($validated['call_time']);
+            if (! empty($parsedTime['hour']) || ! empty($parsedTime['minute'])) {
+                $callDateTime->setTime($parsedTime['hour'] ?? 0, $parsedTime['minute'] ?? 0);
+            }
+        }
+
+        // Auto-detect or use selected installation team
+        $targetTeamId = $validated['installation_team_id'] ?? $job->installation_team_id;
+        if (! $targetTeamId) {
+            $installTeam = Team::where('is_active', true)
+                ->where(function ($q) {
+                    $q->where('name', 'like', '%install%')
+                        ->orWhere('specialty', 'like', '%install%');
+                })
+                ->first();
+
+            if (! $installTeam) {
+                $installTeam = Team::where('is_active', true)->first();
+            }
+
+            if ($installTeam) {
+                $targetTeamId = $installTeam->id;
+            }
+        }
+
+        $targetTeam = $targetTeamId ? Team::with(['leader', 'members'])->find($targetTeamId) : null;
+        $crewMembers = [];
+        $crewMemberIds = [];
+        if ($targetTeam) {
+            $crewMembers = $targetTeam->members;
+            $crewMemberIds = $crewMembers->pluck('id')->all();
+            if ($targetTeam->leader_id && ! in_array($targetTeam->leader_id, $crewMemberIds, true)) {
+                $crewMemberIds[] = $targetTeam->leader_id;
+            }
+        }
+
+        $job->update([
+            'installation_scheduled_date' => $validated['scheduled_date'],
+            'installation_call_date' => $callDateTime,
+            'installation_called_by' => $user->id,
+            'installation_client_confirmed' => $validated['client_confirmed'],
+            'installation_client_notes' => $validated['client_notes'] ?? null,
+            'installation_team_id' => $targetTeamId ?: $job->installation_team_id,
+            'installation_assigned_type' => $targetTeamId ? 'team' : ($job->installation_assigned_type ?: 'group'),
+            'installation_staff_ids' => ! empty($crewMemberIds) ? $crewMemberIds : $job->installation_staff_ids,
+            'installation_team_status' => 'pending',
+            'installation_approved_by' => null,
+            'installation_approved_at' => null,
+            'installation_reschedule_reason' => null,
+        ]);
+
+        $callDateFormatted = $callDateTime->format('d M Y, h:i A');
+        $noteContent = "Client called by {$user->name} on {$callDateFormatted}.\nStatus: ".strtoupper($validated['client_confirmed']).".\nTarget Installation Date: {$validated['scheduled_date']}.";
+
+        if ($targetTeam) {
+            $noteContent .= "\nInstallation Crew '{$targetTeam->name}' automatically assigned. Notifications dispatched to review and approve.";
+        }
+        if (! empty($validated['client_notes'])) {
+            $noteContent .= "\nClient Notes: {$validated['client_notes']}";
+        }
+
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $user->id,
+            'content' => $noteContent,
+            'type' => 'status_change',
+        ]);
+
+        NotificationService::notifyInstallationDateSet(
+            $job->fresh(['installationTeam.members', 'installationTeam.leader']),
+            $user,
+            $validated['scheduled_date'],
+            $validated['call_time'] ?? null,
+            $validated['client_notes'] ?? null
+        );
+
+        return redirect()->back()->with('success', "Client call details saved! Installation date set to {$validated['scheduled_date']} and installation crew has been notified.");
+    }
+
+    /**
+     * Respond to installation schedule: Approve or Request Reschedule.
+     */
+    public function respondInstallationSchedule(Request $request, JobTicket $job): RedirectResponse
+    {
+        $user = $request->user();
+
+        // Check eligibility: user is admin or part of installation team / staff pool
+        $isEligible = false;
+        if ($user->isAdmin()) {
+            $isEligible = true;
+        } elseif ($job->installation_team_id && $job->installationTeam) {
+            $isEligible = $job->installationTeam->members()->where('users.id', $user->id)->exists() ||
+                $job->installationTeam->leader_id === $user->id;
+        } elseif (! empty($job->installation_staff_ids) && is_array($job->installation_staff_ids)) {
+            $isEligible = in_array($user->id, $job->installation_staff_ids, true);
+        }
+
+        abort_unless($isEligible, 403, 'You are not part of the assigned installation team or authorized to approve/reschedule this date.');
+
+        $validated = $request->validate([
+            'decision' => 'required|in:approved,reschedule_requested',
+            'reason' => 'nullable|required_if:decision,reschedule_requested|string|max:1000',
+        ]);
+
+        $decision = $validated['decision'];
+        $reason = $validated['reason'] ?? null;
+
+        if ($decision === 'approved') {
+            $job->update([
+                'installation_team_status' => 'approved',
+                'installation_approved_by' => $user->id,
+                'installation_approved_at' => now(),
+                'installation_reschedule_reason' => null,
+            ]);
+
+            JobNote::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $user->id,
+                'content' => "Installation team member {$user->name} confirmed & APPROVED the scheduled installation date ({$job->installation_scheduled_date}).",
+                'type' => 'status_change',
+            ]);
+        } else {
+            $job->update([
+                'installation_team_status' => 'reschedule_requested',
+                'installation_reschedule_reason' => $reason,
+                'installation_approved_by' => null,
+                'installation_approved_at' => null,
+            ]);
+
+            JobNote::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $user->id,
+                'content' => "Installation crew member {$user->name} is busy and requested to RESCHEDULE the install date ({$job->installation_scheduled_date}).\nReason: {$reason}",
+                'type' => 'status_change',
+            ]);
+        }
+
+        NotificationService::notifyInstallationTeamDecision($job, $user, $decision, $reason);
+
+        $msg = $decision === 'approved'
+            ? 'Installation schedule successfully approved!'
+            : 'Reschedule request submitted. Staff and administrators have been alerted.';
+
+        return redirect()->back()->with('success', $msg);
     }
 
     /**
