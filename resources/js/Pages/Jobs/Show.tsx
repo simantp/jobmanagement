@@ -78,10 +78,11 @@ import {
 } from 'lucide-react';
 import { StaffMentionInput, MentionCandidate } from '@/Components/StaffMentionInput';
 import { motion, AnimatePresence } from 'framer-motion';
-import { formatDate, formatTimeAgo } from '@/lib/utils';
+import { formatDate, formatTimeAgo, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import confetti from 'canvas-confetti';
 import { TravelTimeModal } from '@/Components/TravelTimeModal';
+import { MeasurementSmsModal } from '@/Components/MeasurementSmsModal';
 import { JobStageHistoryTable } from '@/Components/JobStageHistoryTable';
 
 interface JobShowProps {
@@ -107,6 +108,9 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [archiveModalOpen, setArchiveModalOpen] = useState(false);
     const [travelModalOpen, setTravelModalOpen] = useState(false);
+    const [measurementSmsModalOpen, setMeasurementSmsModalOpen] = useState(false);
+    const [smsDrivingDuration, setSmsDrivingDuration] = useState<string | null>(null);
+    const [smsDrivingDistance, setSmsDrivingDistance] = useState<string | null>(null);
     const [copiedTracking, setCopiedTracking] = useState(false);
     const [notePhotoPreviews, setNotePhotoPreviews] = useState<string[]>([]);
     const [isCompressingNotePhotos, setIsCompressingNotePhotos] = useState(false);
@@ -920,7 +924,26 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                                {/* Quick 'On Our Way' SMS Button when in Measurement Required Stage */}
+                                {(job.current_stage?.slug === 'measurement-required' ||
+                                    job.current_stage_id === 2 ||
+                                    job.current_stage?.name?.toLowerCase().includes('measurement required')) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSmsDrivingDuration(null);
+                                            setSmsDrivingDistance(null);
+                                            setMeasurementSmsModalOpen(true);
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-sm active:scale-95 cursor-pointer"
+                                        title="Send 'On Our Way' SMS to customer with driving ETA"
+                                    >
+                                        <MessageSquare className="h-3.5 w-3.5 text-white shrink-0" />
+                                        <span>"On Our Way" SMS</span>
+                                    </button>
+                                )}
+
                                 {/* Quick Travel Time Access (without opening accordion) */}
                                 <button
                                     type="button"
@@ -1091,6 +1114,11 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                     job={job}
                                     staffMembers={staffMembers}
                                     teams={teams}
+                                    onOpenSmsModal={() => {
+                                        setSmsDrivingDuration(null);
+                                        setSmsDrivingDistance(null);
+                                        setMeasurementSmsModalOpen(true);
+                                    }}
                                 />
                             </div>
                         )}
@@ -2142,6 +2170,7 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                 <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-border/60">
                                     {notes.map((note) => {
                                         const isQuoteLog = note.content.toLowerCase().includes('quote #');
+                                        const isSmsLog = note.type === 'sms_notification' || note.content.startsWith('📱') || note.content.startsWith('⚠️ Failed to send SMS');
                                         const customerMatch = note.content.match(/approved online by customer:\s*([^.\n]+)/i) ||
                                             note.content.match(/^Customer\s+([^:\n]+?)\s+(?:requested|sent|asked|inquired)/i);
                                         const extractedCustomer = customerMatch ? customerMatch[1].trim() : null;
@@ -2159,7 +2188,9 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                 {/* Node icon */}
                                                 <div
                                                     className={`absolute -left-6 top-1 h-4 w-4 rounded-full bg-card border-2 flex items-center justify-center shadow-xs ${
-                                                        isCustomer
+                                                        isSmsLog
+                                                            ? 'border-emerald-500'
+                                                            : isCustomer
                                                             ? 'border-emerald-600'
                                                             : isQuoteLog
                                                             ? 'border-orange-500'
@@ -2168,7 +2199,9 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                 >
                                                     <div
                                                         className={`h-1.5 w-1.5 rounded-full ${
-                                                            isCustomer
+                                                            isSmsLog
+                                                                ? 'bg-emerald-500'
+                                                                : isCustomer
                                                                 ? 'bg-emerald-600'
                                                                 : isQuoteLog
                                                                 ? 'bg-orange-500'
@@ -2179,7 +2212,9 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
 
                                                 <div
                                                     className={`p-3 rounded-xl border space-y-2 transition-colors ${
-                                                        isCustomer
+                                                        isSmsLog
+                                                            ? 'bg-emerald-50/50 dark:bg-emerald-950/25 border-emerald-500/30 hover:border-emerald-500/50'
+                                                            : isCustomer
                                                             ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-500/30 hover:border-emerald-500/50'
                                                             : isQuoteLog
                                                             ? 'bg-orange-500/5 border-orange-500/25 hover:bg-orange-500/10'
@@ -2207,11 +2242,19 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                                                                     <span>Quote Event</span>
                                                                 </span>
                                                             )}
+                                                            {isSmsLog && (
+                                                                <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 flex items-center gap-1">
+                                                                    <MessageSquare className="h-2.5 w-2.5" />
+                                                                    <span>SMS Notification</span>
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-[10px] text-muted-foreground">
-                                                                {formatTimeAgo(note.created_at)}
-                                                            </span>
+                                                            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-medium" title={note.created_at ? new Date(note.created_at).toLocaleString() : ''}>
+                                                                <Clock className="h-3 w-3 text-muted-foreground/70 shrink-0" />
+                                                                <span className="font-semibold text-foreground/85">{formatDateTime(note.created_at)}</span>
+                                                                <span className="opacity-70 hidden sm:inline">({formatTimeAgo(note.created_at)})</span>
+                                                            </div>
                                                             {isAdmin && (
                                                                 <button
                                                                     type="button"
@@ -2660,6 +2703,21 @@ export default function Show({ job, staffMembers, workflowStages = [], teams = [
                 initialDestination={job.location || ''}
                 clientName={job.client_name}
                 officeAddress={officeAddress}
+                onOpenSmsModal={(duration, distance) => {
+                    setSmsDrivingDuration(duration);
+                    setSmsDrivingDistance(distance);
+                    setMeasurementSmsModalOpen(true);
+                }}
+            />
+
+            {/* Measurement 'On Our Way' SMS Modal */}
+            <MeasurementSmsModal
+                isOpen={measurementSmsModalOpen}
+                onClose={() => setMeasurementSmsModalOpen(false)}
+                job={job}
+                officeAddress={officeAddress}
+                initialDrivingDuration={smsDrivingDuration}
+                initialDrivingDistance={smsDrivingDistance}
             />
 
             {/* Complete Design Stage Modal */}

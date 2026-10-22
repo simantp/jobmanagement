@@ -45,6 +45,11 @@ This runbook outlines the exact step-by-step procedure for deploying **HS Creati
 
    SESSION_DRIVER=database
    QUEUE_CONNECTION=database
+
+   # SMSBroadcast Australia Gateway Integration
+   SMSBROADCAST_USERNAME=your_smsbroadcast_username
+   SMSBROADCAST_PASSWORD=your_smsbroadcast_password
+   SMSBROADCAST_FROM=HSCreations
    ```
 
 4. Generate application encryption key:

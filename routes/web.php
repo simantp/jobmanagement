@@ -130,6 +130,8 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('/jobs/{job}/redo-on-site', [JobTicketController::class, 'redoOnSite'])->name('jobs.redo-on-site');
     Route::post('/jobs/{job}/notes', [JobTicketController::class, 'addNote'])->name('jobs.add-note');
     Route::post('/jobs/{job}/photos', [JobTicketController::class, 'uploadPhoto'])->name('jobs.upload-photo');
+    Route::get('/jobs/{job}/measurement-sms-preview', [JobTicketController::class, 'measurementSmsPreview'])->name('jobs.measurement-sms-preview');
+    Route::post('/jobs/{job}/send-measurement-sms', [JobTicketController::class, 'sendMeasurementSms'])->name('jobs.send-measurement-sms');
 
     // Central Job Photo Gallery (Accessible by all users)
     Route::get('/gallery', [PhotoGalleryController::class, 'index'])->name('gallery.index');
@@ -203,6 +205,7 @@ Route::middleware(['auth'])->group(function (): void {
         // Settings & Workflow Stages management
         Route::get('/admin/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::patch('/admin/settings/company', [SettingsController::class, 'updateCompany'])->name('settings.company.update');
+        Route::patch('/admin/settings/sms', [SettingsController::class, 'updateSmsSettings'])->name('settings.sms.update');
         Route::patch('/admin/settings/branding', [SettingsController::class, 'updateBranding'])->name('settings.branding.update');
         Route::post('/admin/settings/branding/reset', [SettingsController::class, 'resetBranding'])->name('settings.branding.reset');
         Route::patch('/admin/settings/departments', [SettingsController::class, 'updateDepartments'])->name('settings.departments.update');

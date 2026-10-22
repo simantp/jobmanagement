@@ -482,6 +482,14 @@ class JobTicket extends Model
     }
 
     /**
+     * @return HasMany<JobSmsLog, $this>
+     */
+    public function smsLogs(): HasMany
+    {
+        return $this->hasMany(JobSmsLog::class)->latest();
+    }
+
+    /**
      * @return HasMany<JobDesignProof, $this>
      */
     public function designProofs(): HasMany

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\WorkflowStage;
+use App\Services\SmsBroadcastService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -75,6 +76,15 @@ class SettingsController extends Controller
             'active_count' => User::where('is_active', true)->count(),
         ];
 
+        $smsService = app(SmsBroadcastService::class);
+        $smsCredentials = $smsService->getCredentials();
+        $smsSettings = [
+            'username' => $smsCredentials['username'],
+            'has_password' => ! empty($smsCredentials['password']),
+            'from' => $smsCredentials['from'],
+            'is_configured' => $smsService->isConfigured(),
+        ];
+
         return Inertia::render('Admin/Settings/Index', [
             'stages' => $stages,
             'company' => $company,
@@ -83,6 +93,7 @@ class SettingsController extends Controller
             'departmentCounts' => $departmentCounts,
             'roleStats' => $roleStats,
             'availablePermissions' => array_values(User::PERMISSIONS_LIST),
+            'smsSettings' => $smsSettings,
         ]);
     }
 
@@ -170,5 +181,32 @@ class SettingsController extends Controller
         Cache::forever('hs_company_settings', $validated);
 
         return redirect()->back()->with('success', 'Company operations settings updated successfully.');
+    }
+
+    /**
+     * Update SMS Broadcast credentials and settings (Admin only).
+     */
+    public function updateSmsSettings(Request $request): RedirectResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            abort(403, 'Only administrators can update SMS settings.');
+        }
+
+        $validated = $request->validate([
+            'username' => ['required', 'string', 'max:100'],
+            'password' => ['nullable', 'string', 'max:150'],
+            'from' => ['nullable', 'string', 'max:11'],
+        ]);
+
+        $current = Cache::get('hs_smsbroadcast_settings', []);
+        $newPassword = ! empty($validated['password']) ? $validated['password'] : ($current['password'] ?? env('SMSBROADCAST_PASSWORD', ''));
+
+        Cache::forever('hs_smsbroadcast_settings', [
+            'username' => trim($validated['username']),
+            'password' => trim((string) $newPassword),
+            'from' => ! empty($validated['from']) ? substr(preg_replace('/[^a-zA-Z0-9]/', '', $validated['from']), 0, 11) : 'HSCreations',
+        ]);
+
+        return redirect()->back()->with('success', 'SMS Broadcast settings updated successfully.');
     }
 }

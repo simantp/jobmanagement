@@ -342,6 +342,28 @@ CREATE TABLE IF NOT EXISTS `job_stage_histories` (
   KEY `job_stage_histories_job_entered_index` (`job_ticket_id`,`entered_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 12. Job SMS Logs table (SMSBroadcast notifications)
+CREATE TABLE IF NOT EXISTS `job_sms_logs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT primary key,
+  `job_ticket_id` bigint(20) unsigned NOT NULL,
+  `user_id` bigint(20) unsigned DEFAULT NULL,
+  `recipient_phone` varchar(50) NOT NULL,
+  `recipient_name` varchar(255) DEFAULT NULL,
+  `message` text NOT NULL,
+  `sms_type` varchar(50) NOT NULL DEFAULT 'measurement_on_the_way',
+  `travel_duration_text` varchar(100) DEFAULT NULL,
+  `travel_distance_text` varchar(100) DEFAULT NULL,
+  `status` varchar(50) NOT NULL DEFAULT 'sent',
+  `gateway_ref` varchar(255) DEFAULT NULL,
+  `gateway_response` text DEFAULT NULL,
+  `error_message` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  KEY `job_sms_logs_job_ticket_id_foreign` (`job_ticket_id`),
+  KEY `job_sms_logs_user_id_foreign` (`user_id`),
+  KEY `job_sms_logs_job_ticket_id_created_at_index` (`job_ticket_id`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 -- =================================================================================
 -- SECTION 2: INCREMENTAL COLUMN UPGRADES (IF MISSING)

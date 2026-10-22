@@ -140,6 +140,12 @@ interface SettingsIndexProps {
     };
     theme?: BrandThemeTokens;
     defaultTab?: 'workflow' | 'company' | 'roles';
+    smsSettings?: {
+        username: string;
+        has_password: boolean;
+        from: string;
+        is_configured: boolean;
+    };
 }
 
 export default function SettingsIndex({
@@ -171,6 +177,12 @@ export default function SettingsIndex({
         cream: '#FCF1D0',
     },
     defaultTab = 'workflow',
+    smsSettings = {
+        username: '',
+        has_password: false,
+        from: 'HSCreations',
+        is_configured: false,
+    },
 }: SettingsIndexProps) {
     const [activeTab, setActiveTab] = useState<'workflow' | 'company' | 'roles'>(defaultTab);
 
@@ -353,6 +365,25 @@ export default function SettingsIndex({
         companyForm.patch(route('settings.company.update'), {
             onSuccess: () => {
                 setCompanyModalOpen(false);
+            },
+        });
+    };
+
+    // SMS Broadcast Settings Form
+    const [smsModalOpen, setSmsModalOpen] = useState(false);
+    const smsForm = useForm({
+        username: smsSettings.username || '',
+        password: '',
+        from: smsSettings.from || 'HSCreations',
+    });
+
+    const handleUpdateSms = (e: React.FormEvent) => {
+        e.preventDefault();
+        smsForm.patch(route('settings.sms.update'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setSmsModalOpen(false);
+                smsForm.reset('password');
             },
         });
     };
@@ -746,6 +777,69 @@ export default function SettingsIndex({
                                 <div className="col-span-1 sm:col-span-2 p-3.5 rounded-xl bg-accent/20 border border-border/60 space-y-1">
                                     <span className="text-muted-foreground block font-medium">HQ / Depot Address</span>
                                     <p className="font-semibold text-sm text-foreground">{company.address}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* SMS Broadcast Integration (smsbroadcast.com.au) */}
+                        <div className="bg-card rounded-2xl border border-border/80 p-5 sm:p-6 shadow-sm space-y-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/60">
+                                <div className="flex items-center gap-3">
+                                    <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                                        <MessageSquare className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <h3 className="text-base font-bold text-foreground">
+                                                SMS Broadcast Integration (smsbroadcast.com.au)
+                                            </h3>
+                                            {smsSettings.is_configured ? (
+                                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                                    <span>Active</span>
+                                                </span>
+                                            ) : (
+                                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center gap-1">
+                                                    <AlertCircle className="h-2.5 w-2.5" />
+                                                    <span>Setup Required</span>
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground mt-0.5">
+                                            Used to dispatch automated &amp; manual SMS notifications (e.g. "On Our Way for Measurement" with driving travel ETA).
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setSmsModalOpen(true)}
+                                    className="gap-2 font-bold text-xs h-9 self-start sm:self-auto border-border/80"
+                                >
+                                    <Edit2 className="h-3.5 w-3.5 text-primary" />
+                                    <span>Configure SMS Gateway</span>
+                                </Button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                                <div className="p-3.5 rounded-xl bg-accent/20 border border-border/60 space-y-1">
+                                    <span className="text-muted-foreground block font-medium">Gateway Username</span>
+                                    <p className="font-bold text-sm text-foreground">
+                                        {smsSettings.username || <span className="text-muted-foreground font-normal italic">Not configured</span>}
+                                    </p>
+                                </div>
+
+                                <div className="p-3.5 rounded-xl bg-accent/20 border border-border/60 space-y-1">
+                                    <span className="text-muted-foreground block font-medium">Account Password</span>
+                                    <p className="font-semibold text-sm text-foreground">
+                                        {smsSettings.has_password ? '••••••••••••' : <span className="text-amber-600 font-normal italic">Password not set</span>}
+                                    </p>
+                                </div>
+
+                                <div className="p-3.5 rounded-xl bg-accent/20 border border-border/60 space-y-1">
+                                    <span className="text-muted-foreground block font-medium">Sender ID (From)</span>
+                                    <p className="font-bold text-sm text-foreground">{smsSettings.from || 'HSCreations'}</p>
                                 </div>
                             </div>
                         </div>
@@ -1869,6 +1963,83 @@ export default function SettingsIndex({
                             </Button>
                             <Button type="submit" variant="glow" disabled={companyForm.processing}>
                                 {companyForm.processing ? 'Saving...' : 'Save Settings'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit SMS Settings Modal */}
+            <Dialog open={smsModalOpen} onOpenChange={setSmsModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-lg font-bold">
+                            <div className="h-8 w-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                                <MessageSquare className="h-4 w-4" />
+                            </div>
+                            SMS Broadcast Settings
+                        </DialogTitle>
+                        <DialogDescription className="text-xs">
+                            Configure your smsbroadcast.com.au credentials for sending customer SMS notifications.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form onSubmit={handleUpdateSms} className="space-y-4 pt-2">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="sms_user" className="text-xs font-bold">Account Username *</Label>
+                            <Input
+                                id="sms_user"
+                                value={smsForm.data.username}
+                                onChange={(e) => smsForm.setData('username', e.target.value)}
+                                placeholder="e.g. simantpaudyal or email"
+                                required
+                            />
+                            {smsForm.errors.username && (
+                                <p className="text-xs text-destructive">{smsForm.errors.username}</p>
+                            )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="sms_pass" className="text-xs font-bold">
+                                Account Password {smsSettings.has_password && <span className="text-muted-foreground font-normal">(Leave blank to keep existing)</span>}
+                            </Label>
+                            <Input
+                                id="sms_pass"
+                                type="password"
+                                value={smsForm.data.password}
+                                onChange={(e) => smsForm.setData('password', e.target.value)}
+                                placeholder={smsSettings.has_password ? '••••••••••••' : 'Enter account password'}
+                            />
+                            {smsForm.errors.password && (
+                                <p className="text-xs text-destructive">{smsForm.errors.password}</p>
+                            )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="sms_from" className="text-xs font-bold">Sender ID (Max 11 alphanumeric chars)</Label>
+                            <Input
+                                id="sms_from"
+                                maxLength={11}
+                                value={smsForm.data.from}
+                                onChange={(e) => smsForm.setData('from', e.target.value)}
+                                placeholder="HSCreations"
+                            />
+                            <p className="text-[11px] text-muted-foreground">
+                                Alphanumeric name displayed as caller ID on customer phones (e.g. HSCreations).
+                            </p>
+                        </div>
+
+                        <DialogFooter className="pt-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setSmsModalOpen(false)}
+                                disabled={smsForm.processing}
+                            >
+                                Cancel
+                            </Button>
+                            <Button type="submit" variant="glow" disabled={smsForm.processing}>
+                                {smsForm.processing ? 'Saving...' : 'Save SMS Credentials'}
                             </Button>
                         </DialogFooter>
                     </form>

@@ -41,6 +41,8 @@ erDiagram
     users ||--o{ app_notifications : "receives"
     job_tickets ||--o{ app_notifications : "subject of"
     users ||--o{ app_notifications : "actor of"
+    job_tickets ||--o{ job_sms_logs : "tracks sent SMS alerts"
+    users ||--o{ job_sms_logs : "dispatched by (user_id)"
 
     job_quotes {
         bigint id PK
@@ -442,6 +444,24 @@ erDiagram
 | `location_data` | `JSON` | Yes | `NULL` | Structured GPS coordinates (`lat`, `lng`, `label`, `address`) |
 | `delivered_at` | `TIMESTAMP` | Yes | `NULL` | Timestamp when first delivered to any active recipient |
 | `mentions` | `JSON` | Yes | `NULL` | User IDs tagged with `@` |
+| `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
+
+### Table: `job_sms_logs`
+| Column | Type | Nullable | Default | Description |
+|---|---|---|---|---|
+| `id` | `BIGINT UNSIGNED` | No | Auto | Primary Key |
+| `job_ticket_id` | `BIGINT UNSIGNED` | No | - | Foreign key to `job_tickets.id` (cascade delete) |
+| `user_id` | `BIGINT UNSIGNED` | Yes | `NULL` | Foreign key to `users.id` (sender technician, null on delete) |
+| `recipient_phone` | `VARCHAR(50)` | No | - | Formatted AU mobile phone number (`04...` or `+614...`) |
+| `recipient_name` | `VARCHAR(255)` | Yes | `NULL` | Contact person or client full name |
+| `message` | `TEXT` | No | - | Sent SMS message content |
+| `sms_type` | `VARCHAR(50)` | No | `'measurement_on_the_way'` | SMS notification classification |
+| `travel_duration_text` | `VARCHAR(100)` | Yes | `NULL` | Estimated driving duration (e.g. `25 mins`) |
+| `travel_distance_text` | `VARCHAR(100)` | Yes | `NULL` | Estimated driving route distance (e.g. `14.2 km`) |
+| `status` | `VARCHAR(50)` | No | `'sent'` | Dispatch status: `'sent' | 'failed'` |
+| `gateway_ref` | `VARCHAR(255)` | Yes | `NULL` | Unique reference ID passed to SMSBroadcast API |
+| `gateway_response` | `TEXT` | Yes | `NULL` | Raw response payload or tracking ID from SMSBroadcast |
+| `error_message` | `TEXT` | Yes | `NULL` | Failure details or API error explanation if delivery failed |
 | `created_at` / `updated_at` | `TIMESTAMP` | Yes | - | Timestamps |
 
 ---

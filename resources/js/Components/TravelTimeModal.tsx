@@ -23,6 +23,7 @@ import {
     RefreshCw,
     Edit3,
     Compass,
+    MessageSquare,
 } from 'lucide-react';
 import { TravelTimeResult } from '@/types';
 
@@ -32,6 +33,7 @@ interface TravelTimeModalProps {
     initialDestination: string;
     clientName?: string;
     officeAddress?: string;
+    onOpenSmsModal?: (drivingDuration: string, drivingDistance: string) => void;
 }
 
 export function TravelTimeModal({
@@ -40,6 +42,7 @@ export function TravelTimeModal({
     initialDestination,
     clientName = 'Customer Site',
     officeAddress = '74A Belmore Rd, Riverwood NSW 2210, Australia',
+    onOpenSmsModal,
 }: TravelTimeModalProps) {
     const [destination, setDestination] = useState<string>(initialDestination || '');
     const [origin, setOrigin] = useState<string>(officeAddress);
@@ -389,15 +392,31 @@ export function TravelTimeModal({
                                         </div>
                                     </div>
 
-                                    <a
-                                        href={data.driving.google_maps_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-[#22396F] text-white hover:bg-[#1a2c56] transition-colors text-center mt-2 shadow-sm"
-                                    >
-                                        <span>Open Driving in Maps</span>
-                                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                    </a>
+                                    <div className="space-y-1.5 mt-2">
+                                        <a
+                                            href={data.driving.google_maps_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl text-xs font-bold bg-[#22396F] text-white hover:bg-[#1a2c56] transition-colors text-center shadow-xs"
+                                        >
+                                            <span>Open Driving in Maps</span>
+                                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                        </a>
+
+                                        {onOpenSmsModal && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onClose();
+                                                    onOpenSmsModal(data.driving.duration_text, data.driving.distance_text);
+                                                }}
+                                                className="inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors text-center shadow-xs cursor-pointer"
+                                            >
+                                                <MessageSquare className="h-3.5 w-3.5" />
+                                                <span>Send "On Our Way" SMS</span>
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Walking Card (Light Theme) */}

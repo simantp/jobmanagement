@@ -9,6 +9,7 @@ use App\Models\JobDesignProof;
 use App\Models\JobDesignProofFile;
 use App\Models\JobMeasurementLog;
 use App\Models\JobNote;
+use App\Models\JobSmsLog;
 use App\Models\JobStageEmail;
 use App\Models\JobTicket;
 use App\Models\Team;
@@ -16,10 +17,13 @@ use App\Models\User;
 use App\Models\WorkflowStage;
 use App\Services\MediaStorageService;
 use App\Services\NotificationService;
+use App\Services\SmsBroadcastService;
 use App\Services\TravelTimeService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -2040,5 +2044,162 @@ class JobTicketController extends Controller
         $attachment->delete();
 
         return redirect()->back()->with('success', 'Attachment removed successfully.');
+    }
+
+    /**
+     * Preview measurement SMS parameters, driving travel time, and recommended message.
+     */
+    public function measurementSmsPreview(JobTicket $job, TravelTimeService $travelTimeService, SmsBroadcastService $smsService): JsonResponse
+    {
+        $recipientPhone = $smsService->normalizePhoneNumber($job->phone_number ?: $job->client_phone);
+        $recipientName = $job->contact_person ?: ($job->client_name ?: 'Customer');
+        $siteAddress = $job->location ?: 'your site';
+
+        $drivingDurationText = null;
+        $drivingDistanceText = null;
+        $estimatedArrival = null;
+
+        if (! empty($job->location)) {
+            try {
+                $travelData = $travelTimeService->calculate($job->location);
+                if (! empty($travelData['success']) && ! empty($travelData['driving'])) {
+                    $drivingDurationText = $travelData['driving']['duration_text'] ?? null;
+                    $drivingDistanceText = $travelData['driving']['distance_text'] ?? null;
+                    $durationSec = (int) ($travelData['driving']['duration_seconds'] ?? 0);
+                    if ($durationSec > 0) {
+                        $estimatedArrival = now()->addSeconds($durationSec)->format('g:i A');
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Non-blocking fallback
+            }
+        }
+
+        $company = Cache::get('hs_company_settings', SettingsController::DEFAULT_COMPANY);
+        $companyName = $company['name'] ?? 'HS Creations';
+        $companyPhone = $company['phone'] ?? '+61 400 000 000';
+
+        $etaPhrase = $drivingDurationText
+            ? "approx. {$drivingDurationText}".($estimatedArrival ? " (ETA ~{$estimatedArrival})" : '')
+            : 'shortly';
+
+        $defaultMessage = "Hi {$recipientName}, this is {$companyName}. Our technician is on the way to {$siteAddress} for your site measurement. Estimated travel time is {$etaPhrase}. If you need to reach us, please call {$companyPhone}. Thank you!";
+
+        return response()->json([
+            'recipient_phone' => $job->phone_number ?: ($job->client_phone ?: ''),
+            'normalized_phone' => $recipientPhone,
+            'recipient_name' => $recipientName,
+            'site_address' => $siteAddress,
+            'driving_duration_text' => $drivingDurationText,
+            'driving_distance_text' => $drivingDistanceText,
+            'estimated_arrival' => $estimatedArrival,
+            'default_message' => $defaultMessage,
+            'is_sms_configured' => $smsService->isConfigured(),
+        ]);
+    }
+
+    /**
+     * Dispatch 'On Our Way for Measurement' SMS notification to customer.
+     */
+    public function sendMeasurementSms(Request $request, JobTicket $job, SmsBroadcastService $smsService): RedirectResponse|JsonResponse
+    {
+        $user = $request->user();
+
+        // Authorization check
+        $canSend = $user->isAdmin()
+            || $job->assigned_to === $user->id
+            || $job->measurement_claimed_by === $user->id
+            || (is_array($job->measurement_staff_ids) && in_array($user->id, $job->measurement_staff_ids))
+            || $user->hasPermission('jobs.edit')
+            || $user->hasPermission('measurements.assign');
+
+        if (! $canSend) {
+            if ($request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized to send customer notifications for this job.'], 403);
+            }
+            abort(403, 'Unauthorized to send customer notifications for this job.');
+        }
+
+        $validated = $request->validate([
+            'recipient_phone' => ['required', 'string', 'max:50'],
+            'recipient_name' => ['nullable', 'string', 'max:150'],
+            'message' => ['required', 'string', 'max:1000'],
+            'travel_duration_text' => ['nullable', 'string', 'max:100'],
+            'travel_distance_text' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $smsResult = $smsService->send(
+            to: $validated['recipient_phone'],
+            message: $validated['message'],
+            ref: $job->job_number
+        );
+
+        $recipientDisplay = ! empty($validated['recipient_name'])
+            ? "{$validated['recipient_name']} ({$validated['recipient_phone']})"
+            : $validated['recipient_phone'];
+
+        // Audit log in job_sms_logs
+        JobSmsLog::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $user->id,
+            'recipient_phone' => $smsResult['number'] ?? $validated['recipient_phone'],
+            'recipient_name' => $validated['recipient_name'] ?? ($job->contact_person ?: $job->client_name),
+            'message' => $validated['message'],
+            'sms_type' => 'measurement_on_the_way',
+            'travel_duration_text' => $validated['travel_duration_text'] ?? null,
+            'travel_distance_text' => $validated['travel_distance_text'] ?? null,
+            'status' => $smsResult['success'] ? 'sent' : ($smsResult['status'] ?? 'failed'),
+            'gateway_ref' => $smsResult['reference'] ?? null,
+            'gateway_response' => $smsResult['raw_response'] ?? null,
+            'error_message' => $smsResult['error'] ?? null,
+        ]);
+
+        // Activity timeline note in job_notes
+        if ($smsResult['success']) {
+            $etaNote = ! empty($validated['travel_duration_text'])
+                ? " (Driving ETA: {$validated['travel_duration_text']})"
+                : '';
+
+            JobNote::create([
+                'job_ticket_id' => $job->id,
+                'user_id' => $user->id,
+                'author_name' => $user->name,
+                'author_role' => $user->role,
+                'content' => "📱 Sent 'On Our Way for Measurement' SMS to {$recipientDisplay}{$etaNote}:\n\"{$validated['message']}\"",
+                'type' => 'sms_notification',
+            ]);
+
+            $successMsg = "SMS 'On Our Way' sent to {$validated['recipient_phone']} successfully!";
+
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $successMsg,
+                ]);
+            }
+
+            return redirect()->back()->with('success', $successMsg);
+        }
+
+        // Failure handling
+        JobNote::create([
+            'job_ticket_id' => $job->id,
+            'user_id' => $user->id,
+            'author_name' => $user->name,
+            'author_role' => $user->role,
+            'content' => "⚠️ Failed to send SMS to {$recipientDisplay}: {$smsResult['error']}",
+            'type' => 'sms_notification',
+        ]);
+
+        $errorMsg = $smsResult['error'] ?? 'Failed to send SMS.';
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => $errorMsg,
+            ], 422);
+        }
+
+        return redirect()->back()->with('error', $errorMsg);
     }
 }

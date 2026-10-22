@@ -2,6 +2,45 @@
 
 All notable changes and implementation steps are documented in this file.
 
+## [1.39.33] - 2026-10-22: SMSBroadcast.com.au Integration for "On Our Way" Site Measurement with Driving ETA & Comprehensive Timeline Timestamps
+
+### 1. SMSBroadcast.com.au Integration Service
+- **Service Class ([`SmsBroadcastService.php`](file:///d:/jobmanagement/app/Services/SmsBroadcastService.php))**:
+  - Implemented client service connecting to `https://www.smsbroadcast.com.au/api-adv.php` via HTTP POST.
+  - Automatic Australian mobile number cleaning and normalization (supporting `04xx xxx xxx`, `+614...`, `614...`, and removing whitespace/dashes).
+  - Credentials fallback: dynamic runtime resolution checking cached admin settings (`smsbroadcast_username`, `smsbroadcast_password`, `smsbroadcast_from`) falling back to `.env` configuration.
+  - Gateway response handling: parses standard HTTP 200 responses (`OK: <ref>`, `BAD: ...`, `ERROR: ...`), throwing descriptive exceptions and returning success status and reference ID.
+
+### 2. "On Our Way" Measurement SMS Dispatch with Driving ETA
+- **Controller Endpoints ([`JobTicketController.php`](file:///d:/jobmanagement/app/Http/Controllers/JobTicketController.php), [`routes/web.php`](file:///d:/jobmanagement/routes/web.php))**:
+  - `GET /jobs/{job}/measurement-sms-preview`: Loads recipient details, contacts, client phone, invokes `TravelTimeService::calculate($job->location)` to compute driving travel duration and distance from headquarter (74A Belmore Rd, Riverwood), estimates ETA arrival time (`now()->addSeconds(...)`), and formats default SMS template:
+    `"Hi [Name], our technician from HS Creations is on the way for your site measurement at [Address]. Estimated travel time is [Duration] (approx arrival [Time]). Please ensure site access is available. Thank you!"`
+  - `POST /jobs/{job}/send-measurement-sms`: Validates mobile number and message, dispatches via `SmsBroadcastService`, logs to `job_sms_logs`, and appends an auditable timeline note (`JobNote` with `type: 'sms_notification'`).
+
+### 3. Dedicated Frontend Measurement SMS Modal & Action Triggers
+- **SMS Modal Component ([`MeasurementSmsModal.tsx`](file:///d:/jobmanagement/resources/js/Components/MeasurementSmsModal.tsx))**:
+  - Displays interactive preview with client recipient phone, customer name, live driving route badge with distance and duration, customizable message text area with live character and SMS segments counter, and configuration guidance.
+- **Workflow Triggers ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), [`MeasurementTaskAssignmentCard.tsx`](file:///d:/jobmanagement/resources/js/Components/MeasurementTaskAssignmentCard.tsx), [`TravelTimeModal.tsx`](file:///d:/jobmanagement/resources/js/Components/TravelTimeModal.tsx))**:
+  - Prominent **"On Our Way" SMS** quick action button in the Job header when in `Measurement Required` stage.
+  - Direct SMS button inside the `MeasurementTaskAssignmentCard`.
+  - **"Send 'On Our Way' SMS with this ETA"** button inside the Travel Time modal driving route card.
+
+### 4. Admin SMS Broadcast Configuration
+- **Admin Settings ([`Admin/Settings/Index.tsx`](file:///d:/jobmanagement/resources/js/Pages/Admin/Settings/Index.tsx), [`SettingsController.php`](file:///d:/jobmanagement/app/Http/Controllers/SettingsController.php))**:
+  - Dedicated SMS Broadcast Integration management panel with live connection status, configured sender ID badge, masked password indicator, and edit dialog to update credentials directly from the UI.
+
+### 5. Detailed Activity Timeline Timestamps
+- **Timeline Components ([`Jobs/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Jobs/Show.tsx), [`Leads/Show.tsx`](file:///d:/jobmanagement/resources/js/Pages/Leads/Show.tsx))**:
+  - Every timeline event now displays exact date and time (e.g. `22 Oct 2026, 04:35 PM`) alongside relative time `(15m ago)` with a clock icon.
+  - Dedicated emerald badge and message icon for SMS notification audit events.
+
+### 6. Database Audit Table & Performance
+- **Migration & Model ([`create_job_sms_logs_table.php`](file:///d:/jobmanagement/database/migrations/2026_10_22_124146_create_job_sms_logs_table.php), [`JobSmsLog.php`](file:///d:/jobmanagement/app/Models/JobSmsLog.php), [`update_schema_latest.sql`](file:///d:/jobmanagement/database/update_schema_latest.sql))**:
+  - Persists recipient phone, name, sent message, travel duration text, travel distance text, gateway ref, status, and raw response.
+  - Indexed composite key `['job_ticket_id', 'created_at']` for instant timeline querying.
+
+---
+
 ## [1.39.32] - 2026-10-20: Fix useMemo Missing Import in Jobs Index & Lock Icon Import in Job Show
 
 ### 1. Fix Missing `useMemo` Import in Jobs Directory

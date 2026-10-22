@@ -49,7 +49,7 @@ import {
     Compass,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { formatDate, formatTimeAgo } from '@/lib/utils';
+import { formatDate, formatTimeAgo, formatDateTime } from '@/lib/utils';
 import { hasPermission } from '@/lib/permissions';
 import confetti from 'canvas-confetti';
 import { TravelTimeModal } from '@/Components/TravelTimeModal';
@@ -889,9 +889,11 @@ export default function LeadsShow({ lead, staffMembers, workflowStages = [], off
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <span className="text-muted-foreground">
-                                                            {formatTimeAgo(note.created_at)}
-                                                        </span>
+                                                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-medium" title={note.created_at ? new Date(note.created_at).toLocaleString() : ''}>
+                                                            <Clock className="h-3 w-3 text-muted-foreground/70 shrink-0" />
+                                                            <span className="font-semibold text-foreground/85">{formatDateTime(note.created_at)}</span>
+                                                            <span className="opacity-70 hidden sm:inline">({formatTimeAgo(note.created_at)})</span>
+                                                        </div>
                                                     </div>
 
                                                 <p className="text-xs text-foreground/90 leading-relaxed whitespace-pre-line">

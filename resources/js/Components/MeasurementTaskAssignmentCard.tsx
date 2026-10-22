@@ -20,6 +20,7 @@ import {
     Clock,
     FileText,
     Sparkles,
+    MessageSquare,
 } from 'lucide-react';
 
 interface MeasurementTaskAssignmentCardProps {
@@ -28,6 +29,7 @@ interface MeasurementTaskAssignmentCardProps {
     teams?: Team[];
     className?: string;
     onAssigned?: () => void;
+    onOpenSmsModal?: () => void;
 }
 
 type AssignmentMode = 'staff' | 'group' | 'team';
@@ -38,6 +40,7 @@ export function MeasurementTaskAssignmentCard({
     teams = [],
     className = '',
     onAssigned,
+    onOpenSmsModal,
 }: MeasurementTaskAssignmentCardProps) {
     const { auth } = usePage<PageProps>().props;
     const currentUser = auth.user;
@@ -195,27 +198,42 @@ export function MeasurementTaskAssignmentCard({
                     </div>
                 </div>
 
-                {canAssign && hasActiveAssignment && (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsEditing(!isEditing)}
-                        className="h-8 text-xs font-semibold gap-1.5 self-start sm:self-auto rounded-xl border-[#22396F]/30 hover:border-[#22396F] text-foreground"
-                    >
-                        {isEditing ? (
-                            <>
-                                <ChevronUp className="h-3.5 w-3.5" />
-                                <span>Cancel Editing</span>
-                            </>
-                        ) : (
-                            <>
-                                <Compass className="h-3.5 w-3.5 text-primary" />
-                                <span>Change Assignment</span>
-                            </>
-                        )}
-                    </Button>
-                )}
+                <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                    {onOpenSmsModal && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={onOpenSmsModal}
+                            className="h-8 text-xs font-bold gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                            title="Send 'On Our Way' SMS to customer with driving ETA"
+                        >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>"On Our Way" SMS</span>
+                        </Button>
+                    )}
+
+                    {canAssign && hasActiveAssignment && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setIsEditing(!isEditing)}
+                            className="h-8 text-xs font-semibold gap-1.5 rounded-xl border-[#22396F]/30 hover:border-[#22396F] text-foreground"
+                        >
+                            {isEditing ? (
+                                <>
+                                    <ChevronUp className="h-3.5 w-3.5" />
+                                    <span>Cancel Editing</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Compass className="h-3.5 w-3.5 text-primary" />
+                                    <span>Change Assignment</span>
+                                </>
+                            )}
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {/* In-place feedback message */}
